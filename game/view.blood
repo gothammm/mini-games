@@ -65,7 +65,7 @@ pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.S
         let at = cam.sees(engine.vec(car.x, 0.0, car.z))
         if !(inside && i == PLAYER) && at.x > -4.0 && at.x < 200.0 && cam.covers(at, 5.0) {
             paint_shadow(car, cam, mut s)
-            s.model(cam, car_mesh(car, i.to_u8()), engine.vec(car.x, 0.0, car.z), car.heading)
+            s.model(cam, car_mesh(car, i.to_u8(), at.x), engine.vec(car.x, 0.0, car.z), car.heading)
         }
     }
     paint_sparks(race, cam, mut s)
