@@ -29,6 +29,8 @@ pub struct Hippo {
     /// The tummy grows a little with every bite of a picnic.
     pub full: f32 = 0.0
     pub age: f32 = 0.0
+    /// The island whose hat it wears.
+    pub hat: u32 = 0
 }
 
 /// Lets time pass. `want` is how far the mouth should be open, and it looks towards `x`, `y`.
@@ -138,6 +140,70 @@ pub fn paint_hippo(mut c: engine.Canvas, h: Hippo, x: f32, y: f32, size: f32) {
             c.box(head, px - 6.0, py - 9.0, 13.0, 13.0, 0.0, 0xffffff)
             c.box(head, px + 8.0, py + 10.0, 6.0, 6.0, 0.0, 0xffffff)
         }
+    }
+    c.stamp(INK)
+    paint_hat(mut c, head, h.hat)
+}
+
+/// What it wears in each country: nothing in the meadow, a sun hat at the beach, and so on.
+priv fn paint_hat(mut c: engine.Canvas, s: engine.Spot, hat: u32) {
+    match hat {
+        1 => {
+            c.oval(s, 0.0, -170.0, 94.0, 17.0, 0xfcd870)
+            c.oval(s, 0.0, -190.0, 54.0, 34.0, 0xfcd870)
+            c.stick(s, -50.0, -179.0, 50.0, -179.0, 7.0, 7.0, 0xf06078, true)
+        }
+        2 => {
+            c.oval(s, 0.0, -186.0, 62.0, 38.0, 0xe8505c)
+            c.stick(s, -56.0, -168.0, 56.0, -168.0, 13.0, 13.0, 0xffffff)
+            c.oval(s, 0.0, -226.0, 17.0, 17.0, 0xffffff)
+        }
+        3 => {
+            for k in 0u64..5 {
+                let turn = k.to_f32() * std.f32.TAU / 5.0
+                c.oval(s, 58.0 + std.f32.cos(turn) * 17.0, -172.0 + std.f32.sin(turn) * 17.0, 14.0, 14.0, 0xff6ca8, true)
+            }
+            c.oval(s, 58.0, -172.0, 10.0, 10.0, 0xfce050, true)
+        }
+        4 => {
+            c.oval(s, 0.0, -168.0, 86.0, 15.0, 0xd8b078)
+            c.oval(s, 0.0, -188.0, 56.0, 36.0, 0xd8b078)
+            c.stick(s, -52.0, -177.0, 52.0, -177.0, 5.0, 5.0, 0x8a5a3c, true)
+        }
+        6 => {
+            // A cowboy's hat.
+            c.curve(s, -92.0, -186.0, 0.0, -150.0, 92.0, -186.0, 11.0, 0xb07040, false)
+            c.oval(s, 0.0, -192.0, 48.0, 36.0, 0xb07040)
+            c.stick(s, -44.0, -178.0, 44.0, -178.0, 5.0, 5.0, 0xfcd870, true)
+        }
+        7 => {
+            // A party hat.
+            c.stick(s, 0.0, -180.0, 0.0, -246.0, 36.0, 5.0, 0x68c8f0)
+            c.stick(s, -28.0, -190.0, 26.0, -198.0, 4.0, 4.0, 0xffffff, true)
+            c.stick(s, -18.0, -214.0, 16.0, -220.0, 4.0, 4.0, 0xffffff, true)
+            c.oval(s, 0.0, -250.0, 13.0, 13.0, 0xf870a8)
+        }
+        8 => {
+            // A mushroom's cap.
+            c.oval(s, 0.0, -186.0, 78.0, 40.0, 0xe8504c)
+            for p in [(-42.0f32, -186.0f32, 11.0f32), (0.0, -206.0, 13.0), (42.0, -184.0, 10.0)] { c.oval(s, p.0, p.1, p.2, p.2, 0xffffff, true) }
+        }
+        9 => {
+            // A crown of flowers.
+            for k in 0i32..5 {
+                let x = (k - 2).to_f32() * 27.0
+                let y = -180.0 + x * x * 0.006
+                c.oval(s, x, y, 16.0, 16.0, if k % 2 == 0 { 0xff8cc0 } else { 0xfff0f8 })
+                c.oval(s, x, y, 6.0, 6.0, 0xfcd040, true)
+            }
+        }
+        5 => {
+            for side in [-1.0f32, 1.0] {
+                c.stick(s, side * 24.0, -180.0, side * 40.0, -222.0, 4.0, 4.0, 0x7c78a8)
+                c.oval(s, side * 41.0, -226.0, 13.0, 13.0, 0xffe070)
+            }
+        }
+        _ => ()
     }
     c.stamp(INK)
 }

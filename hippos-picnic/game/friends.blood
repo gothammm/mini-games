@@ -1,43 +1,236 @@
-/// The friends who join, one after each picnic: a duck, a bunny, a bear and a frog.
+/// The friends who join, one after each picnic. Three live on each island: animals that belong
+/// there in the first sea, and further out animals nobody has seen before.
 namespace picnic
 
-pub const FRIENDS: u32 = 4
+/// Friends on one island.
+pub const FRIENDS: u32 = 3
 
-/// Draws a friend standing with its feet at `x`, `y`. `cheer` makes it jump.
-pub fn paint_friend(mut c: engine.Canvas, who: u32, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
-    let beat = stepped(age) * if cheer { 8.0 } else { 2.4 } + who.to_f32() * 1.7
-    let hop = if cheer { std.f32.abs(std.f32.sin(beat)) } else { 0.0 }
-    let s = c.snap(engine.spot(x, y - hop * 30.0 * size, size))
-    let coat: u32 = match who { 0 => 0xffd84a, 1 => 0xf6ece6, 2 => 0xb87848, _ => 0x74c850 }
-    let foot: u32 = match who { 0 => 0xf98a24, _ => coat }
-    for side in [-1.0f32, 1.0] {
-        c.oval(s, side * 24.0, -8.0, 20.0, 11.0, foot)
-        c.stick(s, side * 38.0, -56.0, side * if cheer { 62.0 } else { 50.0 }, if cheer { -92.0 } else { -34.0 }, 13.0, 11.0, coat)
-        match who {
-            1 => {
-                c.stick(s, side * 18.0, -150.0, side * 27.0, -206.0, 15.0, 13.0, coat)
-                c.stick(s, side * 19.0, -156.0, side * 26.0, -200.0, 7.0, 6.0, PINK, true)
-            }
-            2 => {
-                c.oval(s, side * 42.0, -154.0, 19.0, 19.0, coat)
-                c.oval(s, side * 42.0, -153.0, 10.0, 10.0, 0xe8b888, true)
-            }
-            3 => { c.oval(s, side * 30.0, -156.0, 22.0, 22.0, coat) }
+/// What sits on a head.
+const TUFT: u32 = 1
+const LONG: u32 = 2
+const ROUND_EARS: u32 = 3
+const POINTED: u32 = 4
+const ANTLERS: u32 = 5
+const FLAPS: u32 = 6
+const MANE: u32 = 7
+const FEELERS: u32 = 8
+/// Eyes that stand on top of the head, on a bump or on a stalk.
+const BUMPS: u32 = 9
+const STALKS: u32 = 10
+
+/// What is in the middle of a face.
+const BEAK: u32 = 0
+const SNOUT: u32 = 1
+const SMILE: u32 = 2
+const TRUNK: u32 = 3
+
+@derive(Copy)
+pub struct Look {
+    coat: u32
+    belly: u32 = 0xfffaf0
+    /// Arms, and feet.
+    arm: u32
+    foot: u32
+    ears: u32 = 0
+    nose: u32 = 1
+    /// Around the nose, and the nose itself.
+    snout: u32 = 0xfffaf0
+    tip: u32 = 0x2c1a38
+    stripes: u32 = 0
+    /// Colours of a shell, a pale face and spots, where there are any.
+    shell: u32 = 0
+    face: u32 = 0
+    spots: u32 = 0
+    ear: u32 = 0
+    claws: bool = false
+    /// A big nose, a third eye, a square body, and ears low on the head.
+    big: bool = false
+    third: bool = false
+    square: bool = false
+    low: bool = false
+    /// Something to wear: a scarf, a bow, a party hat or a flower.
+    wears: u32 = 0
+    cloth: u32 = 0
+    /// So that they do not all blink at once.
+    beat: f32 = 0.0
+}
+
+const SPECIES: u32 = 30
+
+/// The friend at place `k` of an island.
+pub fn friend_of(luck: u32, number: u32, k: u32) -> Look {
+    let d = dice_for(luck, number * FRIENDS + k, 4)
+    let far_away = number >= ISLANDS
+    // Three neighbours on the list, so that no two on an island are the same.
+    let whole = dice_for(luck, number, 5)
+    let from = if far_away { whole.roll(SPECIES.to_u64()).to_u32() } else { country_of(luck, number) * FRIENDS }
+    let look = look_of((from + k * if far_away { 7 } else { 1 }) % SPECIES)
+    if far_away {
+        // Another colour, and often the ears of somebody else.
+        let round = d.roll(100).to_f32() / 100.0
+        look.coat = rainbow_color(round, 0.35 + d.roll(30).to_f32() / 100.0, 0.98)
+        look.arm = look.coat
+        look.belly = mix(look.coat, 0xffffff, 0.68)
+        look.foot = engine.tint(look.coat, 0.72)
+        look.ear = 0
+        if look.shell != 0 { look.shell = rainbow_color(round + 0.4, 0.6, 0.8) }
+        if look.stripes != 0 { look.stripes = engine.tint(look.coat, 0.5) }
+        if d.roll(3) > 0 {
+            let other = look_of(d.roll(SPECIES.to_u64()).to_u32())
+            look.ears = other.ears
+            look.low = other.low
+        }
+        match d.roll(5) {
+            0 => { look.stripes = engine.tint(look.coat, 0.55) }
+            1 | 2 => { look.spots = mix(look.coat, 0xffffff, 0.5) }
             _ => ()
         }
     }
-    if who == 0 {
-        c.stick(s, 0.0, -160.0, -8.0, -182.0, 8.0, 5.0, coat)
-        c.stick(s, 2.0, -160.0, 10.0, -180.0, 7.0, 5.0, coat)
+    look.wears = d.roll(6).to_u32()
+    look.cloth = rainbow_color(d.roll(100).to_f32() / 100.0, 0.72, 0.95)
+    look.beat = d.roll(100).to_f32() / 10.0
+    look
+}
+
+priv fn look_of(who: u32) -> Look {
+    match who {
+        // Meadow: a duck, a bunny and a bear.
+        0 => Look { coat: 0xffd84a, arm: 0xffd84a, foot: 0xf98a24, ears: TUFT, nose: BEAK }
+        1 => Look { coat: 0xf6ece6, arm: 0xf6ece6, foot: 0xf6ece6, ears: LONG, tip: 0xf49ab8 }
+        2 => Look { coat: 0xb87848, arm: 0xb87848, foot: 0xb87848, ears: ROUND_EARS, snout: 0xe8c8a0 }
+        // Beach: a crab, a gull and a turtle.
+        3 => Look { coat: 0xf0604c, belly: 0xf8b0a0, arm: 0xf0604c, foot: 0xc84438, ears: STALKS, nose: SMILE, claws: true }
+        4 => Look { coat: 0xf8f8ff, arm: 0x94aac8, foot: 0xf98a24, nose: BEAK }
+        5 => Look { coat: 0x94d078, belly: 0xf4e4a8, arm: 0x94d078, foot: 0x94d078, nose: SMILE, shell: 0x4c9458 }
+        // Snow: a penguin, a fox and a reindeer.
+        6 => Look { coat: 0x44527c, arm: 0x44527c, foot: 0xf98a24, nose: BEAK, face: 0xffffff }
+        7 => Look { coat: 0xf08038, arm: 0xf08038, foot: 0x6c4030, ears: POINTED }
+        8 => Look { coat: 0xb07c50, belly: 0xf0dcb8, arm: 0xb07c50, foot: 0x6c4830, ears: ANTLERS, snout: 0xf0dcb8, tip: 0xf04438, big: true }
+        // Jungle: a frog, a monkey and a tiger.
+        9 => Look { coat: 0x74c850, arm: 0x74c850, foot: 0x74c850, ears: BUMPS, nose: SMILE }
+        10 => Look { coat: 0x90603c, belly: 0xf0cc9c, arm: 0x90603c, foot: 0xf0cc9c, ears: ROUND_EARS, nose: SMILE, face: 0xf0cc9c, low: true }
+        11 => Look { coat: 0xf8a030, belly: 0xfff0d8, arm: 0xf8a030, foot: 0xf8a030, ears: ROUND_EARS, tip: 0xf07890, stripes: 0x583028 }
+        // Savanna: an elephant, a lion and a zebra.
+        12 => Look { coat: 0x9cb0d0, belly: 0xccd8ec, arm: 0x9cb0d0, foot: 0x9cb0d0, ears: FLAPS, nose: TRUNK }
+        13 => Look { coat: 0xf8c454, belly: 0xfff0c8, arm: 0xf8c454, foot: 0xf8c454, ears: MANE, tip: 0x8a4c30 }
+        14 => Look { coat: 0xfafafa, arm: 0xfafafa, foot: 0x484858, ears: POINTED, snout: 0x787890, stripes: 0x484858 }
+        // Moon: three of its people.
+        15 => Look { coat: 0x7ce08c, belly: 0xd4f8c8, arm: 0x7ce08c, foot: 0x4cb070, ears: FEELERS, nose: SMILE, third: true }
+        16 => Look { coat: 0xb4c4dc, belly: 0x5c80c0, arm: 0x7c90b4, foot: 0x7c90b4, ears: FEELERS, nose: SMILE, square: true }
+        // Desert: a lizard, an owl and a fennec.
+        18 => Look { coat: 0x4cc0b0, belly: 0xfcf0b0, arm: 0x4cc0b0, foot: 0x38988c, ears: BUMPS, nose: SMILE, spots: 0xa8f0dc }
+        19 => Look { coat: 0xa87850, belly: 0xf0dcb8, arm: 0x8c6040, foot: 0xf98a24, ears: POINTED, nose: BEAK, face: 0xf0dcb8 }
+        20 => Look { coat: 0xf4cc94, arm: 0xf4cc94, foot: 0xf4cc94, ears: LONG }
+        // Sweets: a pig, a cat and a panda.
+        21 => Look { coat: 0xfcb4c8, belly: 0xffdce4, arm: 0xfcb4c8, foot: 0xe08ca4, ears: POINTED, snout: 0xf088a8, tip: 0xb84c70 }
+        22 => Look { coat: 0xa8a4b4, arm: 0xa8a4b4, foot: 0xfffaf0, ears: POINTED, tip: 0xf07890, stripes: 0x686478 }
+        23 => Look { coat: 0xffffff, arm: 0x484858, foot: 0x484858, ears: ROUND_EARS, ear: 0x484858 }
+        // Mushrooms: a hedgehog, a snail and a mole.
+        24 => Look { coat: 0xf0d0a4, arm: 0xf0d0a4, foot: 0xc89868, ears: MANE }
+        25 => Look { coat: 0xf0d890, belly: 0xfff4d0, arm: 0xf0d890, foot: 0xd8b868, ears: STALKS, nose: SMILE, shell: 0xc87058 }
+        26 => Look { coat: 0x6c6480, belly: 0x9c94b0, arm: 0x6c6480, foot: 0xf4b0b8, snout: 0xf4b0b8, tip: 0xe05c80, big: true }
+        // Garden: a bee, a ladybird and a mouse.
+        27 => Look { coat: 0xffd040, belly: 0xfff0b0, arm: 0x583028, foot: 0x583028, ears: FEELERS, nose: SMILE, stripes: 0x583028 }
+        28 => Look { coat: 0xf05048, belly: 0xf8b0a0, arm: 0x484858, foot: 0x484858, ears: FEELERS, nose: SMILE, spots: 0x484858 }
+        29 => Look { coat: 0xb0b8c8, arm: 0xb0b8c8, foot: 0xf4b0c0, ears: ROUND_EARS, tip: 0xf07890 }
+        _ => Look { coat: 0xff94cc, belly: 0xffdcf0, arm: 0xff94cc, foot: 0xd868a8, ears: POINTED, nose: SMILE }
     }
-    c.oval(s, 0.0, -48.0, 46.0, 46.0, coat)
-    c.oval(s, 0.0, -42.0, 28.0, 32.0, WHITE, true)
-    c.oval(s, 0.0, -116.0, 58.0, 50.0, coat)
-    let blink = std.f32.fract(age * 0.31 + who.to_f32() * 0.37) < 0.04
+}
+
+/// Draws a friend standing with its feet at `x`, `y`. `cheer` makes it jump.
+pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
+    let beat = stepped(age) * if cheer { 8.0 } else { 2.4 } + f.beat
+    let hop = if cheer { std.f32.abs(std.f32.sin(beat)) } else { 0.0 }
+    let s = c.snap(engine.spot(x, y - hop * 30.0 * size, size))
+    if f.shell != 0 {
+        c.oval(s, 0.0, -50.0, 60.0, 54.0, f.shell)
+        c.stamp(INK)
+    }
+    if f.ears == MANE {
+        for k in 0u64..11 {
+            let turn = k.to_f32() * std.f32.TAU / 11.0
+            c.oval(s, std.f32.cos(turn) * 52.0, -116.0 + std.f32.sin(turn) * 46.0, 22.0, 22.0, engine.tint(f.coat, 0.66))
+        }
+        c.stamp(INK)
+    }
     for side in [-1.0f32, 1.0] {
-        let ex = side * if who == 3 { 30.0 } else { 24.0 }
-        let ey: f32 = if who == 3 { -156.0 } else { -122.0 }
-        if who == 3 { c.oval(s, ex, ey, 15.0, 15.0, WHITE, true) }
+        c.oval(s, side * 24.0, -8.0, 20.0, 11.0, f.foot)
+        let hand: (f32, f32) = if cheer { (side * 62.0, -92.0) } else { (side * 50.0, -34.0) }
+        c.stick(s, side * 38.0, -56.0, hand.0, hand.1, 13.0, 11.0, f.arm)
+        // Claws.
+        if f.claws {
+            c.oval(s, hand.0 + side * 6.0, hand.1 - 6.0, 19.0, 17.0, f.coat)
+            c.stick(s, hand.0 + side * 6.0, hand.1 - 10.0, hand.0 + side * 9.0, hand.1 - 24.0, 2.0, 5.0, engine.tint(f.coat, 0.6), true)
+        }
+        match f.ears {
+            2 => {
+                c.stick(s, side * 18.0, -150.0, side * 27.0, -206.0, 15.0, 13.0, f.coat)
+                c.stick(s, side * 19.0, -156.0, side * 26.0, -200.0, 7.0, 6.0, PINK, true)
+            }
+            3 => {
+                let ear = if f.ear != 0 { f.ear } else { f.coat }
+                let ex: f32 = if f.low { 58.0 } else { 42.0 }
+                let ey: f32 = if f.low { -122.0 } else { -154.0 }
+                c.oval(s, side * ex, ey, 19.0, 19.0, ear)
+                c.oval(s, side * ex, ey + 1.0, 10.0, 10.0, mix(ear, 0xffd0c0, 0.5), true)
+            }
+            4 => {
+                c.stick(s, side * 34.0, -146.0, side * 44.0, -182.0, 20.0, 5.0, f.coat)
+                c.stick(s, side * 35.0, -148.0, side * 42.0, -172.0, 9.0, 3.0, PINK, true)
+            }
+            5 => {
+                c.oval(s, side * 58.0, -140.0, 18.0, 10.0, f.coat)
+                c.stick(s, side * 22.0, -158.0, side * 40.0, -204.0, 6.0, 5.0, 0xe8c890)
+                c.stick(s, side * 32.0, -184.0, side * 56.0, -194.0, 5.0, 4.0, 0xe8c890)
+            }
+            6 => {
+                c.oval(s, side * 64.0, -122.0, 34.0, 40.0, f.coat)
+                c.oval(s, side * 66.0, -120.0, 21.0, 27.0, 0xf4b8cc, true)
+            }
+            8 => {
+                c.stick(s, side * 18.0, -156.0, side * 32.0, -194.0, 4.0, 4.0, f.foot)
+                c.oval(s, side * 33.0, -198.0, 10.0, 10.0, if f.square { 0xf05050 } else { 0xffe070 })
+            }
+            9 => { c.oval(s, side * 30.0, -156.0, 22.0, 22.0, f.coat) }
+            10 => { c.stick(s, side * 24.0, -150.0, side * 28.0, -184.0, 7.0, 7.0, f.coat) }
+            _ => ()
+        }
+    }
+    if f.ears == TUFT {
+        c.stick(s, 0.0, -160.0, -8.0, -182.0, 8.0, 5.0, f.coat)
+        c.stick(s, 2.0, -160.0, 10.0, -180.0, 7.0, 5.0, f.coat)
+    }
+    if f.square {
+        c.box(s, 0.0, -48.0, 84.0, 80.0, 14.0, f.coat)
+        c.box(s, 0.0, -44.0, 52.0, 44.0, 6.0, f.belly)
+        c.box(s, 0.0, -116.0, 116.0, 92.0, 18.0, f.coat)
+        c.box(s, 0.0, -114.0, 92.0, 66.0, 12.0, 0xe4f4ff)
+    } else {
+        c.oval(s, 0.0, -48.0, 46.0, 46.0, f.coat)
+        c.oval(s, 0.0, -42.0, 28.0, 32.0, f.belly, true)
+        c.oval(s, 0.0, -116.0, 58.0, 50.0, f.coat)
+    }
+    // A penguin and a monkey have a pale face.
+    if f.face != 0 {
+        for side in [-1.0f32, 1.0] { c.oval(s, side * 20.0, -118.0, 25.0, 26.0, f.face, true) }
+        c.oval(s, 0.0, -96.0, 38.0, 24.0, f.face, true)
+    }
+    if f.spots != 0 {
+        for p in [(-42.0f32, -134.0f32, 7.0f32), (40.0, -136.0, 8.0), (-14.0, -154.0, 7.0), (-38.0, -48.0, 6.0), (38.0, -40.0, 7.0), (34.0, -62.0, 4.0)] { c.oval(s, p.0, p.1, p.2, p.2, f.spots, true) }
+    }
+    if f.stripes != 0 {
+        for x in [-15.0f32, 0.0, 15.0] { c.stick(s, x, -163.0, x * 0.8, -146.0, 3.4, 2.4, f.stripes, true) }
+        for side in [-1.0f32, 1.0] {
+            for y in [-126.0f32, -108.0] { c.stick(s, side * 55.0, y, side * 43.0, y + 2.0, 3.4, 2.4, f.stripes, true) }
+            c.stick(s, side * 43.0, -58.0, side * 32.0, -54.0, 3.4, 2.4, f.stripes, true)
+        }
+    }
+    let raised = f.ears == BUMPS || f.ears == STALKS
+    let blink = std.f32.fract(age * 0.31 + f.beat * 0.37) < 0.04
+    for side in [-1.0f32, 1.0] {
+        let ex = side * if raised { 30.0 } else { 24.0 }
+        let ey: f32 = if f.ears == STALKS { -190.0 } else if raised { -156.0 } else { -122.0 }
+        if raised { c.oval(s, ex, ey, 15.0, 15.0, WHITE, true) }
         if cheer || blink {
             c.curve(s, ex - 9.0, ey + 3.0, ex, ey - 11.0, ex + 9.0, ey + 3.0, 4.0, EYE)
         } else {
@@ -46,17 +239,56 @@ pub fn paint_friend(mut c: engine.Canvas, who: u32, x: f32, y: f32, size: f32, a
         }
         c.oval(s, side * 40.0, -100.0, 10.0, 7.0, PINK, true)
     }
-    match who {
+    // The third eye of the moon's green one.
+    if f.third {
+        c.oval(s, 0.0, -140.0, 8.0, 9.0, EYE, true)
+        c.oval(s, -3.0, -143.0, 3.0, 3.0, WHITE, true)
+    }
+    match f.nose {
         0 => {
             c.oval(s, 0.0, -98.0, 22.0, 13.0, 0xf98a24)
             c.stick(s, -14.0, -98.0, 14.0, -98.0, 2.0, 2.0, 0xc05c10, true)
         }
-        3 => { c.curve(s, -30.0, -108.0, 0.0, -80.0, 30.0, -108.0, 4.0, 0x3a7c30) }
+        2 => { c.curve(s, -22.0, -102.0, 0.0, -82.0, 22.0, -102.0, 3.6, if f.square { 0x385890 } else { engine.tint(f.coat, 0.45) }) }
+        3 => {
+            c.stamp(INK)
+            c.curve(s, 0.0, -112.0, -4.0, -70.0, 26.0, -64.0, 12.0, f.coat, false)
+        }
         _ => {
-            c.oval(s, 0.0, -100.0, 22.0, 16.0, if who == 2 { 0xe8c8a0 } else { WHITE }, true)
-            c.oval(s, 0.0, -108.0, 8.0, 6.0, if who == 2 { EYE } else { PINK }, true)
+            c.oval(s, 0.0, -100.0, 22.0, 16.0, f.snout, true)
+            c.oval(s, 0.0, -108.0, if f.big { 13.0 } else { 8.0 }, if f.big { 10.0 } else { 6.0 }, f.tip, true)
             c.curve(s, -9.0, -99.0, 0.0, -88.0, 9.0, -99.0, 2.5, EYE)
         }
+    }
+    c.stamp(INK)
+    let dark = engine.tint(f.cloth, 0.7)
+    match f.wears {
+        1 => {
+            // A scarf.
+            c.stick(s, -34.0, -70.0, 34.0, -70.0, 8.0, 8.0, f.cloth)
+            c.stick(s, 22.0, -66.0, 28.0, -38.0, 8.0, 8.0, f.cloth)
+            c.stick(s, 18.0, -44.0, 36.0, -46.0, 2.0, 2.0, dark, true)
+        }
+        2 => {
+            // A bow.
+            for side in [-1.0f32, 1.0] { c.stick(s, side * 5.0, -70.0, side * 18.0, -70.0, 4.0, 11.0, f.cloth) }
+            c.oval(s, 0.0, -70.0, 6.0, 6.0, dark, true)
+        }
+        3 => if f.ears != TUFT {
+            // A party hat.
+            c.stick(s, 0.0, -166.0, 0.0, -204.0, 19.0, 3.0, f.cloth)
+            c.stick(s, -12.0, -172.0, 12.0, -178.0, 2.5, 2.5, 0xffffff, true)
+            c.oval(s, 0.0, -208.0, 7.0, 7.0, 0xffffff)
+        }
+        4 => {
+            // A flower.
+            for k in 0u64..5 {
+                let turn = k.to_f32() * std.f32.TAU / 5.0
+                c.oval(s, 38.0 + std.f32.cos(turn) * 9.0, -150.0 + std.f32.sin(turn) * 9.0, 8.0, 8.0, f.cloth, true)
+            }
+            c.oval(s, 38.0, -150.0, 6.0, 6.0, 0xfff0a0, true)
+        }
+        _ => ()
     }
     c.stamp(INK)
 }

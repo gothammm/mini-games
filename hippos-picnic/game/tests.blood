@@ -337,20 +337,104 @@ test "tapping two foods at once never feeds it too many" {
     assert g.done == 3
 }
 
-test "each picnic ends in a party with one more friend, up to four" {
+/// Waits for the party's button and taps it.
+priv fn go_on(mut g: Game) {
+    // The button waits a moment, so that excited tapping does not skip the party.
+    tap(mut g, BUTTON_X, BUTTON_Y)
+    assert g.screen == PARTY
+    point_for(mut g, 0.0, 0.0, false, 3.2)
+    tap(mut g, BUTTON_X, BUTTON_Y)
+}
+
+test "each party has a new friend, and the journey goes on into a new sea" {
     let g = begun(11)
-    for round in 1u32..7 {
-        finish_picnic(mut g)
-        assert g.friends == std.num.min(round, FRIENDS)
-        assert g.done == ASKS && g.hippo.dancing
-        // The button waits a moment, so that excited tapping does not skip the party.
-        tap(mut g, BUTTON_X, BUTTON_Y)
-        assert g.screen == PARTY
-        point_for(mut g, 0.0, 0.0, false, 3.2)
-        tap(mut g, BUTTON_X, BUTTON_Y)
-        assert g.screen == EATING && g.done == 0
-        point_for(mut g, 0.0, 0.0, false, 1.0)
+    for number in 0u32..ISLANDS + 2 {
+        let island = number % ISLANDS
+        assert g.island == island && g.sea == number / ISLANDS && place_of(g) == number
+        for round in 1u32..FRIENDS + 1 {
+            assert g.screen == EATING && g.done == 0 && g.friends[island.to_u64()] == round - 1
+            finish_picnic(mut g)
+            assert g.friends[island.to_u64()] == round && g.newcomer
+            assert g.done == ASKS && g.hippo.dancing
+            go_on(mut g)
+            if round < FRIENDS { point_for(mut g, 0.0, 0.0, false, 1.0) }
+        }
+        assert g.screen == MAP && place_of(g) >= SEA && g.onward
+        assert g.arriving == (island + 1 == ISLANDS)
+        let next = next_island(g)
+        assert next == (island + 1) % ISLANDS
+        // The finished island is not to be had again.
+        let old = isle_here(g, island)
+        if !g.arriving {
+            tap(mut g, old.x, old.y)
+            assert g.sailing == 0.0
+        }
+        let p = isle_here(g, next)
+        tap(mut g, p.x, p.y)
+        point_for(mut g, 0.0, 0.0, false, SAIL + 1.0)
     }
+}
+
+test "the map goes to any island from anywhere, and closes again" {
+    let g = begun(12)
+    tap(mut g, -80.0, 52.0)
+    assert g.screen == MAP && !g.onward
+    tap(mut g, -80.0, 52.0)
+    assert g.screen == TITLE && g.island == 0
+    tap(mut g, -80.0, 52.0)
+    let p = isle_here(g, 4)
+    tap(mut g, p.x, p.y)
+    // Taps on the way change nothing.
+    let q = isle_here(g, 1)
+    tap(mut g, q.x, q.y)
+    point_for(mut g, 0.0, 0.0, false, SAIL + 0.5)
+    assert g.island == 4 && g.screen == TITLE
+    // The arrow leads to a new sea.
+    tap(mut g, -80.0, 52.0)
+    tap(mut g, ONWARD_X, ONWARD_Y)
+    assert g.sea == 1 && g.arriving && place_of(g) == SEA + 1
+    // Left alone after a finished island, it sails on by itself.
+    open_map(mut g, true)
+    point_for(mut g, 0.0, 0.0, false, 9.5 + SAIL)
+    assert g.sea == 1 && g.island == 0 && !g.arriving && g.screen == EATING
+}
+
+test "a sea has six different countries, far enough apart for a finger, and can be made again" {
+    for luck in 1u32..60 {
+        for sea in [0u32, 1, 2, 3, 40, 9000] {
+            for i in 0..ISLANDS {
+                let a = isle_of(luck * 7717, sea * ISLANDS + i)
+                let same = isle_of(luck * 7717, sea * ISLANDS + i)
+                assert a.x == same.x && a.leaf == same.leaf && a.theme.check == same.theme.check
+                assert std.f32.hypot(a.x - ONWARD_X, a.y - 12.0 - ONWARD_Y) > 57.0
+                for k in 0..i {
+                    let b = isle_of(luck * 7717, sea * ISLANDS + k)
+                    assert a.country != b.country && std.f32.hypot(a.x - b.x, a.y - b.y) > 70.0
+                }
+            }
+        }
+        assert country_of(luck * 7717, 0) == 0
+    }
+}
+
+test "games have their own islands, friends and tunes" {
+    let maps: u32 = 0
+    let coats: u32 = 0
+    let tunes: u32 = 0
+    for i in 1u32..100 {
+        if country_of(i * 7717, 1) != country_of(i * 7717 + 7717, 1) { maps += 1 }
+        if friend_of(7, i + 6, 0).coat != friend_of(7, i + 7, 0).coat { coats += 1 }
+        let a = song_of(7, i)
+        let b = song_of(7, i + 1)
+        let other = false
+        for k in 0u64..128 {
+            let note = made_up(a.seed, k)
+            assert note == 0 || note >= 67 && note <= 84
+            if note != made_up(b.seed, k) { other = true }
+        }
+        if other { tunes += 1 }
+    }
+    assert maps > 70 && coats > 90 && tunes > 95
 }
 
 test "left alone it asks again and then helps, and a tickle makes it laugh" {
@@ -401,9 +485,9 @@ test "every screen can be painted in every shape of window, and leaves nothing b
     let c = [engine.Canvas {}]
     for size in [(633i32, 293i32), (293, 633), (330, 330)] {
         c[0].fit(size.0, size.1)
-        paint_meadow(mut c[0])
+        paint_place(mut c[0], 2, 0)
         let g = begun(2)
-        g.friends = 4
+        g.friends[0] = 3
         for kind in 0..KINDS {
             for level in [0u32, 4, 8, 12] {
                 g.done = 1
@@ -415,8 +499,19 @@ test "every screen can be painted in every shape of window, and leaves nothing b
                 paint(g, mut c[0])
             }
         }
-        show(mut g, PARTY)
-        point_for(mut g, 0.0, 0.0, false, 4.0)
+        for number in 0u32..18 {
+            g.sea = number / ISLANDS
+            g.island = number % ISLANDS
+            g.friends = [3; 6]
+            g.hippo.hat = isle_here(g, g.island).hat
+            show(mut g, PARTY)
+            paint_place(mut c[0], g.luck, place_of(g))
+            paint(g, mut c[0])
+            point_for(mut g, 0.0, 0.0, false, 4.0)
+            paint(g, mut c[0])
+        }
+        open_map(mut g, true)
+        paint_place(mut c[0], g.luck, place_of(g))
         paint(g, mut c[0])
         for i in 0..(size.0 * size.1).to_u64() {
             assert c[0].layer[i] == 0

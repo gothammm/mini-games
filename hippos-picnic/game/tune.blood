@@ -25,23 +25,76 @@ pub struct Tune {
     pub loud: f32 = 0.0
 }
 
+/// How an island sounds. It plays the melody above, or one of its own.
+@derive(Copy)
+pub struct Song {
+    pub seed: u32 = 0
+    pub own: bool = false
+    /// Semitones higher, and how much slower.
+    pub up: i32 = 0
+    pub slow: f32 = 1.0
+    pub glassy: bool = false
+}
+
+pub fn song_of(luck: u32, place: u32) -> Song {
+    if place == 0 { return Song {} }
+    let d = dice_for(luck, place % SEA, if place >= SEA { 7 } else { 6 })
+    let up = d.roll(12).to_i32() - 5
+    let slow = 0.9 + d.roll(30).to_f32() / 100.0
+    Song { seed: d.state, own: true, up, slow, glassy: d.roll(3) == 0 }
+}
+
+/// Bars that come again: the tune goes there, there, away, and there.
+const AGAIN: [u32; 16] = [0, 1, 2, 3, 0, 1, 6, 7, 8, 9, 10, 11, 0, 1, 6, 7]
+const RHYTHMS: [u32; 5] = [0b01010101, 0b01011101, 0b01010001, 0b00010101, 0b01110101]
+
+/// The note of an own melody at an eighth, or 0. Strong beats take a note of the chord, and the
+/// others one of five that go with everything.
+priv fn made_up(seed: u32, k: u64) -> i32 {
+    let bar = AGAIN[k / 8]
+    let slot = (k % 8).to_u32()
+    if bar == 7 { return if slot == 0 || slot == 4 { 72 } else { 0 } }
+    let pick = dice_for(seed, bar % 2, 8)
+    let rhythm = if bar == 3 || bar == 11 { 0b00010101 } else { RHYTHMS[pick.roll(5)] }
+    if rhythm >> slot & 1 == 0 { return 0 }
+    // It climbs and falls slowly, with a way of its own.
+    let d = dice_for(seed, bar / 2, 9)
+    let wave = d.roll(628).to_f32() / 100.0
+    let aim = 76.0 + 6.5 * std.f32.sin(wave + (bar % 2 * 8 + slot).to_f32() * (0.3 + d.roll(30).to_f32() / 100.0))
+    let root = CHORDS[k / 8]
+    let best: i32 = 72
+    let away: f32 = 99.0
+    for note in 67i32..85 {
+        let step = if slot % 4 == 0 { (note - root) % 12 } else { note % 12 }
+        let fits = if slot % 4 == 0 { step == 0 || step == 4 || step == 7 } else { step == 0 || step == 2 || step == 4 || step == 7 || step == 9 }
+        let far = std.f32.abs(note.to_f32() - aim)
+        if fits && far < away {
+            best = note
+            away = far
+        }
+    }
+    best
+}
+
 /// The next sample. `lively` plays it faster.
-pub fn Tune.next(mut t: Tune, on: bool, lively: bool, dt: f32) -> f32 {
+pub fn Tune.next(mut t: Tune, song: Song, on: bool, lively: bool, dt: f32) -> f32 {
     t.loud += ((if on { 1.0 } else { 0.0f32 }) - t.loud) * std.f32.min(6.0 * dt, 1.0)
     t.wait -= dt
     if t.wait <= 0.0 {
-        t.wait += if lively { 0.21 } else { 0.29 }
+        let up = song.up
+        t.wait += if lively { 0.21 } else { 0.29 * song.slow }
         let k = t.count % 128
-        let root = CHORDS[k / 8]
-        let note = MELODY[k]
-        if note > 0 { t.band.play(engine.PLUCK, engine.pitch(note), engine.pitch(note), 0.8, 0.075) }
+        let root = CHORDS[k / 8] + up
+        let note = if song.own { made_up(song.seed, k) } else { MELODY[k] }
+        let kind = if song.glassy { engine.ROUND } else { engine.PLUCK }
+        if note > 0 { t.band.play(kind, engine.pitch(note + up), engine.pitch(note + up), 0.8, 0.075) }
         // Oom, pah, oom, pah.
         if k % 4 == 0 {
             let low = root - if k % 8 == 4 { 5 } else { 0 }
             t.band.play(engine.ROUND, engine.pitch(low), engine.pitch(low), 0.35, 0.10)
         } else if k % 2 == 0 {
-            for up in [12i32, 16, 19] {
-                t.band.play(engine.PLUCK, engine.pitch(root + up), engine.pitch(root + up), 0.28, 0.022)
+            for step in [12i32, 16, 19] {
+                t.band.play(engine.PLUCK, engine.pitch(root + step), engine.pitch(root + step), 0.28, 0.022)
             }
         }
         t.count += 1

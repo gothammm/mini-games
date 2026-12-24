@@ -7,7 +7,7 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 | [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) |
 |---|---|
 | [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) |
-| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers |
+| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out |
 
 ## Build
 

@@ -1,0 +1,170 @@
+/// Makes the islands. Nothing here is a list of islands: each is thought up from the luck of
+/// this game and its number, and the same number gives the same island again.
+namespace picnic
+
+/// Islands in one sea, which is what the map shows. There is always another sea.
+pub const ISLANDS: u32 = 6
+/// Kinds of country: meadow, beach, snow, jungle, savanna, moon, desert, sweets, mushrooms, garden.
+const COUNTRIES: u32 = 10
+const DAY: u32 = 0
+const DUSK: u32 = 1
+const NIGHT: u32 = 2
+
+/// What is in the air.
+const BUTTERFLY: u32 = 0
+const SNOW: u32 = 1
+const FALLING_STARS: u32 = 2
+const PETALS: u32 = 3
+const BUBBLES: u32 = 4
+const FIREFLIES: u32 = 5
+
+@derive(Copy)
+pub struct Isle {
+    pub country: u32 = 0
+    pub theme: Theme
+    pub light: u32 = 0
+    pub air: u32 = 0
+    /// The colour of what grows here, and what else grows here.
+    pub leaf: u32 = 0
+    pub other: u32 = 0
+    pub other_leaf: u32 = 0
+    /// Where the hills begin to roll, and how wide they are.
+    pub roll: f32 = 1.0
+    pub wide: f32 = 1.0
+    /// How tall each of the four tall things is.
+    pub tall: [f32; 4] = [1.0; 4]
+    pub hat: u32 = 0
+    /// Where it lies on the map.
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// Dice that always fall the same way for the same three numbers.
+pub fn dice_for(luck: u32, number: u32, what: u32) -> engine.Dice {
+    let d = engine.dice(luck ^ (number % 100000 * 7919 + what * 104729) << 1)
+    for _ in 0u32..8 { d.roll(2) }
+    d
+}
+
+/// From 0 to 1.
+priv fn chance(mut d: engine.Dice) -> f32 {
+    d.roll(1000).to_f32() / 1000.0
+}
+
+/// What usually grows in a country, or further out something of any bright colour.
+priv fn grown(country: u32, far_away: bool, round: f32) -> u32 {
+    if far_away { rainbow_color(round, 0.72, 0.88) } else { mix(leaf_of(country), rainbow_color(round, 0.75, 0.86), 0.16) }
+}
+
+/// A colour from around the rainbow. `strong` 0 is grey.
+pub fn rainbow_color(round: f32, strong: f32, bright: f32) -> u32 {
+    let out: u32 = 0
+    for part in [0.0f32, 1.0, 2.0] {
+        let c = bright * (1.0 - strong * (0.5 - 0.5 * std.f32.cos((round - part / 3.0) * std.f32.TAU)))
+        out = out << 8 | (std.f32.clamp(c, 0.0, 1.0) * 255.0).to_u32()
+    }
+    out
+}
+
+/// The country of an island. The six in one sea are all different, and the first of all is the meadow.
+pub fn country_of(luck: u32, number: u32) -> u32 {
+    let d = dice_for(luck, number / ISLANDS, 1)
+    let bag: [u32; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    let first: u64 = if number < ISLANDS { 1 } else { 0 }
+    for i in first..ISLANDS.to_u64() {
+        let k = i + d.roll(COUNTRIES.to_u64() - i)
+        let held = bag[i]
+        bag[i] = bag[k]
+        bag[k] = held
+    }
+    bag[(number % ISLANDS).to_u64()]
+}
+
+/// What grows in a country, in its usual colour.
+priv fn leaf_of(country: u32) -> u32 {
+    match country {
+        0 => 0x4ca850
+        1 => 0x48b058
+        2 => 0x3c8c74
+        3 => 0x2f9048
+        4 => 0x8ca43c
+        5 => 0xe0506c
+        6 => 0x58a850
+        7 => 0xf870a8
+        8 => 0xe8504c
+        _ => 0xf8a038
+    }
+}
+
+pub fn isle_of(luck: u32, number: u32) -> Isle {
+    let d = dice_for(luck, number, 2)
+    let country = country_of(luck, number)
+    let far_away = number >= ISLANDS
+    let isle = Isle { country, theme: theme_of(country) }
+    isle.leaf = grown(country, far_away, chance(mut d))
+    isle.other = d.roll(COUNTRIES.to_u64()).to_u32()
+    // A rocket stands only where there is no air, and there only rockets stand.
+    if country == 5 || isle.other == 5 { isle.other = country }
+    isle.other_leaf = grown(isle.other, far_away, chance(mut d))
+    isle.roll = chance(mut d) * 6.0
+    isle.wide = 0.7 + chance(mut d) * 0.7
+    for i in 0u64..4 { isle.tall[i] = 0.82 + chance(mut d) * 0.34 }
+    isle.theme.rough = isle.theme.rough * (0.7 + chance(mut d) * 0.7)
+    // A blanket of any colour.
+    let round = chance(mut d)
+    isle.theme.check = rainbow_color(round, 0.68, 0.94)
+    isle.theme.middle = rainbow_color(round, 0.36, 0.97)
+    isle.theme.light = rainbow_color(round, 0.06, 1.0)
+    let petal = chance(mut d)
+    if country != 5 { isle.theme.petal = rainbow_color(petal, 0.45, 1.0) }
+    let hue = rainbow_color(chance(mut d), 0.6, 0.95)
+    let share: f32 = if far_away { 0.26 } else { 0.07 }
+    isle.theme.ground = mix(isle.theme.ground, hue, share)
+    isle.theme.edge = mix(isle.theme.edge, hue, share)
+    isle.theme.tuft = mix(isle.theme.tuft, hue, share)
+    if country != 1 { isle.theme.far = mix(isle.theme.far, hue, share) }
+    // One evening and one night in every sea.
+    let evening = dice_for(luck, number / ISLANDS, 10)
+    isle.light = match (number + evening.roll(6).to_u32()) % ISLANDS { 0 => DUSK, 3 => NIGHT, _ => DAY }
+    isle.air = match d.roll(3) { 0 => PETALS, 1 => BUBBLES, _ => BUTTERFLY }
+    if number == 0 {
+        // Every journey starts on the same sunny meadow.
+        isle.theme = theme_of(0)
+        isle.leaf = leaf_of(0)
+        isle.other = 0
+        isle.other_leaf = isle.leaf
+        isle.light = DAY
+        isle.air = BUTTERFLY
+        isle.roll = 1.0
+        isle.wide = 1.0
+    }
+    if country == 5 { isle.light = NIGHT }
+    if isle.light == DUSK {
+        isle.theme.top = 0xf08468
+        isle.theme.low = 0xffe4b0
+        shade(mut isle.theme, 0xff9868, 0.14)
+    } else if isle.light == NIGHT && country != 5 {
+        isle.theme.top = 0x1c2458
+        isle.theme.low = 0x6c7cb8
+        shade(mut isle.theme, 0x283470, 0.42)
+        isle.air = FIREFLIES
+    }
+    if country == 2 { isle.air = SNOW }
+    if country == 5 { isle.air = FALLING_STARS }
+    isle.hat = country
+    // Six places on the map, a little moved, and the other way round in every second sea.
+    let place: (f32, f32) = match number % ISLANDS { 0 => (52.0, 236.0), 1 => (152.0, 254.0), 2 => (246.0, 210.0), 3 => (226.0, 122.0), 4 => (126.0, 152.0), _ => (66.0, 74.0) }
+    let x = place.0 + chance(mut d) * 12.0 - 6.0
+    isle.x = if number / ISLANDS % 2 == 1 { 300.0 - x } else { x }
+    isle.y = place.1 + chance(mut d) * 12.0 - 6.0
+    isle
+}
+
+/// Lets some light fall on the land.
+priv fn shade(mut t: Theme, light: u32, by: f32) {
+    t.far_lit = mix(t.far_lit, light, by)
+    t.far = mix(t.far, light, by)
+    t.edge = mix(t.edge, light, by)
+    t.ground = mix(t.ground, light, by)
+    t.tuft = mix(t.tuft, light, by)
+}

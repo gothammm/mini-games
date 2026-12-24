@@ -9,6 +9,8 @@ pub struct World {
     pub x: f32 = 150.0
     pub y: f32 = 200.0
     pub down: bool = false
+    /// The place whose scenery is ready, counted from 1.
+    pub ready: u32 = 0
 }
 
 @export("game_size")
@@ -21,13 +23,14 @@ pub fn game_start(mut world: [World], luck: u32) {
     world[0].game = new_game(luck)
     world[0].x = 150.0
     world[0].y = 200.0
+    world[0].ready = 0
 }
 
 /// Makes a picture of this many pixels.
 @export("game_fit")
 pub fn game_fit(mut world: [World], width: i32, height: i32) {
     world[0].canvas.fit(width, height)
-    paint_meadow(mut world[0].canvas)
+    world[0].ready = 0
 }
 
 /// Where the finger is, across and down the picture from 0 to 1, and 1 while it touches.
@@ -51,6 +54,12 @@ pub fn game_step(mut world: [World], dt: f32) {
 
 @export("game_draw")
 pub fn game_draw(mut world: [World], mut out: [u32]) {
+    let place = place_of(world[0].game)
+    let luck = world[0].game.luck
+    if world[0].ready != place + 1 {
+        paint_place(mut world[0].canvas, luck, place)
+        world[0].ready = place + 1
+    }
     paint(world[0].game, mut world[0].canvas)
     for i in 0..out.len() { out[i] = world[0].canvas.pixels[i] }
 }

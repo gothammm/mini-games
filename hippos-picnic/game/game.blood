@@ -4,6 +4,10 @@ namespace picnic
 pub const TITLE: u32 = 0
 pub const EATING: u32 = 1
 pub const PARTY: u32 = 2
+/// The islands of one sea, to choose one and sail there.
+pub const MAP: u32 = 3
+/// Seconds it takes to sail to another island.
+const SAIL: f32 = 2.4
 
 /// What a food on a plate is doing.
 const GONE: u32 = 0
@@ -22,6 +26,9 @@ const BUTTON_X: f32 = 150.0
 const BUTTON_Y: f32 = 262.0
 /// The buttons for only puzzles and only numbers are this far to either side.
 const ASIDE: f32 = 82.0
+/// The arrow on the map to the next sea.
+const ONWARD_X: f32 = 276.0
+const ONWARD_Y: f32 = 285.0
 
 @repr(C)
 @derive(Copy)
@@ -52,9 +59,22 @@ pub struct Game {
     pub order: [u32; 6] = [0; 6]
     pub first: [u32; 12] = [0; 12]
     pub answer: [u32; 12] = [0; 12]
-    /// Asks done in this picnic, and friends who have joined.
+    /// Asks done in this picnic.
     pub done: u32 = 0
-    pub friends: u32 = 0
+    /// All islands are made from this number.
+    pub luck: u32 = 0
+    /// Which sea, which of its islands the hippo is on, and how many friends it has made on each.
+    pub sea: u32 = 0
+    pub island: u32 = 0
+    pub friends: [u32; 6] = [0; 6]
+    /// On the map: where it sails to, how far it has come from 0 to 1, and whether a picnic follows at once.
+    pub goal: u32 = 0
+    pub sailing: f32 = 0.0
+    pub onward: bool = false
+    /// Whether it has just come into this sea and is on no island yet.
+    pub arriving: bool = false
+    /// Whether this party has a new friend.
+    pub newcomer: bool = false
     /// Which food the finger holds, how far it has pulled it, and where it took hold.
     pub held: u64 = 9
     pub pulled: f32 = 0.0
@@ -77,7 +97,7 @@ pub struct Game {
 }
 
 pub fn new_game(luck: u32) -> Game {
-    Game { dice: engine.dice(luck) }
+    Game { dice: engine.dice(luck), luck }
 }
 
 priv fn plate_x(plates: u64, i: u64) -> f32 {
@@ -90,6 +110,98 @@ pub fn show(mut g: Game, screen: u32) {
     g.idle = 0.0
     g.held = NOBODY
     g.hippo.dancing = false
+}
+
+/// The place to paint behind everything.
+pub fn place_of(g: Game) -> u32 {
+    if g.screen == MAP { SEA + g.sea } else { g.sea * ISLANDS + g.island }
+}
+
+/// An island of this sea.
+priv fn isle_here(g: Game, island: u32) -> Isle {
+    isle_of(g.luck, g.sea * ISLANDS + island)
+}
+
+/// Whether all the friends of this island have come.
+priv fn island_done(g: Game) -> bool {
+    g.friends[g.island.to_u64()] >= FRIENDS
+}
+
+/// Whether all the friends of this sea have come.
+priv fn sea_done(g: Game) -> bool {
+    for n in g.friends {
+        if n < FRIENDS { return false }
+    }
+    true
+}
+
+/// The next island with friends to find.
+priv fn next_island(g: Game) -> u32 {
+    if g.arriving { return 0 }
+    for k in 1u32..ISLANDS + 1 {
+        let i = (g.island + k) % ISLANDS
+        if g.friends[i.to_u64()] < FRIENDS { return i }
+    }
+    (g.island + 1) % ISLANDS
+}
+
+/// On to six islands nobody has seen.
+priv fn next_sea(mut g: Game) {
+    g.sea += 1
+    g.island = 0
+    g.goal = 0
+    g.friends = [0; 6]
+    g.arriving = true
+    g.shown = 0.0
+    g.hippo.hat = isle_here(g, 0).hat
+    say_yay(mut g.band, 0.0)
+}
+
+priv fn open_map(mut g: Game, onward: bool) {
+    show(mut g, MAP)
+    g.goal = g.island
+    g.sailing = 0.0
+    g.onward = onward
+    g.pause = 0.0
+    say_pop(mut g.band)
+    if onward && sea_done(g) { next_sea(mut g) }
+}
+
+priv fn sail_to(mut g: Game, island: u32) {
+    g.goal = island
+    g.sailing = 0.001
+    say_yay(mut g.band, 0.0)
+}
+
+/// Choosing an island, and the way there.
+priv fn travel(mut g: Game, dt: f32) {
+    if g.sailing > 0.0 {
+        g.sailing += if g.goal == g.island && !g.arriving { 1.0 } else { dt / SAIL }
+        if g.sailing < 1.0 { return }
+        g.sailing = 0.0
+        g.island = g.goal
+        g.arriving = false
+        g.hippo.hat = isle_here(g, g.island).hat
+        if g.onward { start_picnic(mut g) } else { show(mut g, TITLE) }
+        return
+    }
+    if g.finger.pressed {
+        if g.finger.near(ONWARD_X, ONWARD_Y, 22.0) {
+            next_sea(mut g)
+            return
+        }
+        for i in 0..ISLANDS {
+            let p = isle_here(g, i)
+            // On the way onward, an island where everyone has come is over.
+            let over = g.onward && !g.arriving && g.friends[i.to_u64()] >= FRIENDS
+            if !over && g.finger.near(p.x, p.y - 12.0, 35.0) {
+                sail_to(mut g, i)
+                return
+            }
+        }
+    }
+    // It goes by itself when nobody chooses.
+    if g.onward && g.shown > 9.0 && g.idle > 6.0 { sail_to(mut g, next_island(g)) }
 }
 
 pub fn start_picnic(mut g: Game) {
@@ -149,8 +261,19 @@ pub fn step(mut g: Game, x: f32, y: f32, down: bool, left: f32, top: f32, dt: f3
     if f.pressed && f.near(left + 20.0, top + 20.0, 20.0) {
         g.quiet = !g.quiet
         say_pop(mut g.band)
+    } else if f.pressed && f.near(left + 20.0, top + 52.0, 16.0) && g.sailing <= 0.0 {
+        // The same button closes the map again.
+        if g.screen == MAP {
+            g.arriving = false
+            show(mut g, TITLE)
+        } else { open_map(mut g, false) }
+    } else if g.screen == MAP {
+        travel(mut g, dt)
     } else if g.screen == EATING {
         want = play(mut g, dt)
+    } else if f.pressed && g.screen == PARTY && island_done(g) {
+        // Time to sail on.
+        if g.shown > 3.0 && f.near(BUTTON_X, BUTTON_Y, 40.0) { open_map(mut g, true) } else if touches_hippo(g) { tickle(mut g) }
     } else if f.pressed {
         let mode: u32 = if f.near(BUTTON_X, BUTTON_Y, 40.0) {
             BOTH
@@ -342,7 +465,9 @@ priv fn beat(n: u32) -> f32 {
 priv fn begin_party(mut g: Game) {
     show(mut g, PARTY)
     g.hippo.dancing = true
-    g.friends = std.num.min(g.friends + 1, FRIENDS)
+    let i = g.island.to_u64()
+    g.newcomer = g.friends[i] < FRIENDS
+    g.friends[i] = std.num.min(g.friends[i] + 1, FRIENDS)
     say_burp(mut g.band)
     say_fanfare(mut g.band, 0.8)
 }
@@ -356,8 +481,9 @@ pub fn hints(g: Game) -> bool {
 pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
     let dt = 1.0 / rate
     let lively = g.screen == PARTY
+    let song = song_of(g.luck, place_of(g))
     for i in 0..out.len() {
-        out[i] = engine.soften(g.band.next(dt) + g.tune.next(!g.quiet, lively, dt))
+        out[i] = engine.soften(g.band.next(dt) + g.tune.next(song, !g.quiet, lively, dt))
     }
 }
 
@@ -366,21 +492,31 @@ pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
 pub fn paint(g: Game, mut c: engine.Canvas) {
     c.begin()
     let party = g.screen == PARTY
-    // In a tall window the last two sit in front instead of further out.
-    let tall = c.left > -50.0 && c.bottom() > 350.0
-    let homes: [(f32, f32); 4] = if tall { [(30.0, 206.0), (270.0, 206.0), (58.0, 372.0), (242.0, 372.0)] } else { [(30.0, 206.0), (270.0, 206.0), (-30.0, 226.0), (330.0, 226.0)] }
-    for k in 0..g.friends {
+    if g.screen == MAP {
+        paint_map(g, mut c)
+        paint_onward(mut c)
+        paint_note(g, mut c)
+        paint_map_button(g, mut c)
+        return
+    }
+    // The third stands in front in a tall window, further out in a wide one, and behind in a square one.
+    let third: (f32, f32) = if c.left > -45.0 { if c.bottom() > 350.0 { (58.0, 372.0) } else { (66.0, 190.0) } } else { (-30.0, 226.0) }
+    let homes: [(f32, f32); 3] = [(30.0, 206.0), (270.0, 206.0), third]
+    let here = g.friends[g.island.to_u64()]
+    for n in 0..here {
+        // The third first, because it may be behind.
+        let k = here - 1 - n
         let home = homes[k.to_u64()]
         // The newest one comes hopping in from the side.
-        let new = party && k + 1 == g.friends && g.shown < 2.0
-        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let new = party && g.newcomer && k + 1 == here && g.shown < 2.0
+        let side: f32 = if k == 1 { 1.0 } else { -1.0 }
         let x = home.0 + if new { side * (2.0 - g.shown) * 90.0 } else { 0.0 }
         c.shadow(x, home.1 - 1.0, 21.0, 5.0)
-        paint_friend(mut c, k, x, home.1, 0.42, g.age, party || g.hippo.joy > 0.0)
+        paint_friend(mut c, friend_of(g.luck, g.sea * ISLANDS + g.island, k), x, home.1, 0.42, g.age, party || g.hippo.joy > 0.0)
     }
     c.shadow(MOUTH_X, hippo_y(g) + 107.0, 66.0, 9.0)
     paint_hippo(mut c, g.hippo, MOUTH_X, hippo_y(g), 0.42)
-    paint_butterfly(g, mut c)
+    paint_air(g, mut c)
     if g.screen == EATING {
         paint_plates(g, mut c)
         paint_bubble(g, mut c)
@@ -393,9 +529,13 @@ pub fn paint(g: Game, mut c: engine.Canvas) {
         paint_hearts(g, mut c)
     } else {
         if party { paint_confetti(g, mut c) } else { paint_name(mut c) }
-        if g.screen == TITLE || g.shown > 3.0 { paint_buttons(g, mut c) }
+        if g.screen == TITLE || g.shown > 3.0 {
+            if party && island_done(g) { paint_boat_button(g, mut c) } else { paint_buttons(g, mut c) }
+        }
     }
+    if g.screen != TITLE { paint_stars(mut c, c.left + 48.0, c.top + 37.0, 18.0, 0.78, here) }
     paint_note(g, mut c)
+    paint_map_button(g, mut c)
 }
 
 priv fn paint_plates(g: Game, mut c: engine.Canvas) {
@@ -679,7 +819,153 @@ priv fn paint_crumbs(g: Game, mut c: engine.Canvas) {
     c.stamp(INK)
 }
 
-/// It wanders about the meadow, flapping.
+/// What is in the air of this island.
+priv fn paint_air(g: Game, mut c: engine.Canvas) {
+    let isle = isle_here(g, g.island)
+    let plain = engine.spot(0.0, 0.0, 1.0)
+    let wide = c.right() - c.left
+    let tall = c.bottom() - c.top
+    match isle.air {
+        1 => {
+            for i in 0u64..44 {
+                let p = drifting(c, i, g.age * (13.0 + 9.0 * std.f32.fract(i.to_f32() * 0.23)), g.age)
+                let r = if i % 4 == 0 { 3.6 } else { 2.0 }
+                c.box(plain, p.0, p.1, r, r, 0.0, 0xffffff)
+            }
+            c.stamp_plain()
+        }
+        2 => {
+            let t = std.f32.fract(g.age / 6.0) * 6.0
+            if t < 1.0 {
+                let x = c.left + wide * (0.15 + 0.7 * t)
+                let y = c.top + 24.0 + t * 46.0
+                c.stick(plain, x - 26.0, y - 9.0, x, y, 0.6, 2.4, 0xfff0b0, true)
+                c.stamp_plain()
+            }
+        }
+        3 => {
+            for i in 0u64..12 {
+                let p = drifting(c, i, g.age * 14.0, g.age * 1.6)
+                c.oval(engine.Spot { x: p.0, y: p.1, turn: stepped(g.age) + i.to_f32() }, 0.0, 0.0, 3.4, 1.9, mix(isle.leaf, 0xffffff, 0.35), true)
+            }
+            c.stamp_plain()
+        }
+        4 => {
+            for i in 0u64..9 {
+                let p = drifting(c, i, -g.age * 12.0, g.age)
+                let r = 4.0 + (i % 3).to_f32() * 2.0
+                c.oval(plain, p.0, p.1, r, r, 0xffffff, true)
+                c.oval(plain, p.0, p.1, r - 1.3, r - 1.3, rainbow_color(i.to_f32() / 9.0, 0.24, 1.0), true)
+                c.oval(plain, p.0 - r * 0.35, p.1 - r * 0.35, 1.2, 1.2, 0xffffff, true)
+            }
+            c.stamp_plain()
+        }
+        5 => {
+            for i in 0u64..16 {
+                let k = i.to_f32()
+                if std.f32.sin(g.age * 1.7 + k * 2.1) < -0.2 { continue }
+                let x = c.left + std.f32.fract(k * 0.7549) * wide + std.f32.sin(g.age * 0.6 + k) * 14.0
+                let y = c.top + tall * (0.4 + 0.45 * std.f32.fract(k * 0.5698)) + std.f32.sin(g.age * 0.9 + k * 3.0) * 9.0
+                c.box(plain, x, y, 2.6, 2.6, 0.0, 0xfff480)
+            }
+            c.stamp_plain()
+        }
+        _ => { paint_butterfly(g, mut c) }
+    }
+}
+
+/// Where the `i`th of many small things is, when they have all come `down` this far.
+priv fn drifting(c: engine.Canvas, i: u64, down: f32, sway: f32) -> (f32, f32) {
+    let k = i.to_f32()
+    let tall = c.bottom() - c.top
+    (c.left + std.f32.fract(k * 0.7549) * (c.right() - c.left) + std.f32.sin(sway * 0.9 + k) * 9.0, c.top + std.f32.rem_euclid(std.f32.fract(k * 0.5698) * tall + down, tall))
+}
+
+/// A row of stars, one for each friend on an island. The first `full` shine.
+priv fn paint_stars(mut c: engine.Canvas, x: f32, y: f32, wide: f32, size: f32, full: u32) {
+    for i in 0..FRIENDS {
+        paint_star(mut c, engine.spot(x + i.to_f32() * wide, y, size), i < full)
+    }
+}
+
+priv fn paint_star(mut c: engine.Canvas, s: engine.Spot, full: bool) {
+    let color: u32 = if full { 0xffd23c } else { 0xf4eef4 }
+    for k in 0u64..5 {
+        let turn = k.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
+        c.stick(s, 0.0, 0.0, std.f32.cos(turn) * 8.5, std.f32.sin(turn) * 8.5, 4.6, 1.2, color, true)
+    }
+    c.stamp(INK)
+}
+
+/// The hippo in its boat, on its way to where it goes.
+priv fn paint_map(g: Game, mut c: engine.Canvas) {
+    let next = next_island(g)
+    for i in 0..ISLANDS {
+        let p = isle_here(g, i)
+        // The boat would hide those of the island it lies at.
+        let low: f32 = if i == g.island && g.sailing <= 0.0 && !g.arriving { 31.0 } else { 14.0 }
+        paint_stars(mut c, p.x - 14.0, p.y + low, 14.0, 0.62, g.friends[i.to_u64()])
+    }
+    // An arrow hops over the one to go to.
+    if g.sailing <= 0.0 {
+        let p = isle_here(g, next)
+        let s = engine.spot(p.x, p.y - 62.0 - std.f32.abs(std.f32.sin(stepped(g.age) * 4.0)) * 9.0, 1.0)
+        c.stick(s, 0.0, -13.0, 0.0, 0.0, 4.0, 4.0, 0xf4587c, true)
+        for k in 0i32..7 { c.stick(s, -9.0 + k.to_f32() * 1.5, k.to_f32() * 1.5, 9.0 - k.to_f32() * 1.5, k.to_f32() * 1.5, 1.2, 1.2, 0xf4587c, true) }
+        c.stamp(0xffffff)
+    }
+    let from = isle_here(g, g.island)
+    // Into a new sea it comes from the side.
+    let a: (f32, f32) = if g.arriving { (24.0 - 60.0 * std.f32.max(1.0 - g.shown, 0.0), 160.0) } else { (from.x, from.y) }
+    let to = isle_here(g, g.goal)
+    let b = (to.x, to.y)
+    let t = std.f32.smoothstep(0.0, 1.0, g.sailing)
+    let x = a.0 + (b.0 - a.0) * t
+    let y = a.1 + (b.1 - a.1) * t - 8.0 + std.f32.sin(stepped(g.age) * 3.0) * 1.5
+    paint_hippo(mut c, g.hippo, x, y - 6.0, 0.17)
+    let s = engine.spot(x, y + 18.0, 1.0)
+    c.stick(s, -20.0, -2.0, 20.0, -2.0, 6.0, 6.0, 0xd8604c)
+    c.stick(s, -14.0, 5.0, 14.0, 5.0, 7.0, 7.0, 0xd8604c)
+    c.stick(s, -20.0, -5.0, 20.0, -5.0, 1.4, 1.4, 0xfff0d8, true)
+    c.stamp(INK)
+}
+
+/// An arrow to the next sea.
+priv fn paint_onward(mut c: engine.Canvas) {
+    let s = engine.spot(ONWARD_X, ONWARD_Y, 1.0)
+    c.oval(s, 0.0, 0.0, 15.0, 15.0, 0xfff6ec, true)
+    c.stamp(INK)
+    c.stick(s, -7.0, 0.0, 2.0, 0.0, 2.4, 2.4, 0x3c8cc8, true)
+    for k in 0i32..6 { c.stick(s, 1.0 + k.to_f32() * 1.3, -7.0 + k.to_f32() * 1.3, 1.0 + k.to_f32() * 1.3, 7.0 - k.to_f32() * 1.3, 0.9, 0.9, 0x3c8cc8, true) }
+    c.stamp_plain()
+}
+
+/// A little boat with a sail.
+priv fn paint_boat(mut c: engine.Canvas, s: engine.Spot, hull: u32) {
+    c.stick(s, -7.0, 5.0, 7.0, 5.0, 2.6, 2.6, hull, true)
+    c.stick(s, -1.0, 3.0, -1.0, -8.0, 0.9, 0.9, hull, true)
+    for k in 0i32..6 { c.stick(s, 1.0, -7.0 + k.to_f32() * 1.5, 1.0 + k.to_f32() * 1.2, -7.0 + k.to_f32() * 1.5, 0.9, 0.9, hull, true) }
+    c.stamp_plain()
+}
+
+/// The round button that opens the map, and closes it.
+priv fn paint_map_button(g: Game, mut c: engine.Canvas) {
+    let s = engine.spot(c.left + 20.0, c.top + 52.0, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    paint_boat(mut c, s, if g.screen == MAP { 0xf4587c } else { 0x3c8cc8 })
+}
+
+/// The big button that sails on, once every friend here has come.
+priv fn paint_boat_button(g: Game, mut c: engine.Canvas) {
+    let s = engine.spot(BUTTON_X, BUTTON_Y, 1.0 + 0.05 * std.f32.sin(g.age * 4.0))
+    c.oval(s, 0.0, 3.0, 31.0, 31.0, 0x2c6cac, true)
+    c.oval(s, 0.0, 0.0, 31.0, 30.0, 0x4c9ce4)
+    c.stamp(INK)
+    paint_boat(mut c, engine.spot(BUTTON_X, BUTTON_Y, 2.1), 0xffffff)
+}
+
+/// It wanders about, flapping.
 priv fn paint_butterfly(g: Game, mut c: engine.Canvas) {
     let t = g.age * 0.35
     let x = 150.0 + 170.0 * std.f32.sin(t) + 14.0 * std.f32.sin(t * 5.0)
