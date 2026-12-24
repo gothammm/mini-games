@@ -1,10 +1,16 @@
 # Slipstream
 
+[![The title screen: Slipstream, Grand Prix racing, with a race running behind the Start Game button](docs/title.png)](https://gothammm.github.io/slipstream/)
+
 A pixel-art Grand Prix racing game for the browser, in the style of the late 80s. It is written in [Blood](https://github.com/anomalyco/blood).
 
 Three circuits, seven bots with three levels, first and third person views, collisions, penalties and lap times. Nothing is stored: the race lives in the page's memory.
 
 **[Play it in your browser](https://gothammm.github.io/slipstream/)**, on a computer or a phone held sideways.
+
+| First person, Costa Verde | Third person, Neon Bay |
+|---|---|
+| ![The cockpit, with dials, mirrors and a gearbox, behind a line of cars](docs/first-person.png) | ![A red car seen from behind, racing through a city at night](docs/third-person.png) |
 
 ## Play
 
