@@ -476,7 +476,7 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
         0 => paint_food(mut c, engine.spot(x, y, 0.44 * k), a.food)
         1 => paint_splat(mut c, s, paint_of(color_of(a.food)))
         3 => paint_row(mut c, s, a)
-        9 => paint_odd(mut c, s)
+        9 => paint_not(mut c, s, a)
         10 => paint_grid(mut c, s, a)
         11 => paint_memory(mut c, s, a, g.asked < a.shows())
         2 => {
@@ -535,20 +535,17 @@ priv fn paint_row(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
     }
 }
 
-/// Three that are alike and one that is not: the sign for the odd one out.
-priv fn paint_odd(mut c: engine.Canvas, s: engine.Spot) {
-    for i in 0u64..4 {
-        let x = i.to_f32() * 22.0 - 33.0
-        if i == 2 {
-            // A star, all lit up.
-            for k in 0u64..5 {
-                let turn = k.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
-                c.stick(s, x, 0.0, x + std.f32.cos(turn) * 12.0, std.f32.sin(turn) * 12.0, 6.0, 1.6, 0xfccf36, true)
-            }
-        } else {
-            c.oval(s, x, 0.0, 7.0, 7.0, 0xc8bcd4, true)
-        }
-        c.stamp(INK)
+/// What it does not want, each with a red cross.
+priv fn paint_not(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+    let k = s.wide
+    let wide: f32 = if a.shown > 1 { 33.0 } else { 40.0 }
+    for i in 0..a.shown {
+        let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
+        if a.heaps { paint_heap(mut c, s.x + x * k, s.y, 0.27 * k, a.row[i], a.first) } else { paint_food(mut c, engine.spot(s.x + x * k, s.y, wide / 100.0 * k), a.row[i]) }
+        let r = if a.shown > 1 { 12.0 } else { 18.0f32 }
+        c.stick(s, x - r, -r, x + r, r, 2.4, 2.4, 0xff3b30, true)
+        c.stick(s, x + r, -r, x - r, r, 2.4, 2.4, 0xff3b30, true)
+        c.stamp(0xffffff)
     }
 }
 

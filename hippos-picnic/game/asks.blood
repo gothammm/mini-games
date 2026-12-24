@@ -15,8 +15,8 @@ pub const TAKE: u64 = 6
 pub const MISSING: u64 = 7
 /// Numbers in even steps: 2, 4, 6, and then?
 pub const STEPS: u64 = 8
-/// The one that does not belong with the others.
-pub const ODD: u64 = 9
+/// Not these! The one that is left.
+pub const NOT: u64 = 9
 /// One thing is to another as this one is to what?
 pub const GRID: u64 = 10
 /// Foods to remember, and to feed it in the same order.
@@ -83,7 +83,7 @@ pub fn Skill.choose(s: Skill, place: u32, mut dice: engine.Dice) -> u64 {
         0 => dice.roll(2)
         1 => COUNT
         2 => PATTERN
-        3 => ODD
+        3 => if dice.roll(2) == 0 { NOT } else { COLOR }
         4 => {
             // Sums wait until it is clear how many a number is, and harder ones until adding goes well.
             let ready: u64 = if s.level[PILE] < 3 { 1 } else if s.level[ADD] < 3 { 2 } else if s.level[ADD] < 6 { 4 } else { 5 }
@@ -105,7 +105,7 @@ pub fn Ask.wants(a: Ask, food: u64, many: u32) -> bool {
         color_of(food) == color_of(a.food)
     } else if a.kind == MEMORY {
         food == a.row[a.eaten.to_u64()]
-    } else if a.kind == ODD || a.kind == GRID {
+    } else if a.kind == NOT || a.kind == GRID {
         food == a.food && many == a.answer
     } else {
         food == a.food
@@ -135,8 +135,8 @@ pub fn think_of(kind: u64, level: u32, last: u64, mut dice: engine.Dice) -> Ask 
         think_of_sum(mut a, level, mut dice)
         return a
     }
-    if kind == ODD {
-        think_of_odd(mut a, level, last, mut dice)
+    if kind == NOT {
+        think_of_not(mut a, level, mut dice)
         return a
     }
     if kind == GRID {
@@ -190,55 +190,44 @@ priv fn lay_row(mut a: Ask, level: u32, b: u64, c: u64, mut dice: engine.Dice) {
     a.gap = if level > 1 && dice.roll(2) == 0 { 2 } else { a.shown - 1 }
 }
 
-/// Three or four plates, of which one does not belong.
-priv fn think_of_odd(mut a: Ask, level: u32, last: u64, mut dice: engine.Dice) {
-    a.plates = if level < 2 { 3 } else { 4 }
-    let right = dice.roll(a.plates)
+/// Shows what it does not want, which is on every plate but one. `row` holds those foods, and `first`
+/// how many there are of each.
+priv fn think_of_not(mut a: Ask, level: u32, mut dice: engine.Dice) {
+    a.plates = if level < 2 || level == 8 || level == 9 { 3 } else { 4 }
+    a.shown = 1
     a.answer = 1
-    if level > 9 {
-        // A vegetable among fruit, or fruit among vegetables.
-        let fruit = [APPLE, STRAWBERRY, BANANA, PEAR, ORANGE, GRAPES]
-        let greens = [CARROT, BROCCOLI, AUBERGINE]
-        let odd_fruit = dice.roll(2) == 0
-        let from = dice.roll(6)
-        while last == if odd_fruit { fruit[from] } else { greens[from % 3] } { from = dice.roll(6) }
-        a.food = if odd_fruit { fruit[from] } else { greens[from % 3] }
+    a.first = 1
+    let right = dice.roll(a.plates)
+    let same = other_food(a.food, true, mut dice)
+    if level > 7 {
+        // Every plate is different, and all but one are ruled out.
+        a.shown = a.plates - 1
+        let k: u64 = 0
         for i in 0..a.plates {
-            let next = from + 1 + i
-            a.menu[i] = if i == right { a.food } else if odd_fruit { greens[next % 3] } else { fruit[next % 6] }
-        }
-        if odd_fruit && right != 3 {
-            // Three vegetables fill the other three plates, each once.
-            let k: u64 = 0
-            for i in 0..a.plates {
-                if i != right {
-                    a.menu[i] = greens[k]
-                    k += 1
-                }
-            }
-        }
-        return
-    }
-    if level < 4 {
-        // The same food everywhere but on one plate.
-        let same = other_food(a.food, true, mut dice)
-        for i in 0..a.plates { a.menu[i] = if i == right { a.food } else { same } }
-        return
-    }
-    // One has more or less than the rest. Later the foods differ too, and only the number tells.
-    a.heaps = true
-    let few = 1 + dice.roll(2).to_u32()
-    let lots = few + if level < 6 { 2 } else { 1 }
-    let more = dice.roll(2) == 0
-    a.answer = if more { lots } else { few }
-    for i in 0..a.plates {
-        a.many[i] = if i == right { a.answer } else if more { few } else { lots }
-        a.menu[i] = a.food
-        if level > 7 && i != right {
+            a.menu[i] = a.food
+            if i == right { continue }
             let next = other_food(a.food, true, mut dice)
-            while on_menu(a, i, next) { next = other_food(a.food, true, mut dice) }
+            while was_there(a, k, next) { next = other_food(a.food, true, mut dice) }
             a.menu[i] = next
+            a.row[k] = next
+            k += 1
         }
+        return
+    }
+    if level > 3 {
+        // The food is the same everywhere, and only the number tells.
+        a.heaps = true
+        same = a.food
+        let few = 1 + dice.roll(2).to_u32()
+        let lots = few + if level < 6 { 2 } else { 1 }
+        let more = dice.roll(2) == 0
+        a.answer = if more { lots } else { few }
+        a.first = if more { few } else { lots }
+    }
+    a.row[0] = same
+    for i in 0..a.plates {
+        a.menu[i] = if i == right { a.food } else { same }
+        a.many[i] = if i == right { a.answer } else { a.first }
     }
 }
 

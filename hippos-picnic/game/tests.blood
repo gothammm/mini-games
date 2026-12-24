@@ -60,7 +60,7 @@ test "each ask has one answer, and nothing on the menu is there twice" {
         for i in 0..a.plates {
             if a.wants(a.menu[i], a.many[i]) { right += 1 }
             assert a.many[i] >= 1 && a.many[i] <= if a.cookies { MOST } else { HEAP }
-            if kind != COUNT && kind != ODD {
+            if kind != COUNT && kind != NOT {
                 for k in 0..i { assert a.menu[i] != a.menu[k] || a.many[i] != a.many[k] }
             }
         }
@@ -111,28 +111,21 @@ test "a row repeats, and the gap takes the food it wants" {
     }
 }
 
-test "only one plate is the odd one out, in food or in number" {
+test "all plates but one hold what is crossed out" {
     let dice = engine.dice(14)
     for round in 0u32..2600 {
-        let level = round % 13
-        let a = think_of(ODD, level, 0, mut dice)
-        let odd: u64 = NOBODY
+        let a = think_of(NOT, round % 13, 0, mut dice)
+        let left: u32 = 0
         for i in 0..a.plates {
-            if a.wants(a.menu[i], a.many[i]) { odd = i }
+            let crossed = false
+            for k in 0..a.shown {
+                if a.menu[i] == a.row[k] && a.many[i] == a.first { crossed = true }
+            }
+            assert crossed != a.wants(a.menu[i], a.many[i])
+            if !crossed { left += 1 }
         }
-        let rest = if odd == 0 { 1 } else { 0u64 }
-        for i in 0..a.plates {
-            if i == odd { continue }
-            if level < 4 { assert a.menu[i] == a.menu[rest] && a.menu[i] != a.food }
-            assert a.many[i] == a.many[rest]
-            if a.heaps { assert a.many[i] != a.answer }
-            if level > 9 { assert leafy(a.menu[i]) != leafy(a.food) }
-        }
+        assert left == 1 && a.shown >= 1 && a.shown <= 3
     }
-}
-
-priv fn leafy(food: u64) -> bool {
-    food == CARROT || food == BROCCOLI || food == AUBERGINE
 }
 
 test "foods to remember are all on the menu, and must come in order" {
@@ -194,7 +187,7 @@ test "every picnic has its own order, and no sum comes twice in a row" {
         before = g.order
     }
     assert orders > 20
-    for kind in PILE..ODD {
+    for kind in PILE..NOT {
         for round in 0u32..130 {
             let first = g.ask.first
             let answer = g.ask.answer
@@ -210,10 +203,17 @@ test "a picnic is mostly puzzles, and sums wait until numbers go well" {
     let dice = engine.dice(3)
     for _ in 0u32..50 {
         assert s.choose(0, mut dice) < COUNT && s.choose(1, mut dice) == COUNT && s.choose(2, mut dice) == PATTERN
-        assert s.choose(3, mut dice) == ODD && s.choose(4, mut dice) == PILE && s.choose(5, mut dice) == MEMORY
+        assert s.choose(4, mut dice) == PILE && s.choose(5, mut dice) == MEMORY
     }
     s.level[PILE] = 3
     s.level[PATTERN] = 2
+    let nots: u32 = 0
+    for _ in 0u32..200 {
+        let kind = s.choose(3, mut dice)
+        assert kind == NOT || kind == COLOR
+        if kind == NOT { nots += 1 }
+    }
+    assert nots > 60 && nots < 140
     let added = false
     let grids = false
     for _ in 0u32..50 {

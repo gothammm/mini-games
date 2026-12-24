@@ -8,9 +8,9 @@ A gentle puzzle game about patterns, memory and first numbers. The hippo thinks 
 
 It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Nothing is stored or sent anywhere, so every visit starts afresh.
 
-| What is missing? | Which is the odd one out? |
+| What is missing? | Not these! |
 |---|---|
-| ![A row of foods that repeats, with a gap](docs/pattern.png) | ![Four plates, of which one has a different number of foods](docs/odd.png) |
+| ![A row of foods that repeats, with a gap](docs/pattern.png) | ![Foods with a red cross, which are on every plate but one](docs/not.png) |
 
 | This is to that as... | A party after every picnic |
 |---|---|
@@ -27,7 +27,7 @@ A picnic has six questions. It opens with an easy one, and the rest come in a ne
 | a food, or a splash of paint | matching and colours | | |
 | a food and a number | counting | 2 | 10 |
 | a row that repeats, with a gap | patterns | two foods in turn | three foods, with a gap in the middle |
-| three dots and a star | the odd one out | a different food | a different number, or a vegetable among fruit |
+| foods with a red cross | ruling out: feed it what is left | one food | three foods |
 | foods that then disappear | memory | one food | three, in the right order |
 | 1 apple → 2 apples, 1 pear → ? | reasoning | 1 becomes 2 | 4 becomes 1, or 3 becomes 4 |
 | a number, or a little sum | numbers | how many is 2? | sums to 10 |
