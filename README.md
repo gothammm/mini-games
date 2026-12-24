@@ -40,6 +40,15 @@ python3 -m http.server 8080 --bind 127.0.0.1 -d site
 
 Then open http://127.0.0.1:8080. `site/` is plain static files, so any web server can host it.
 
+## Coverage
+
+[Bloodwork](https://github.com/gothammm/bloodwork) measures which lines the tests run: 93.8% of them. It takes a few minutes, and needs a larger stack than usual because it cannot measure optimized code:
+
+```sh
+ulimit -s hard
+bloodwork
+```
+
 ## Layout
 
 | Folder | Contents |
