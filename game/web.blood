@@ -24,28 +24,45 @@ pub fn game_step(mut game: [Game], keys: u32, dt: f32) {
     step(mut game[0], keys, dt)
 }
 
-/// The picture for a window of this size: how many columns by 240 rows.
-@export("game_width")
-pub fn game_width(wide: f32, tall: f32) -> i32 {
-    engine.fitting((240.0 * wide / std.f32.max(tall, 1.0)).to_i32())
+/// Takes the shape of a window, given in the page's own pixels. The picture has `sharp`
+/// times 240 rows, from 1 to 3 times. `under` is 1 when the browser keeps a button and a clock over the top left corner.
+/// Answers how many columns the picture has.
+@export("game_fit")
+pub fn game_fit(mut game: [Game], mut screen: [engine.Screen], wide: f32, tall: f32, sharp: i32, under: u32) -> i32 {
+    screen[0].fit(wide, tall, sharp)
+    let roomy = tall >= 600.0
+    game[0].layout = if game[0].touch == 1 {
+        Layout {
+            left: (if under == 1 { 108.0 } else { 76.0f32 }) / tall, right: 76.0 / tall
+            top: if under == 1 { 26.0 / tall } else { 0.0 }, small: if roomy { 1 } else { 0 }
+        }
+    } else {
+        Layout { small: if roomy { 1 } else { 0 } }
+    }
+    screen[0].width
+}
+
+/// How many rows the picture has.
+@export("game_rows")
+pub fn game_rows(screen: [engine.Screen]) -> i32 {
+    screen[0].height
 }
 
 /// A tap or click: how far across the picture and how far down, from 0 to 1.
 @export("game_point")
 pub fn game_point(mut game: [Game], screen: [engine.Screen], across: f32, down: f32) {
-    point(mut game[0], (across * screen[0].width.to_f32()).to_i32() - screen[0].side, (down * 240.0).to_i32())
+    point(mut game[0], (across * (engine.WIDTH + screen[0].side * 2).to_f32()).to_i32() - screen[0].side, (down * 240.0).to_i32())
 }
 
-/// Whether a race is being driven, so the page knows which buttons to show.
-@export("game_racing")
-pub fn game_racing(game: [Game]) -> u32 {
-    if game[0].screen == RACING { 1 } else { 0 }
+/// Which buttons the page should show: 0 for none on the title, 1 in other menus, 2 in a race.
+@export("game_place")
+pub fn game_place(game: [Game]) -> u32 {
+    if game[0].screen == RACING { 2 } else if game[0].screen == TITLE { 0 } else { 1 }
 }
 
-/// Paints the picture, `width` columns by 240 rows, into `out`: each pixel red, green, blue and opaque.
+/// Paints the picture into `out`: each pixel red, green, blue and opaque.
 @export("game_draw")
-pub fn game_draw(game: [Game], mut screen: [engine.Screen], mut out: [u32], width: i32) {
-    screen[0].widen(width)
+pub fn game_draw(game: [Game], mut screen: [engine.Screen], mut out: [u32]) {
     paint(game[0], mut screen[0])
     let colors: [u8; 768] = [0; 768]
     paint_palette(game[0].circuit, mut colors)

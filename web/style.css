@@ -2,6 +2,7 @@ html, body { margin: 0; height: 100%; background: #0a0a12; overflow: hidden; tou
 body { display: grid; place-items: center; }
 canvas { image-rendering: pixelated; outline: none; }
 #problem { position: fixed; inset: auto 1rem 1rem; color: #ffe282; font: 1rem monospace; text-align: center; }
+* { touch-action: none; }
 [hidden] { display: none !important; }
 body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 
@@ -24,7 +25,11 @@ body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none
 #touch .brake { border-color: #ff5a5ab3; }
 #touch .go { border-color: #8ce650b3; }
 #touch button.down { background: #fcfcf866; }
-#touch:not(.racing) .race, #touch.racing .menu { display: none; }
+#touch:not(.racing) .race, #touch.racing .menu, #touch.title .top { display: none; }
+
+/* An iPad keeps its own X in the top left corner of a full screen, so the button there moves over. */
+#touch.covered .top { top: 34px; }
+#touch.covered .top.left { left: auto; right: var(--edge); top: 86px; }
 
 /* Shown on phones that are upright or not yet full screen. */
 #gate {

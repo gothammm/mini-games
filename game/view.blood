@@ -13,19 +13,20 @@ pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
     // A gear change nods the view forward a little.
     let nod = std.f32.round(car.shifting / SHIFT * 2.0)
     let jolt = std.f32.round(std.f32.sin(race.clock * 70.0) * race.jolt * 7.0) - nod
+    let grain = s.grain.to_f32()
     if view == COCKPIT {
         let cos = std.f32.cos(car.heading)
         let sin = std.f32.sin(car.heading)
         let eye = engine.Camera {
             at: engine.vec(car.x - cos * 0.25, 1.02 + shake(car), car.z - sin * 0.25)
-            heading: car.heading, focal: 190.0, horizon: 80.0 + jolt, left: -s.side, right: engine.WIDTH + s.side
+            heading: car.heading, focal: 172.0 * grain, horizon: (80.0 + jolt) * grain, right: s.width, bottom: s.height
         }
         paint_world(race, eye, true, mut s)
         paint_cockpit(race, car, mut s)
     } else {
         paint_world(race, engine.Camera {
-            at: engine.vec(car.x - std.f32.cos(race.chase) * 7.4, 2.7 + shake(car), car.z - std.f32.sin(race.chase) * 7.4)
-            heading: race.chase, focal: 215.0, horizon: 84.0 + jolt, left: -s.side, right: engine.WIDTH + s.side
+            at: engine.vec(car.x - std.f32.cos(race.chase) * 9.2, 3.3 + shake(car), car.z - std.f32.sin(race.chase) * 9.2)
+            heading: race.chase, focal: 192.0 * grain, horizon: (78.0 + jolt) * grain, right: s.width, bottom: s.height
         }, false, mut s)
     }
 }
@@ -72,6 +73,12 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
     let tall = (horizon - cam.top).to_f32()
     let middle = (cam.left + cam.right).to_f32() * 0.5
     let scale = cam.focal / 200.0
+    // The same for every column, so worked out once: the slow changes of the clouds with height.
+    let rise: Vec<(f32, f32, f32)> = []
+    for y in cam.top..horizon {
+        let up = (horizon - y).to_f32() / scale
+        rise.push((std.f32.sin(up * 0.05), std.f32.cos(up * 0.05), std.f32.cos((up - 50.0) * 0.16) * 0.9))
+    }
     for x in cam.left..cam.right {
         let turn = std.f32.atan((x.to_f32() + 0.5 - middle) / cam.focal)
         let angle = std.f32.rem_euclid(cam.heading + if cam.mirror { -turn } else { turn }, std.f32.TAU)
@@ -89,6 +96,7 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
             6.0 + 4.0 * std.f32.sin(angle * 7.0 + 2.0) + 1.5 * std.f32.sin(angle * 23.0)
         }
         let sun_x = engine.angle_between(5.6, angle) * 200.0
+        let drift = (std.f32.sin(angle * 6.0), std.f32.cos(angle * 6.0), std.f32.sin(angle * 17.0) * 0.5)
         for y in cam.top..horizon {
             let up = (horizon - y).to_f32() / scale
             let band = (y - cam.top).to_f32() * 16.0 / tall
@@ -100,11 +108,12 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
             if sun_x * sun_x + sun_y * sun_y < 120.0 {
                 color = SUNLIGHT
             } else if circuit == CITY {
-                if up > 46.0 && engine.scatter((angle * 300.0).to_u64() * 251 + y.to_u64()) > 0.996 {
+                if up > 46.0 && engine.scatter((angle * 300.0).to_u64() * 251 + up.to_u64()) > 0.996 {
                     color = SUNLIGHT
                 }
             } else {
-                let cloud = std.f32.sin(angle * 6.0 + up * 0.05) + std.f32.sin(angle * 17.0) * 0.5 + std.f32.cos((up - 50.0) * 0.16) * 0.9
+                let high = rise[(y - cam.top).to_u64()]
+                let cloud = drift.0 * high.1 + drift.1 * high.0 + drift.2 + high.2
                 if cloud > 1.55 {
                     color = engine.shade(WHITE, if cloud > 1.75 { 3 } else { 2 })
                 }
@@ -116,7 +125,7 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
                 color = engine.shade(FAR, if up > far - 2.0 { 3 } else { 2 })
                 if circuit == CITY && window(angle * 70.0, up, 3) { color = LIT }
             }
-            s.put(x, y, color)
+            s.pixels[(y * s.width + x).to_u64()] = color
         }
     }
 }
@@ -146,7 +155,7 @@ priv fn paint_ground(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
                 let gz = std.f32.floor((cam.at.z + sin * far + cos * across) / size)
                 if (gx + gz).to_i32() % 2 == 0 { light } else { dark }
             }
-            s.put(x, y, color)
+            s.pixels[(y * s.width + x).to_u64()] = color
         }
     }
 }
@@ -264,11 +273,10 @@ pub fn gear(car: Car) -> str {
     if car.speed() < -0.5 { "R" } else if car.speed() < 0.5 { "N" } else { "${car.gear}" }
 }
 
-/// A bar that empties while boosting.
-priv fn paint_boost(car: Car, x: i32, y: i32, mut s: engine.Screen) {
-    s.rect(x, y, 8, 26, BLACK)
-    let full = (car.energy * 24.0).to_i32()
-    s.rect(x + 1, y + 25 - full, 6, full, if car.energy > 0.25 { CYAN } else { engine.shade(RED, 3) })
+/// A thin bar, filled from the left.
+priv fn meter(x: i32, y: i32, value: f32, color: u8, mut s: engine.Screen) {
+    s.rect(x, y, 88, 3, BLACK)
+    s.rect(x + 1, y + 1, (value * 86.0).to_i32(), 1, color)
 }
 
 // ── Over the picture ──
@@ -293,49 +301,61 @@ priv fn plate(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
     s.frame(x, y, w, h, engine.shade(METAL, 0))
 }
 
-pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, touch: bool = false) {
+/// Where the readouts can go. Shares of the screen's height that buttons take in the top corners.
+@repr(C)
+@derive(Copy)
+pub struct Layout {
+    pub left: f32 = 0.0
+    pub right: f32 = 0.0
+    pub top: f32 = 0.0
+    /// 1 on a tablet or a computer, where small letters are still readable.
+    pub small: u32 = 0
+}
+
+pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = Layout {}) {
+    let touch = layout.right > 0.0
     let car = race.cars[PLAYER]
     let white = engine.shade(WHITE, 3)
     let yellow = engine.shade(YELLOW, 3)
-    // Readouts go to the corners of a wide screen. Fingers need the very corners for buttons.
-    let out: i32 = std.num.max(s.side - if touch { 64 } else { 0 }, 0)
-    let l = -out
-    let r = out
-    plate(l + 3, 3, 72, if car.penalty > 0.0 { 52 } else { 40 }, mut s)
-    plate(103, 3, 114, if car.last_lap > 0.0 { 42 } else { 20 }, mut s)
-    plate(r + 246, 3, 71, 57, mut s)
-    s.label(l + 6, 6, "${race.place()}", yellow, BLACK, 3)
-    s.label(l + 26, 20, "/$CARS", white, BLACK, 1)
-    s.label(l + 6, 32, "LAP ${std.num.clamp(car.lap, 1, race.laps.to_i32())}/${race.laps}", white, BLACK, 1)
-    s.label(108, 6, clock_text(race.clock - car.lap_began), white, BLACK, 2)
+    // Readouts go to the corners of a wide screen, small where there is room to read them.
+    s.zoom(if layout.small == 1 { std.num.max(s.grain - 1, 1) } else { s.grain })
+    let tall = (s.height / s.unit).to_f32()
+    let l = std.num.min((layout.left * tall).to_i32() - s.side, 0)
+    let r = std.num.max(s.side - (layout.right * tall).to_i32(), 0)
+    let d = (layout.top * tall).to_i32()
+    plate(l + 3, d + 3, 72, if car.penalty > 0.0 { 52 } else { 40 }, mut s)
+    plate(103, d + 3, 114, if car.last_lap > 0.0 { 42 } else { 20 }, mut s)
+    plate(r + 246, d + 3, 71, 57, mut s)
+    s.label(l + 6, d + 6, "${race.place()}", yellow, BLACK, 3)
+    s.label(l + 26, d + 20, "/$CARS", white, BLACK, 1)
+    s.label(l + 6, d + 32, "LAP ${std.num.clamp(car.lap, 1, race.laps.to_i32())}/${race.laps}", white, BLACK, 1)
+    s.label(108, d + 6, clock_text(race.clock - car.lap_began), white, BLACK, 2)
     if car.last_lap > 0.0 {
-        s.label(108, 24, "LAST ${clock_text(car.last_lap)}", white, BLACK, 1)
-        s.label(108, 34, "BEST ${clock_text(car.best_lap)}", yellow, BLACK, 1)
+        s.label(108, d + 24, "LAST ${clock_text(car.last_lap)}", white, BLACK, 1)
+        s.label(108, d + 34, "BEST ${clock_text(car.best_lap)}", yellow, BLACK, 1)
     }
     if car.penalty > 0.0 {
-        s.label(l + 6, 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
+        s.label(l + 6, d + 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
     }
     if view == BEHIND {
+        // One line below the car, with nothing behind it, so that the road stays in view.
         let speed = kmh(car)
-        // Under the map when thumbs cover the corner.
-        let up: i32 = if touch { -120 } else { 0 }
-        let c = if touch { r } else { s.side }
-        plate(c + 192, 184 + up, 125, 54, mut s)
-        s.label(c + 286 - engine.text_width(speed, 3), 208 + up, speed, white, BLACK, 3)
-        s.label(c + 290, 222 + up, "KMH", white, BLACK, 1)
-        s.label(c + 270, 188 + up, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
-        s.rect(c + 196, 233 + up, 116, 4, BLACK)
-        s.rect(c + 197, 234 + up, (car.revs * 114.0).to_i32(), 2, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow })
-        paint_boost(car, c + 306, 196 + up, mut s)
+        let y = s.height / s.unit - 24
+        s.label(116, y, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
+        s.label(180 - engine.text_width(speed, 2), y, speed, white, BLACK, 2)
+        s.label(185, y + 7, "KMH", white, BLACK, 1)
+        meter(116, y + 16, car.revs, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow }, mut s)
+        meter(116, y + 20, car.energy, if car.energy > 0.25 { CYAN } else { engine.shade(RED, 3) }, mut s)
     }
-    paint_map(race.track, r + 250, 6, 62, 50, mut s)
+    paint_map(race.track, r + 250, d + 6, 62, 50, mut s)
     for k in 0..CARS {
         // The player last, so it is never hidden.
         let i = CARS - 1 - k
-        let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, r + 250, 6, 62, 50)
+        let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, r + 250, d + 6, 62, 50)
         let size = if i == PLAYER { 4 } else { 3 }
         s.rect(dot.0 - 1, dot.1 - 1, size, size, if i == PLAYER { yellow } else { engine.shade(TEAM + i.to_u8(), 3) })
     }
+    s.zoom(s.grain)
     paint_lights(race, touch, mut s)
     if race.note_left > 0.0 && race.note != NOTE_NONE {
         let bad = race.note != NOTE_FINAL_LAP && race.note != NOTE_BEST_LAP && race.note != NOTE_GO

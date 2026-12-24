@@ -1,43 +1,62 @@
 /// A screen of palette numbers, and the ways to paint on it.
 ///
-/// It is 240 rows tall and from 320 to 640 columns wide. Columns 0 to 319 are always the middle of
-/// it; a wider screen has `side` more columns on the left, from `-side`, and as many on the right.
+/// Flat painting measures in units: 240 of them from top to bottom, and columns 0 to 319 are always
+/// the middle. A wider screen has `side` more on the left, from `-side`, and as many on the right.
+/// A unit is one pixel on a coarse screen, and two by two or three by three on a sharper one. Cameras and `dab` count
+/// single pixels, so the world, and anything round, gets all the detail there is.
 ///
 /// Colours come in ramps of four shades, dark to light: shade `s` of ramp `r` is number `r * 4 + s`.
 namespace engine
 
-/// The narrowest and the widest a screen can be.
+/// The width in units of the narrowest screen, and its height.
 pub const WIDTH: i32 = 320
-pub const WIDEST: i32 = 640
 pub const HEIGHT: i32 = 240
+const WIDEST: i32 = 560
+/// The most pixels to a unit.
+const FINEST: i32 = 3
 const NEAR: f32 = 0.35
 
 @repr(C)
 pub struct Screen {
-    pub pixels: [u8; 153600] = [0; 153600]
+    /// Room for the widest screen at its sharpest: 1680 x 720.
+    pub pixels: [u8; 1209600] = [0; 1209600]
     /// One over the distance of what was painted, so nearer is larger.
-    pub depth: [f32; 153600] = [0.0; 153600]
+    pub depth: [f32; 1209600] = [0.0; 1209600]
+    /// In pixels.
     pub width: i32 = 320
+    pub height: i32 = 240
+    /// Pixels to a unit, for the picture and for what is being painted now.
+    pub grain: i32 = 1
+    pub unit: i32 = 1
     pub side: i32 = 0
 }
 
-/// Makes the screen `width` columns wide, or as near as it can be.
-pub fn Screen.widen(mut s: Screen, width: i32) {
-    s.width = fitting(width)
-    s.side = (s.width - WIDTH) / 2
+/// Takes the shape of a window, as near as it can, with `sharp` pixels to a unit.
+pub fn Screen.fit(mut s: Screen, wide: f32, tall: f32, sharp: i32) {
+    let grain = std.num.clamp(sharp, 1, FINEST)
+    let units = std.num.clamp((240.0 * wide / std.f32.max(tall, 1.0)).to_i32(), WIDTH, WIDEST)
+    s.width = (units + 1) / 2 * 2 * grain
+    s.height = HEIGHT * grain
+    s.grain = grain
+    s.zoom(grain)
 }
 
-/// The nearest width a screen can have.
-pub fn fitting(width: i32) -> i32 {
-    std.num.clamp((width + 1) / 2 * 2, WIDTH, WIDEST)
+/// Changes how many pixels a unit takes for what is painted next. The middle stays the middle.
+pub fn Screen.zoom(mut s: Screen, unit: i32) {
+    s.unit = unit
+    s.side = (s.width / unit - WIDTH) / 2
 }
 
-/// Where a pixel is kept.
-priv fn Screen.spot(s: Screen, x: i32, y: i32) -> u64 {
-    (y * s.width + x + s.side).to_u64()
+/// Paints one pixel. Column 0 is where unit 0 starts.
+pub fn Screen.dab(mut s: Screen, x: i32, y: i32, color: u8) {
+    let col = x + s.side * s.unit
+    if col >= 0 && y >= 0 && col < s.width && y < s.height {
+        s.pixels[(y * s.width + col).to_u64()] = color
+    }
 }
 
-/// Looks level along `heading` and paints inside a rectangle of the screen.
+/// Looks level along `heading` and paints inside a rectangle of the screen. Counts in pixels from
+/// the top left corner.
 @derive(Copy)
 pub struct Camera {
     pub at: Vec3
@@ -98,29 +117,30 @@ priv fn Camera.dot(cam: Camera, seen: Vec3) -> Dot {
 // ── Flat painting ──
 
 pub fn Screen.put(mut s: Screen, x: i32, y: i32, color: u8) {
-    if x >= -s.side && y >= 0 && x < WIDTH + s.side && y < HEIGHT {
-        s.pixels[s.spot(x, y)] = color
-    }
+    s.rect(x, y, 1, 1, color)
 }
 
 pub fn Screen.rect(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
-    let x0 = std.num.max(x, -s.side)
-    let x1 = std.num.min(x + w, WIDTH + s.side)
-    let y0 = std.num.max(y, 0)
-    let y1 = std.num.min(y + h, HEIGHT)
+    let x0 = std.num.max((x + s.side) * s.unit, 0)
+    let x1 = std.num.min((x + w + s.side) * s.unit, s.width)
+    let y0 = std.num.max(y * s.unit, 0)
+    let y1 = std.num.min((y + h) * s.unit, s.height)
+    if x0 >= x1 {
+        return
+    }
     for row in y0..y1 {
-        for col in x0..x1 {
-            s.pixels[s.spot(col, row)] = color
+        for at in (row * s.width + x0).to_u64()..(row * s.width + x1).to_u64() {
+            s.pixels[at] = color
         }
     }
 }
 
 /// Paints every other pixel, which reads as half see-through.
 pub fn Screen.veil(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
-    for row in y..y + h {
-        for col in x..x + w {
+    for row in y * s.unit..(y + h) * s.unit {
+        for col in x * s.unit..(x + w) * s.unit {
             if (row + col) % 2 == 0 {
-                s.put(col, row, color)
+                s.dab(col, row, color)
             }
         }
     }
@@ -128,7 +148,7 @@ pub fn Screen.veil(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
 
 /// A stripe across the whole width.
 pub fn Screen.band(mut s: Screen, y: i32, h: i32, color: u8) {
-    s.rect(-s.side, y, s.width, h, color)
+    s.rect(-s.side, y, WIDTH + s.side * 2, h, color)
 }
 
 pub fn Screen.frame(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
@@ -138,12 +158,20 @@ pub fn Screen.frame(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
     s.rect(x + w - 1, y, 1, h, color)
 }
 
+/// A line one unit thick.
 pub fn Screen.line(mut s: Screen, x0: f32, y0: f32, x1: f32, y1: f32, color: u8) {
-    let far = std.f32.max(std.f32.abs(x1 - x0), std.f32.abs(y1 - y0))
-    let steps = std.num.min(far.to_u64(), 400) + 1
+    let unit = s.unit.to_f32()
+    let far = std.f32.max(std.f32.abs(x1 - x0), std.f32.abs(y1 - y0)) * unit
+    let steps = std.num.min(far.to_u64(), 1500) + 1
     for i in 0..steps + 1 {
         let t = i.to_f32() / steps.to_f32()
-        s.put(std.f32.round(std.f32.lerp(x0, x1, t)).to_i32(), std.f32.round(std.f32.lerp(y0, y1, t)).to_i32(), color)
+        let x = std.f32.round(std.f32.lerp(x0, x1, t) * unit).to_i32()
+        let y = std.f32.round(std.f32.lerp(y0, y1, t) * unit).to_i32()
+        for dy in 0..s.unit {
+            for dx in 0..s.unit {
+                s.dab(x + dx, y + dy, color)
+            }
+        }
     }
 }
 
@@ -153,14 +181,23 @@ pub fn Screen.disc(mut s: Screen, x: i32, y: i32, radius: i32, color: u8) {
 
 /// A disc with a hole of radius `inner`.
 pub fn Screen.ring(mut s: Screen, x: i32, y: i32, radius: i32, inner: i32, color: u8) {
-    for dy in -radius..radius + 1 {
-        for dx in -radius..radius + 1 {
+    let most = (radius * radius + radius / 2).to_f32()
+    let least = (inner * inner).to_f32()
+    for row in (y - radius) * s.unit..(y + radius + 1) * s.unit {
+        for col in (x - radius) * s.unit..(x + radius + 1) * s.unit {
+            let dx = s.units(col) - x.to_f32()
+            let dy = s.units(row) - y.to_f32()
             let away = dx * dx + dy * dy
-            if away <= radius * radius + radius / 2 && (inner == 0 || away > inner * inner) {
-                s.put(x + dx, y + dy, color)
+            if away <= most && (inner == 0 || away > least) {
+                s.dab(col, row, color)
             }
         }
     }
+}
+
+/// Where a pixel is, in units. The middle of unit 7 is 7.
+pub fn Screen.units(s: Screen, pixel: i32) -> f32 {
+    (pixel.to_f32() + 0.5) / s.unit.to_f32() - 0.5
 }
 
 // ── Painting the world ──
@@ -168,8 +205,9 @@ pub fn Screen.ring(mut s: Screen, x: i32, y: i32, radius: i32, inner: i32, color
 /// Forgets how far away everything was, so what comes next is painted over it.
 pub fn Screen.forget_depth(mut s: Screen, cam: Camera) {
     for y in cam.top..cam.bottom {
-        for x in cam.left..cam.right {
-            s.depth[s.spot(x, y)] = 0.0
+        let row = y * s.width
+        for at in (row + cam.left).to_u64()..(row + cam.right).to_u64() {
+            s.depth[at] = 0.0
         }
     }
 }
@@ -228,8 +266,8 @@ priv fn Screen.triangle(mut s: Screen, cam: Camera, a: Dot, b: Dot, c: Dot, colo
         let start = std.f32.max(std.f32.ceil(left.x - 0.5), cam.left.to_f32())
         let end = std.f32.min(std.f32.ceil(right.x - 0.5), cam.right.to_f32())
         if start < end {
-            let base = s.spot(start.to_i32(), row)
-            let stop = s.spot(end.to_i32(), row)
+            let base = (row * s.width + start.to_i32()).to_u64()
+            let stop = (row * s.width + end.to_i32()).to_u64()
             if solid {
                 let slope = (right.near - left.near) / std.f32.max(right.x - left.x, 0.0001)
                 let near = left.near + (start + 0.5 - left.x) * slope
@@ -300,7 +338,7 @@ pub fn Screen.sprite(mut s: Screen, cam: Camera, art: [str], at: Vec3, tall: f32
             let across = std.num.min(((x.to_f32() + 0.5 - left) / size).to_u64(), art[0].len() - 1)
             let col = if cam.mirror { art[0].len() - 1 - across } else { across }
             let color = ink(art[row].byte(col))
-            let to = s.spot(x, y)
+            let to = (y * s.width + x).to_u64()
             if color != 255 && foot.near > s.depth[to] {
                 s.depth[to] = foot.near
                 s.pixels[to] = color
@@ -316,15 +354,15 @@ pub fn Screen.speck(mut s: Screen, cam: Camera, at: Vec3, size: f32, color: u8) 
         return
     }
     let dot = cam.dot(seen)
-    let wide = std.f32.clamp(size * cam.focal * dot.near, 1.0, 5.0).to_i32()
-    if std.f32.abs(dot.x) > 1000.0 || std.f32.abs(dot.y) > 1000.0 {
+    let wide = std.f32.clamp(size * cam.focal * dot.near, s.grain.to_f32(), 5.0 * s.grain.to_f32()).to_i32()
+    if std.f32.abs(dot.x) > 4000.0 || std.f32.abs(dot.y) > 4000.0 {
         return
     }
     let left = dot.x.to_i32() - wide / 2
     let top = dot.y.to_i32() - wide / 2
     for y in std.num.max(top, cam.top)..std.num.min(top + wide, cam.bottom) {
         for x in std.num.max(left, cam.left)..std.num.min(left + wide, cam.right) {
-            let to = s.spot(x, y)
+            let to = (y * s.width + x).to_u64()
             if dot.near > s.depth[to] {
                 s.depth[to] = dot.near
                 s.pixels[to] = color

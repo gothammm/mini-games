@@ -222,12 +222,13 @@ test "a harder knock is louder, never past the limit, and heard once" {
 
 test "the page gets finished colours, and knows when a race is on" {
     let games = [opened()]
-    let screens = [engine.Screen {}]
+    let screens: Vec<engine.Screen> = []
+    screens.push(engine.Screen {})
     let out: [u32; 76800] = [0; 76800]
-    assert game_racing(games) == 0
+    assert game_place(games) == 0
     start(mut games[0])
-    assert game_racing(games) == 1
-    game_draw(games, mut screens, mut out, 320)
+    assert game_place(games) == 2
+    game_draw(games, mut screens, mut out)
     for i in 0..out.len() {
         assert out[i] >> 24 == 255
     }
@@ -316,11 +317,11 @@ test "a tap picks the menu line under the finger" {
     let game = opened()
     point(mut game, 160, 20)
     assert game.screen == TITLE
-    point(mut game, 160, 180)
+    point(mut game, 160, 184)
     assert game.screen == HELP
     point(mut game, 160, 120)
     assert game.screen == TITLE
-    point(mut game, 160, 162)
+    point(mut game, 160, 150)
     assert game.screen == CHOOSE
     point(mut game, 280, 120)
     assert game.circuit == FOREST
@@ -328,11 +329,11 @@ test "a tap picks the menu line under the finger" {
     assert game.circuit == COAST
     point(mut game, 160, 120)
     assert game.screen == SETUP
-    point(mut game, 220, 101)
+    point(mut game, 220, 76)
     assert game.level == 1
-    point(mut game, 140, 101)
+    point(mut game, 140, 76)
     assert game.level == 0
-    point(mut game, 160, 83)
+    point(mut game, 160, 168)
     assert game.screen == RACING
     // During the race the picture itself is not a button.
     point(mut game, 160, 101)
@@ -342,33 +343,37 @@ test "a tap picks the menu line under the finger" {
     assert game.screen == RACING
 }
 
-test "a wide screen is filled from edge to edge, with the same middle" {
-    assert game_width(844.0, 390.0) == 520
-    assert game_width(400.0, 800.0) == 320
-    assert game_width(4000.0, 390.0) == 640
+test "the picture takes the shape of the window, coarse or sharp" {
+    let games = [Game { touch: 1 }]
+    let screens: Vec<engine.Screen> = []
+    screens.push(engine.Screen {})
+    assert game_fit(mut games, mut screens, 844.0, 390.0, 1, 0) == 520
+    assert game_rows(screens) == 240 && games[0].layout.small == 0
+    assert game_fit(mut games, mut screens, 844.0, 390.0, 3, 0) == 1560
+    assert game_rows(screens) == 720
+    assert game_fit(mut games, mut screens, 400.0, 800.0, 1, 0) == 320
+    assert game_fit(mut games, mut screens, 4000.0, 390.0, 9, 0) == 1680
+    assert game_fit(mut games, mut screens, 1180.0, 820.0, 2, 1) == 692
+    assert games[0].layout.small == 1 && games[0].layout.top > 0.0
+}
+
+test "every pixel is painted, at every size and in both views" {
     let race = Race {}
     begin(mut race, COAST, 3, 0, 5)
+    let s = engine.Screen {}
     for view in [COCKPIT, BEHIND] {
-        let narrow = engine.Screen {}
-        let wide = engine.Screen {}
-        wide.widen(640)
-        for i in 0..wide.pixels.len() {
-            wide.pixels[i] = NOTHING
-        }
-        paint_race(race, view, mut narrow)
-        paint_race(race, view, mut wide)
-        for i in 0..wide.pixels.len() {
-            assert wide.pixels[i] != NOTHING
-        }
-        // The view ahead does not stretch: the middle is what a narrow screen shows.
-        let same: u64 = 0
-        for y in 0u64..120 {
-            for x in 0u64..320 {
-                if narrow.pixels[y * 320 + x] == wide.pixels[y * 640 + 160 + x] {
-                    same += 1
+        for grain in 1i32..4 {
+            for wide in [320.0f32, 520.0, 560.0] {
+                s.fit(wide, 240.0, grain)
+                let count = (s.width * s.height).to_u64()
+                for i in 0..count {
+                    s.pixels[i] = NOTHING
+                }
+                paint_race(race, view, mut s)
+                for i in 0..count {
+                    assert s.pixels[i] != NOTHING
                 }
             }
         }
-        assert same > 120 * 320 * 95 / 100
     }
 }

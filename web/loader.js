@@ -51,6 +51,16 @@ function hold(id, button) {
   down.delete(id);
   press(id, Number(button.dataset.key));
 }
+// A thumb that just misses still finds the driving button beside it.
+function nearest(e) {
+  let best = null, least = 70;
+  for (const button of pad.querySelectorAll(".low [data-key]")) {
+    const box = button.getBoundingClientRect();
+    const away = Math.hypot(Math.max(box.left - e.clientX, 0, e.clientX - box.right), Math.max(box.top - e.clientY, 0, e.clientY - box.bottom));
+    if (away < least) { best = button; least = away; }
+  }
+  return best;
+}
 function lift(e) {
   startSound(); // browsers allow sound only once a finger has lifted
   fingers.get(e.pointerId)?.classList.remove("down");
@@ -59,10 +69,14 @@ function lift(e) {
 }
 if (touch) {
   pad.hidden = false;
-  pad.addEventListener("pointerdown", (e) => {
-    const button = e.target.closest("[data-key]");
+  addEventListener("pointerdown", (e) => {
+    const button = e.target.closest("[data-key]") ?? (racing && gate.hidden ? nearest(e) : null);
     if (button) { e.preventDefault(); hold(e.pointerId, button); }
   });
+  // Safari zooms on quick taps and on two thumbs moving apart, unless each touch is refused here.
+  for (const name of ["touchstart", "touchmove", "touchend", "gesturestart", "gesturechange", "dblclick"]) {
+    addEventListener(name, (e) => { if (e.cancelable && !e.target.closest?.("#gate button")) e.preventDefault(); }, { passive: false });
+  }
   addEventListener("pointermove", (e) => {
     const from = fingers.get(e.pointerId);
     const to = from && document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-key]");
@@ -124,20 +138,29 @@ try {
     return at;
   };
   const game = reserve(blood.game_size()), picture = reserve(blood.screen_size());
-  const pixels = reserve(640 * 240 * 4), samples = reserve(CHUNK * 4);
+  const pixels = reserve(1680 * 720 * 4), samples = reserve(CHUNK * 4);
   const context = canvas.getContext("2d");
-  let image;
+  let image, sharp = 3;
+  blood.game_start(game, 1, touch ? 1 : 0);
   // The picture takes the shape of the window, so that it fills it.
   function fit() {
-    canvas.width = blood.game_width(innerWidth, innerHeight);
-    canvas.style.aspectRatio = `${canvas.width} / 240`;
-    canvas.style.width = `min(100%, 100dvh * ${canvas.width} / 240)`;
-    image = context.createImageData(canvas.width, 240);
+    const covered = touch && !!document.webkitFullscreenElement && "standalone" in navigator; // an iPad's own X
+    canvas.width = blood.game_fit(game, 1, picture, 1, innerWidth, innerHeight, sharp, covered ? 1 : 0);
+    canvas.height = blood.game_rows(picture, 1);
+    canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+    canvas.style.width = `min(100%, 100dvh * ${canvas.width} / ${canvas.height})`;
+    pad.classList.toggle("covered", covered);
+    image = context.createImageData(canvas.width, canvas.height);
   }
-  addEventListener("resize", fit);
+  for (const name of ["resize", "fullscreenchange", "webkitfullscreenchange"]) addEventListener(name, fit);
   fit();
+  // A device that cannot keep up gets a coarser picture.
+  let slow = 0, refit = false;
+  function watch(ms) {
+    slow = Math.max(0, slow + (ms > 13 ? 1 : -1));
+    if (sharp > 1 && slow > 40) { sharp--; slow = 0; refit = true; }
+  }
 
-  blood.game_start(game, 1, touch ? 1 : 0);
   canvas.addEventListener("pointerdown", (e) => {
     const box = canvas.getBoundingClientRect();
     blood.game_point(game, 1, picture, 1, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
@@ -145,21 +168,26 @@ try {
   });
   let last = performance.now();
   function frame(now) {
+    const began = performance.now();
+    if (refit) { refit = false; fit(); } // here, so that the new canvas is never shown empty
     let keys = tapped;
     for (const key of down.values()) keys |= key;
     tapped = 0;
     blood.game_step(game, 1, keys, Math.min((now - last) / 1000, 0.1));
     last = now;
-    blood.game_draw(game, 1, picture, 1, pixels, image.width * 240, image.width);
+    blood.game_draw(game, 1, picture, 1, pixels, image.width * image.height);
     // Looked up anew each time, because the memory moves when it grows.
     image.data.set(new Uint8Array(blood.memory.buffer, pixels, image.data.length));
     context.putImageData(image, 0, 0);
-    racing = blood.game_racing(game, 1) === 1;
+    const place = blood.game_place(game, 1);
+    racing = place === 2;
+    pad.classList.toggle("title", place === 0);
     pad.classList.toggle("racing", racing);
     playSound((rate) => {
       blood.game_sound(game, 1, samples, CHUNK, rate);
       return new Float32Array(blood.memory.buffer, samples, CHUNK);
     });
+    watch(performance.now() - began);
     requestAnimationFrame(frame);
   }
   canvas.focus();

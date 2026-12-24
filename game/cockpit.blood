@@ -41,54 +41,63 @@ priv fn paint_tyre(car: Car, x: i32, side: i32, mut s: engine.Screen) {
         s.line(x.to_f32(), (180 + k).to_f32(), to, (171 + k).to_f32(), engine.shade(METAL, if k == 0 { 3 } else { 1 }))
         s.line(x.to_f32(), (192 + k).to_f32(), to, (196 + k).to_f32(), engine.shade(METAL, if k == 0 { 2 } else { 0 }))
     }
-    for y in 144i32..226 {
+    for row in 144 * s.unit..226 * s.unit {
+        let y = s.units(row)
         // Seen from behind and above, a tyre is a drum: brightest where it faces the sky.
-        let around = (y - 144).to_f32() / 82.0
-        let round = std.f32.min(std.f32.min((y - 143).to_f32(), (226 - y).to_f32()), 5.0).to_i32()
-        let lean = (car.steer * (185 - y).to_f32() * 0.22).to_i32()
-        let left = x - 24 + 5 - round + lean
-        let wide = 48 - 2 * (5 - round)
+        let around = (y - 144.0) / 82.0
+        let round = 5.0 - std.f32.clamp(std.f32.min(y - 143.0, 226.0 - y), 0.0, 5.0)
+        let left = x.to_f32() - 24.0 + round + car.steer * (185.0 - y) * 0.22
+        let wide = 48.0 - 2.0 * round
         let tone = 2.6 - around * 2.9
         let groove = std.f32.rem_euclid(around * 9.0 - car.roll * 5.0, 1.0) < 0.22
-        for col in left..left + wide {
-            let across = col - left
-            let edge = across < 3 || across > wide - 4
-            let rib = across % 12 == 6
-            let color = if edge { blend(TYRE, tone - 1.4, col, y) } else if rib || groove && across % 12 > 1 { engine.shade(TYRE, 0) } else { blend(TYRE, tone, col, y) }
-            s.put(col, y, color)
+        for col in (left * s.unit.to_f32()).to_i32()..((left + wide) * s.unit.to_f32()).to_i32() {
+            let across = s.units(col) - left
+            let edge = across < 2.5 || across > wide - 3.5
+            let along = std.f32.rem_euclid(across, 12.0)
+            let rib = along > 5.5 && along < 6.5
+            let color = if edge { blend(TYRE, tone - 1.4, col, row) } else if rib || groove && along > 1.5 { engine.shade(TYRE, 0) } else { blend(TYRE, tone, col, row) }
+            s.dab(col, row, color)
         }
     }
 }
 
-/// The top edge of the bodywork beside the cowl, `out` pixels from the middle.
-priv fn body_top(out: i32) -> i32 {
-    if out < 104 { 166 + (out - 78) * 6 / 26 } else { 172 + (out - 104) * 28 / 56 }
+/// The top edge of the bodywork beside the cowl, `out` units from the middle.
+priv fn body_top(out: f32) -> f32 {
+    if out < 104.0 { 166.0 + (out - 78.0) * 0.23 } else { 172.0 + (out - 104.0) * 0.5 }
 }
 
 /// The cabin sides: painted metal on top, a bright lip, then the dark inside with its ribs.
 priv fn paint_body(mut s: engine.Screen) {
-    for x in -s.side..engine.WIDTH + s.side {
-        let out = std.num.max(x - MID, MID - 1 - x)
-        if out >= 70 {
-            let top = body_top(std.num.max(out, 78))
-            if top > 240 {
-                continue
+    let unit = s.unit
+    for col in -s.side * unit..(engine.WIDTH + s.side) * unit {
+        let out = std.f32.abs(s.units(col) - 159.5)
+        let top = (body_top(std.f32.max(out, 78.0)) * unit.to_f32()).to_i32()
+        if out < 70.0 {
+            continue
+        }
+        for row in top - unit..s.height {
+            let down = (row - top).to_f32() / unit.to_f32()
+            let color = if down < 0.0 || down >= 14.0 && down < 15.0 {
+                BLACK
+            } else if down < 2.0 {
+                engine.shade(TEAM, 3)
+            } else if down < 12.0 {
+                blend(TEAM, 2.6 - down * 0.16, col, row)
+            } else if down < 14.0 {
+                engine.shade(WHITE, if down < 13.0 { 3 } else { 1 })
+            } else {
+                blend(CARBON, 1.7 - (down - 15.0) * 0.022, col, row)
             }
-            s.rect(x, top - 1, 1, 1, BLACK)
-            s.rect(x, top, 1, 2, engine.shade(TEAM, 3))
-            for y in top + 2..top + 12 {
-                s.put(x, y, blend(TEAM, 2.6 - (y - top).to_f32() * 0.16, x, y))
-            }
-            s.rect(x, top + 12, 1, 1, engine.shade(WHITE, 3))
-            s.rect(x, top + 13, 1, 1, engine.shade(WHITE, 1))
-            s.rect(x, top + 14, 1, 1, BLACK)
-            for y in top + 15..240 {
-                s.put(x, y, blend(CARBON, 1.7 - (y - top - 15).to_f32() * 0.022, x, y))
-            }
-            if (out - 84) % 13 == 0 {
-                s.rect(x, top + 5, 2, 2, engine.shade(TEAM, 0))
-                s.put(x, top + 5, engine.shade(WHITE, 2))
-            }
+            s.dab(col, row, color)
+        }
+    }
+    // Rivets along both sides.
+    for k in 0i32..12 {
+        let out = 84 + k * 13
+        let y = body_top(out.to_f32()).to_i32() + 5
+        for x in [MID + out, MID - 1 - out] {
+            s.rect(x, y, 2, 2, engine.shade(TEAM, 0))
+            s.put(x, y, engine.shade(WHITE, 2))
         }
     }
 }
@@ -110,7 +119,7 @@ priv fn paint_mirror(race: Race, car: Car, x: i32, mut s: engine.Screen) {
     s.rect(x - 2, y - 2, 1, 32, engine.shade(TEAM, 3))
     s.rect(x - 2, y + 28, 68, 2, engine.shade(TEAM, 1))
     s.rect(x, y, 64, 28, BLACK)
-    paint_world(race, mirror_camera(car, x, y), false, mut s)
+    paint_world(race, mirror_camera(car, x, y, s.side, s.unit), false, mut s)
     // A glint across one corner of the glass.
     for k in 0i32..7 {
         s.put(x + 8 - k, y + 2 + k, engine.shade(WHITE, 3))
@@ -120,30 +129,27 @@ priv fn paint_mirror(race: Race, car: Car, x: i32, mut s: engine.Screen) {
 
 /// What a mirror sees from its own place on the car: backwards, turned a little outwards, with the
 /// car's own rear wheel and wing at its inner edge.
-priv fn mirror_camera(car: Car, x: i32, y: i32) -> engine.Camera {
+priv fn mirror_camera(car: Car, x: i32, y: i32, wing: i32, unit: i32) -> engine.Camera {
     let side: f32 = if x < MID { -1.0 } else { 1.0 }
     let cos = std.f32.cos(car.heading)
     let sin = std.f32.sin(car.heading)
     engine.Camera {
         at: engine.vec(car.x + cos * 0.5 - sin * side * 0.95, 1.05, car.z + sin * 0.5 + cos * side * 0.95)
-        heading: car.heading + std.f32.PI - side * 0.14, focal: 66.0, horizon: y.to_f32() + 11.0
-        left: x + 1, top: y + 1, right: x + 63, bottom: y + 27, mirror: true
+        heading: car.heading + std.f32.PI - side * 0.14, focal: 66.0 * unit.to_f32(), horizon: (y.to_f32() + 11.0) * unit.to_f32()
+        left: (x + 1 + wing) * unit, top: (y + 1) * unit, right: (x + 63 + wing) * unit, bottom: (y + 27) * unit, mirror: true
     }
 }
 
 /// The hump in front of the driver, with the speed, the shift lights and three warning lamps.
 priv fn paint_cowl(car: Car, mut s: engine.Screen) {
-    let top: i32 = 130
-    for x in MID - 80..MID + 80 {
-        let out = std.num.max(x - MID, MID - 1 - x)
+    for col in (MID - 80) * s.unit..(MID + 80) * s.unit {
         // Rounded shoulders.
-        let over = std.num.max(out - 66, 0)
-        let edge = top + over * over / 9
-        s.rect(x, edge - 1, 1, 1, BLACK)
-        s.rect(x, edge, 1, 1, engine.shade(WHITE, 3))
-        s.rect(x, edge + 1, 1, 1, engine.shade(METAL, 2))
-        for y in edge + 2..240 {
-            s.put(x, y, blend(METAL, 1.5 - (y - top).to_f32() * 0.022, x, y))
+        let over = std.f32.max(std.f32.abs(s.units(col) - 159.5) - 66.0, 0.0)
+        let edge = ((130.0 + over * over / 9.0) * s.unit.to_f32()).to_i32()
+        for row in edge - s.unit..s.height {
+            let down = (row - edge).to_f32() / s.unit.to_f32()
+            let color = if down < 0.0 { BLACK } else if down < 1.0 { engine.shade(WHITE, 3) } else if down < 2.0 { engine.shade(METAL, 2) } else { blend(METAL, 1.5 - (s.units(row) - 130.0) * 0.022, col, row) }
+            s.dab(col, row, color)
         }
     }
     // Speed, in a sunken frame.
@@ -181,12 +187,12 @@ priv fn sunken(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
 
 /// The instrument panel inside the steering wheel.
 priv fn paint_binnacle(car: Car, mut s: engine.Screen) {
-    for y in 150i32..240 {
-        for x in MID - 80..MID + 80 {
-            let dx = x - MID
-            let dy = y - HUB_Y
-            if dx * dx + dy * dy < 81 * 81 {
-                s.put(x, y, blend(GREY, 1.35 - (y - 158).to_f32() * 0.012 - std.f32.abs(dx.to_f32()) * 0.004, x, y))
+    for row in 150 * s.unit..240 * s.unit {
+        for col in (MID - 80) * s.unit..(MID + 81) * s.unit {
+            let dx = s.units(col) - MID.to_f32()
+            let dy = s.units(row) - HUB_Y.to_f32()
+            if dx * dx + dy * dy < 81.0 * 81.0 {
+                s.dab(col, row, blend(GREY, 1.35 - (dy + 80.0) * 0.012 - std.f32.abs(dx) * 0.004, col, row))
             }
         }
     }
@@ -231,12 +237,15 @@ priv fn angle_of(value: f32) -> f32 {
 
 /// An empty dial: a turned metal bezel, lit from above, round a black face.
 priv fn dial(x: i32, y: i32, radius: i32, mut s: engine.Screen) {
-    for dy in -radius..radius + 1 {
-        for dx in -radius..radius + 1 {
-            let away = dx * dx + dy * dy
-            if away <= radius * radius {
-                let color = if away > (radius - 1) * (radius - 1) { BLACK } else if away > (radius - 3) * (radius - 3) { engine.shade(METAL, if dx + dy < -radius / 2 { 3 } else if dx + dy < radius / 2 { 2 } else { 1 }) } else { BLACK }
-                s.put(x + dx, y + dy, color)
+    let r = radius.to_f32()
+    for row in (y - radius) * s.unit..(y + radius + 1) * s.unit {
+        for col in (x - radius) * s.unit..(x + radius + 1) * s.unit {
+            let dx = s.units(col) - x.to_f32()
+            let dy = s.units(row) - y.to_f32()
+            let away = std.f32.sqrt(dx * dx + dy * dy)
+            if away <= r {
+                let bezel = away > r - 3.0 && away <= r - 1.0
+                s.dab(col, row, if bezel { blend(METAL, 2.0 - (dx + dy) / r * 1.1, col, row) } else { BLACK })
             }
         }
     }
@@ -281,10 +290,10 @@ priv fn paint_wheel(car: Car, mut s: engine.Screen) {
     let turn = car.steer * TURN
     let cos = std.f32.cos(turn)
     let sin = std.f32.sin(turn)
-    for y in 142i32..240 {
-        for x in MID - 96..MID + 97 {
-            let dx = (x - MID).to_f32()
-            let dy = (y - HUB_Y).to_f32()
+    for y in 142 * s.unit..240 * s.unit {
+        for x in (MID - 96) * s.unit..(MID + 97) * s.unit {
+            let dx = s.units(x) - MID.to_f32()
+            let dy = s.units(y) - HUB_Y.to_f32()
             let away = std.f32.sqrt(dx * dx + dy * dy)
             if away > RIM_OUT + 1.5 {
                 continue
@@ -294,7 +303,7 @@ priv fn paint_wheel(car: Car, mut s: engine.Screen) {
             let wy = dy * cos - dx * sin
             if away >= RIM_IN - 1.0 {
                 if away < RIM_IN || away > RIM_OUT {
-                    s.put(x, y, BLACK)
+                    s.dab(x, y, BLACK)
                 } else {
                     // Leather over a round tube, lit from above.
                     let tube = (away - RIM_IN) / (RIM_OUT - RIM_IN) * 2.0 - 1.0
@@ -314,7 +323,7 @@ priv fn paint_wheel(car: Car, mut s: engine.Screen) {
                     } else {
                         blend(TYRE, lit, x, y)
                     }
-                    s.put(x, y, color)
+                    s.dab(x, y, color)
                 }
             } else if std.f32.abs(wy + 2.0) < 7.0 && away > 18.0 {
                 // The spokes reach left and right, with three holes in each.
@@ -323,7 +332,7 @@ priv fn paint_wheel(car: Car, mut s: engine.Screen) {
                 if from_hole > 17.0 || std.f32.abs(wx) > 77.0 {
                     let rim = wy + 2.0
                     let color = if std.f32.abs(rim) > 6.0 { BLACK } else if rim < -4.5 || from_hole < 25.0 && rim > 0.0 { engine.shade(METAL, 3) } else { blend(METAL, 1.9 - rim * 0.12, x, y) }
-                    s.put(x, y, color)
+                    s.dab(x, y, color)
                 }
             } else if away <= 19.0 {
                 // The hub: a padded button in the car's colour inside a bolted ring.
@@ -331,7 +340,7 @@ priv fn paint_wheel(car: Car, mut s: engine.Screen) {
                 let color = if away > 18.0 { BLACK } else if away > 12.5 {
                     if std.f32.abs(away - 15.5) < 1.5 && std.f32.abs(bolt - 0.5) < 0.11 { BLACK } else { blend(METAL, 2.6 + dy * 0.05, x, y) }
                 } else if away > 11.5 { BLACK } else { blend(TEAM, 2.4 - (dy + 8.0) * 0.08, x, y) }
-                s.put(x, y, color)
+                s.dab(x, y, color)
             }
         }
     }

@@ -27,7 +27,7 @@ Moving before the lights go out, running into the car ahead, and every third tri
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
-blood test
+blood test --release
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```

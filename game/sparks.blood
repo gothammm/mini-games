@@ -29,19 +29,6 @@ pub fn throw_sparks(mut race: Race, x: f32, z: f32, vx: f32, vz: f32, blow: f32)
     }
 }
 
-/// A short burst from the exhaust: slower and shorter than sparks.
-pub fn throw_flame(mut race: Race, x: f32, z: f32, vx: f32, vz: f32) {
-    for _ in 0u64..5 {
-        let n = race.thrown.to_u64()
-        race.sparks[n % SPARKS] = Spark {
-            at: engine.vec(x, 0.36 + 0.08 * engine.scatter(n), z)
-            speed: engine.vec(vx + engine.scatter(n * 3) - 0.5, 1.0, vz + engine.scatter(n * 3 + 1) - 0.5)
-            left: 0.10 + 0.14 * engine.scatter(n * 3 + 2)
-        }
-        race.thrown = (race.thrown + 1) % 60000
-    }
-}
-
 /// Sparks fall, bounce once or twice and go out.
 pub fn move_sparks(mut race: Race, dt: f32) {
     for i in 0..SPARKS {

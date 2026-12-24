@@ -85,6 +85,8 @@ pub fn begin(mut race: Race, circuit: u32, laps: u32, level: u32, luck: u64) {
         race.cars[i] = Car {
             x: spot.x, z: spot.z, heading: std.f32.atan2(s.dz, s.dx), along, across
             index: (along / race.track.length * SAMPLES.to_f32()).to_u32() % SAMPLES.to_u32()
+            // Keys are blunter than a bot's fine steering, so the player's tyres make up for it.
+            hold: if i == PLAYER { 1.45 } else { 1.0 }
             skill: best - slot.to_f32() * 0.008
         }
         race.order[slot] = i.to_u32()
@@ -135,12 +137,6 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
         car.knock = 0.0
         drive(mut car, race.track, controls, TICK)
         let wall = car.knock
-        if car.shifting == SHIFT {
-            // Unburnt fuel pops in the exhaust.
-            let cos = std.f32.cos(car.heading)
-            let sin = std.f32.sin(car.heading)
-            throw_flame(mut race, car.x - cos * 2.4, car.z - sin * 2.4, car.vx - cos * 3.0, car.vz - sin * 3.0)
-        }
         car.knock = std.f32.max(before, wall)
         race.cars[i] = car
         if wall > 1.0 {
@@ -159,7 +155,7 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
     move_sparks(mut race, TICK)
     race.jolt = race.jolt * (1.0 - TICK * 6.0)
     let car = race.cars[PLAYER]
-    race.chase += engine.angle_between(race.chase, car.heading) * std.f32.min(TICK * 7.0, 1.0)
+    race.chase += engine.angle_between(race.chase, car.heading) * std.f32.min(TICK * 9.0, 1.0)
 }
 
 /// Keys can only steer fully or not at all. With hands off, the car settles along the road, which

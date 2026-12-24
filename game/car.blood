@@ -30,6 +30,8 @@ pub struct Car {
     pub steer: f32 = 0.0
     pub throttle: f32 = 0.0
     pub brake: f32 = 0.0
+    /// How well its tyres hold in a turn. 1 is what the bots have.
+    pub hold: f32 = 1.0
     pub gear: u32 = 1
     /// The gear before this one.
     pub was: u32 = 1
@@ -124,7 +126,7 @@ priv fn grip(speed: f32, surface: f32) -> f32 {
 /// The fastest turn the car can hold: limited by its wheels when slow, and by grip when fast.
 pub fn Car.sharpest(car: Car) -> f32 {
     let speed = std.f32.abs(car.speed())
-    std.f32.min(speed * 0.095, grip(speed, surface(car.across)) / std.f32.max(speed, 4.0))
+    std.f32.min(speed * 0.095, car.hold * grip(speed, surface(car.across)) / std.f32.max(speed, 4.0))
 }
 
 pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
@@ -132,15 +134,14 @@ pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
     let speed = car.speed()
     car.throttle = controls.throttle
     car.brake = controls.brake
-    // Hands turn the wheel at a limited rate, more gently at speed. Crossing over is quicker.
-    let crossing = controls.steer * car.steer < 0.0
-    let hands = if crossing { 7.0 } else { 5.0 - std.f32.min(std.f32.abs(speed), 90.0) * 0.028 }
+    // Hands turn the wheel quickly, but not at once, so that a tap is a nudge. Crossing over is quicker.
+    let hands = if controls.steer * car.steer < 0.0 { 13.0 } else { 7.5 }
     car.steer = engine.approach(car.steer, controls.steer, dt * hands)
 
     // Hard braking leaves less grip for turning.
     let most = car.sharpest() * (1.0 - 0.3 * controls.brake)
     let backwards = if speed < 0.0 { -1.0 } else { 1.0 }
-    car.spin += (car.steer * most * 1.04 * backwards - car.spin) * std.f32.min(dt * 11.0, 1.0)
+    car.spin += (car.steer * most * 1.04 * backwards - car.spin) * std.f32.min(dt * 16.0, 1.0)
     car.heading = std.f32.rem_euclid(car.heading + car.spin * dt, std.f32.TAU)
 
     let boosting = controls.boost && car.energy > 0.0 && controls.throttle > 0.5
@@ -166,7 +167,7 @@ pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
         ahead = engine.approach(ahead, 0.0, 1.5 * dt)
     }
     // Tyres stop the car sliding sideways, as far as grip allows.
-    aside = engine.approach(aside, 0.0, grip(ahead, on) * dt)
+    aside = engine.approach(aside, 0.0, car.hold * grip(ahead, on) * dt)
 
     car.vx = ahead * cos - aside * sin
     car.vz = ahead * sin + aside * cos
