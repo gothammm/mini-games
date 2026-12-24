@@ -4,7 +4,7 @@
 
 ![The title: a purple hippo on a picnic blanket, with a big green button](docs/title.png)
 
-A gentle thinking game for children of about four. The hippo thinks of a little puzzle, and the child feeds it the answer. There are no words to read, no timer and no way to lose.
+A gentle puzzle game about patterns, memory and first numbers. The hippo thinks of a little puzzle, and you feed it the answer. There are no words to read, no timer and no way to lose.
 
 It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Nothing is stored or sent anywhere, so every visit starts afresh.
 
