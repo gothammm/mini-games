@@ -1,12 +1,13 @@
 // Connects the browser to the game, which is written in Blood. This only passes keys and touches in,
 // and finished pixels and sound samples out, because WebAssembly cannot reach the browser by itself.
+import { CHUNK, playSound, startSound } from "./sound.js";
+
 const KEYS = {
   KeyA: 1, ArrowLeft: 1, KeyD: 2, ArrowRight: 2, KeyW: 4, ArrowUp: 4, KeyS: 8, ArrowDown: 8,
   Space: 16, ShiftLeft: 32, ShiftRight: 32, Enter: 64, NumpadEnter: 64, Escape: 128, KeyP: 128, KeyC: 256,
 };
 const canvas = document.getElementById("screen");
 const down = new Map(); // key or finger -> KEYS number
-let audio;
 let tapped = 0; // keys pressed since the last frame, so a quick tap is never missed
 
 function press(name, key) { if (!down.has(name)) tapped |= key; down.set(name, key); startSound(); }
@@ -102,29 +103,8 @@ if (touch) {
   checkGate();
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { pause(); audio?.ctx.suspend(); } else audio?.ctx.resume();
+  if (document.hidden) pause();
 });
-
-// ── Sound: the game makes the samples, and the browser plays them ──
-function startSound() {
-  audio ??= { ctx: new AudioContext(), until: 0 };
-  if (audio.ctx.state !== "running" && !document.hidden) audio.ctx.resume();
-}
-const CHUNK = 512;
-function playSound(fill) {
-  if (audio?.ctx.state !== "running") return;
-  const { ctx } = audio, now = ctx.currentTime;
-  if (audio.until < now) audio.until = now + 0.03;
-  // Stay a little ahead, so that a slow frame leaves no gap.
-  while (audio.until < now + 0.07) {
-    const buffer = new AudioBuffer({ length: CHUNK, sampleRate: ctx.sampleRate });
-    buffer.copyToChannel(fill(ctx.sampleRate), 0);
-    const source = new AudioBufferSourceNode(ctx, { buffer });
-    source.connect(ctx.destination);
-    source.start(audio.until);
-    audio.until += CHUNK / ctx.sampleRate;
-  }
-}
 
 // ── The game ──
 try {

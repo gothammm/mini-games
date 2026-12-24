@@ -35,7 +35,8 @@ The first picnic opens with a food or a splash of paint to match, to learn how t
 - Sums begin as food to count. Later they are written in numbers, and the answers are cookies with numbers on.
 - After a right answer the hippo counts up to it, one note for each number.
 - A wrong answer is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
-- Each kind of question gets harder after a right first try, and easier after two wrong ones.
+- Each kind of question has 13 small steps. It gets harder after two right first tries, and easier after two wrong answers to one question. A single slip costs nothing.
+- Taking away joins in once adding begins to go well, and the missing number later.
 - It remembers how hard each kind of question has become, the friends, and the music. To start afresh, clear the site's data in the browser.
 - Six answers fill the hippo up. It burps, dances, and a new friend joins the picnic.
 - Tickling the hippo works too. The note in the corner turns the music off.

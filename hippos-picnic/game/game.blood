@@ -84,7 +84,8 @@ pub fn keep(g: Game, mut out: [u32]) {
     out[0] = KEPT_AS
     out[1] = g.friends
     out[2] = if g.quiet { 1 } else { 0 }
-    for i in 0..KINDS { out[3 + i] = g.skill.level[i] }
+    // The steps towards the next level go in the hundreds.
+    for i in 0..KINDS { out[3 + i] = g.skill.level[i] + g.skill.won[i] * 100 }
 }
 
 /// Remembers what `keep` wrote. Anything else changes nothing.
@@ -92,7 +93,10 @@ pub fn recall(mut g: Game, from: [u32]) {
     if from.len() < KEPT || from[0] != KEPT_AS { return }
     g.friends = std.num.min(from[1], FRIENDS)
     g.quiet = from[2] == 1
-    for i in 0..KINDS { g.skill.level[i] = std.num.min(from[3 + i], HARDEST) }
+    for i in 0..KINDS {
+        g.skill.level[i] = std.num.min(from[3 + i] % 100, HARDEST)
+        g.skill.won[i] = std.num.min(from[3 + i] / 100, CLIMB - 1)
+    }
 }
 
 priv fn plate_x(plates: u64, i: u64) -> f32 {

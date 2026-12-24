@@ -1,7 +1,8 @@
 // Connects the browser to the game, which is written in Blood. This only passes the finger in,
 // finished pixels and sound samples out, and keeps the child's progress, because WebAssembly cannot reach the browser by itself.
+import { CHUNK, playSound, startSound } from "./sound.js";
+
 const canvas = document.getElementById("screen"), context = canvas.getContext("2d", { alpha: false });
-const CHUNK = 512;
 try {
   const { instance } = await WebAssembly.instantiateStreaming(fetch("game.wasm"));
   const blood = instance.exports;
@@ -81,28 +82,7 @@ try {
     document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
   }
 
-  // ── Sound: the game makes the samples, and the browser plays them ──
-  let audio, until = 0;
-  function startSound() {
-    audio ??= new AudioContext();
-    if (audio.state !== "running" && !document.hidden) audio.resume();
-  }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { save(); audio?.suspend(); } else audio?.resume(); });
-  function playSound() {
-    if (audio?.state !== "running") return;
-    const now = audio.currentTime;
-    if (until < now) until = now + 0.03;
-    // Stays a little ahead, so that a slow picture leaves no gap.
-    while (until < now + 0.08) {
-      blood.game_sound(world, 1, samples, CHUNK, audio.sampleRate);
-      const buffer = new AudioBuffer({ length: CHUNK, sampleRate: audio.sampleRate });
-      buffer.copyToChannel(new Float32Array(blood.memory.buffer, samples, CHUNK), 0);
-      const source = new AudioBufferSourceNode(audio, { buffer });
-      source.connect(audio.destination);
-      source.start(until);
-      until += CHUNK / audio.sampleRate;
-    }
-  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 
   let last = performance.now();
   function frame(now) {
@@ -115,7 +95,10 @@ try {
     // Looked up anew each time, because the memory moves when it grows.
     image.data.set(new Uint8Array(blood.memory.buffer, pixels, image.data.length));
     context.putImageData(image, 0, 0);
-    playSound();
+    playSound((rate) => {
+      blood.game_sound(world, 1, samples, CHUNK, rate);
+      return new Float32Array(blood.memory.buffer, samples, CHUNK);
+    });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

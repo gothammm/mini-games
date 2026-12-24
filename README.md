@@ -33,6 +33,7 @@ Then open http://127.0.0.1:8080. To build one game, run its own `build.sh`.
 | `canvas`, `letters` | shaded 2D shapes that become outlined characters, at any size and tilt |
 | `sound`, `music`, `band` | waves, noise, beeps, tunes, and many notes at once |
 | `input`, `finger` | buttons, tap areas, and one finger that drags |
+| `web/sound.js` | plays a game's samples in the page, and starts afresh after a trip to another app |
 | `dice` | chance that can be repeated, and smooth movement |
 
 A change to the engine reaches every game, so run all the tests after one.
