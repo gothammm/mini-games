@@ -237,6 +237,29 @@ test "each picnic ends in a party with one more friend, up to four" {
     }
 }
 
+test "it remembers how far a child has come, and ignores what it cannot read" {
+    let g = begun(30)
+    finish_picnic(mut g)
+    g.quiet = true
+    let kept: [u32; 12] = [0; 12]
+    keep(g, mut kept)
+    let next = new_game(31)
+    recall(mut next, kept)
+    assert next.friends == 1 && next.quiet && next.screen == TITLE
+    for i in 0..KINDS { assert next.skill.level[i] == g.skill.level[i] }
+    assert next.skill.level[ADD] == 1
+    // Numbers from elsewhere cannot break it.
+    let wild: [u32; 12] = [4000000000; 12]
+    recall(mut next, wild)
+    assert next.friends == 1
+    wild[0] = 1
+    recall(mut next, wild)
+    assert next.friends == FRIENDS && next.skill.level[TAKE] == 8
+    let short: [u32; 3] = [1, 0, 0]
+    recall(mut next, short)
+    assert next.friends == FRIENDS
+}
+
 test "left alone it asks again and then helps, and a tickle makes it laugh" {
     let g = begun(12)
     point_for(mut g, 0.0, 0.0, false, 6.3)

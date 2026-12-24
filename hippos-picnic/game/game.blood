@@ -72,6 +72,29 @@ pub fn new_game(luck: u32) -> Game {
     Game { dice: engine.dice(luck) }
 }
 
+/// How many numbers `keep` writes.
+pub const KEPT: u64 = 12
+/// Comes first in them. A new meaning for the rest needs a new one here.
+const KEPT_AS: u32 = 1
+
+/// Writes down what is worth remembering until another day: how hard each kind of ask has become,
+/// the friends, and whether the music is off.
+pub fn keep(g: Game, mut out: [u32]) {
+    if out.len() < KEPT { return }
+    out[0] = KEPT_AS
+    out[1] = g.friends
+    out[2] = if g.quiet { 1 } else { 0 }
+    for i in 0..KINDS { out[3 + i] = g.skill.level[i] }
+}
+
+/// Remembers what `keep` wrote. Anything else changes nothing.
+pub fn recall(mut g: Game, from: [u32]) {
+    if from.len() < KEPT || from[0] != KEPT_AS { return }
+    g.friends = std.num.min(from[1], FRIENDS)
+    g.quiet = from[2] == 1
+    for i in 0..KINDS { g.skill.level[i] = std.num.min(from[3 + i], HARDEST) }
+}
+
 priv fn plate_x(plates: u64, i: u64) -> f32 {
     150.0 + (i.to_f32() - (plates - 1).to_f32() * 0.5) * if plates > 3 { 68.0 } else { 78.0 }
 }

@@ -23,6 +23,23 @@ pub fn game_start(mut world: [World], luck: u32) {
     world[0].y = 200.0
 }
 
+/// How many numbers there are to remember.
+@export("game_kept")
+pub fn game_kept() -> u32 {
+    KEPT.to_u32()
+}
+
+@export("game_keep")
+pub fn game_keep(world: [World], mut out: [u32]) {
+    keep(world[0].game, mut out)
+}
+
+/// Call it after `game_start`, with what `game_keep` wrote another day.
+@export("game_recall")
+pub fn game_recall(mut world: [World], from: [u32]) {
+    recall(mut world[0].game, from)
+}
+
 /// Makes a picture of this many pixels.
 @export("game_fit")
 pub fn game_fit(mut world: [World], width: i32, height: i32) {

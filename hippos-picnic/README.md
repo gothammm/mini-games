@@ -6,7 +6,7 @@
 
 A gentle maths game for children of about four and five. The hippo thinks of something to work out, and the child feeds it the answer. There are no words to read, no timer and no way to lose.
 
-It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Nothing is stored or sent anywhere.
+It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Progress is kept on the device, and nothing is sent anywhere.
 
 | Adding | Taking away |
 |---|---|
@@ -36,6 +36,7 @@ The first picnic opens with a food or a splash of paint to match, to learn how t
 - After a right answer the hippo counts up to it, one note for each number.
 - A wrong answer is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
 - Each kind of question gets harder after a right first try, and easier after two wrong ones.
+- It remembers how hard each kind of question has become, the friends, and the music. To start afresh, clear the site's data in the browser.
 - Six answers fill the hippo up. It burps, dances, and a new friend joins the picnic.
 - Tickling the hippo works too. The note in the corner turns the music off.
 

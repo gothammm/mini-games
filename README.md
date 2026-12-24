@@ -1,6 +1,6 @@
 # Mini Games
 
-Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and store nothing.
+Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and send nothing anywhere.
 
 **[Play them](https://gothammm.github.io/mini-games/)**
 

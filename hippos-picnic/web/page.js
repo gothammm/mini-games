@@ -1,5 +1,5 @@
-// Connects the browser to the game, which is written in Blood. This only passes the finger in, and
-// finished pixels and sound samples out, because WebAssembly cannot reach the browser by itself.
+// Connects the browser to the game, which is written in Blood. This only passes the finger in,
+// finished pixels and sound samples out, and keeps the child's progress, because WebAssembly cannot reach the browser by itself.
 const canvas = document.getElementById("screen"), context = canvas.getContext("2d", { alpha: false });
 const CHUNK = 512;
 try {
@@ -16,6 +16,27 @@ try {
   const pixels = reserve(320000 * 4);
   let image;
   blood.game_start(world, 1, Date.now() >>> 0);
+
+  // ── Progress: a few numbers that stay on this device ──
+  const NAME = "hippos-picnic", count = blood.game_kept(), notes = reserve(count * 4);
+  let saved = "";
+  try {
+    saved = localStorage.getItem(NAME) ?? "";
+    const numbers = saved.split(",").map(Number);
+    if (numbers.length === count) {
+      new Uint32Array(blood.memory.buffer, notes, count).set(numbers);
+      blood.game_recall(world, 1, notes, count);
+    }
+  } catch { /* Storage can be switched off. Then each visit starts afresh. */ }
+  function save() {
+    blood.game_keep(world, 1, notes, count);
+    const now = new Uint32Array(blood.memory.buffer, notes, count).join();
+    if (now === saved) return;
+    saved = now;
+    try { localStorage.setItem(NAME, now); } catch { /* As above. */ }
+  }
+  setInterval(save, 1000);
+  addEventListener("pagehide", save);
 
   // Every pixel of the game covers the same whole number of real ones, so that all stay square.
   function fit() {
@@ -66,7 +87,7 @@ try {
     audio ??= new AudioContext();
     if (audio.state !== "running" && !document.hidden) audio.resume();
   }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) audio?.suspend(); else audio?.resume(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { save(); audio?.suspend(); } else audio?.resume(); });
   function playSound() {
     if (audio?.state !== "running") return;
     const now = audio.currentTime;
