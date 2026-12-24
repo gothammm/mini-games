@@ -1,4 +1,4 @@
-/// What a race sounds like: the engine, tyres, ridges, gear changes, knocks and beeps.
+/// What the game sounds like: the engine, tyres, ridges, gear changes, knocks, beeps and music.
 namespace slip
 
 @repr(C)
@@ -23,6 +23,7 @@ pub struct Synth {
     pub ridge: engine.Wave = engine.Wave {}
     pub noise: engine.Noise = engine.Noise {}
     pub beeper: engine.Beeper = engine.Beeper {}
+    pub music: Music = Music {}
     /// Seconds since the last gear change and knock.
     pub shifted: f32 = 9.0
     pub knocked: f32 = 9.0
@@ -55,6 +56,7 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
     game.race.cars[PLAYER].knock = 0.0
 
     let dt = 1.0 / rate
+    let tune = has_music(game.screen)
     let speed = std.f32.abs(car.speed())
     let bumpy = on > 0.0 && car.ridges && speed > 1.0
     let tyres = on * scrub(car) * 0.5
@@ -99,7 +101,7 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
             sum += hit * y.force
         }
 
-        sum += y.beeper.next(dt) * 0.11
+        sum += y.beeper.next(dt) * 0.11 + y.music.next(tune, dt)
         y.shifted += dt
         y.knocked += dt
         game.synth = y

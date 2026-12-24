@@ -1,0 +1,37 @@
+namespace slip
+
+test "the menus have music, without drowning anything or cutting off" {
+    let games = [Game {}]
+    open(mut games[0])
+    for screen in [TITLE, CHOOSE, SETUP, HELP] {
+        games[0].screen = screen
+        let heard = listen(mut games, 7.0)
+        assert heard.0 < 0.7
+        let average = std.f32.sqrt(heard.2 / (7.0 * 48000.0))
+        assert average > 0.04 && average < 0.2
+    }
+}
+
+test "the music stops for the race and starts over afterwards" {
+    let games = [Game {}]
+    open(mut games[0])
+    let _ = listen(mut games, 3.0)
+    assert games[0].synth.music.beat.count > 20
+    games[0].screen = RACING
+    let _ = listen(mut games, 1.5)
+    assert games[0].synth.music.beat.count == 0
+    for screen in [RACING, PAUSED, RESULTS] {
+        assert !has_music(screen)
+    }
+    games[0].screen = TITLE
+    let _ = listen(mut games, 0.05)
+    assert games[0].synth.music.beat.count == 1
+}
+
+test "the melody fits its chords on the first beat of every bar" {
+    for bar in 0..BARS {
+        let above = (LEAD[bar * 8] - ROOTS[bar] + 120) % 12
+        let third: i32 = if MINOR[bar] { 3 } else { 4 }
+        assert above == 0 || above == third || above == 7
+    }
+}

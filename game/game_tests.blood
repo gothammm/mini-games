@@ -175,9 +175,10 @@ priv fn listen(mut games: [Game], seconds: f32) -> (f32, u64, f32) {
     (peak, crossings, power)
 }
 
-test "menus are quiet, and a beep has its pitch and then ends" {
+test "the pause screen is quiet, and a beep has its pitch and then ends" {
     let games = [opened()]
     games[0].race.beep = BEEP_NONE
+    games[0].screen = PAUSED
     assert listen(mut games, 0.2).0 == 0.0
     games[0].race.beep = BEEP_LIGHT
     let beep = listen(mut games, 0.1)
