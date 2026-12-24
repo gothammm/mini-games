@@ -15,23 +15,23 @@ priv fn opened() -> Game {
 test "from the title to the grid: circuit, laps, rivals, then race" {
     let game = opened()
     assert game.screen == TITLE
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.ENTER)
     assert game.screen == CHOOSE
-    tap(mut game, KEY_RIGHT)
+    tap(mut game, engine.RIGHT)
     assert game.circuit == FOREST
-    tap(mut game, KEY_LEFT)
-    tap(mut game, KEY_LEFT)
+    tap(mut game, engine.LEFT)
+    tap(mut game, engine.LEFT)
     assert game.circuit == CITY
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.ENTER)
     assert game.screen == SETUP
     // Bots from easy round to hard, and laps from 3 to 5.
-    tap(mut game, KEY_DOWN)
-    tap(mut game, KEY_LEFT)
-    tap(mut game, KEY_DOWN)
-    tap(mut game, KEY_RIGHT)
-    tap(mut game, KEY_UP)
-    tap(mut game, KEY_UP)
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.LEFT)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.RIGHT)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.ENTER)
     assert game.screen == RACING
     assert game.race.circuit == CITY
     assert game.race.laps == 5
@@ -42,7 +42,7 @@ test "from the title to the grid: circuit, laps, rivals, then race" {
 test "a held key counts once in a menu" {
     let game = opened()
     for _ in 0u64..10 {
-        step(mut game, KEY_ENTER, 0.02)
+        step(mut game, engine.ENTER, 0.02)
     }
     assert game.screen == CHOOSE
 }
@@ -51,21 +51,21 @@ test "C switches between first and third person during a race" {
     let game = opened()
     start(mut game)
     assert game.view == COCKPIT
-    tap(mut game, KEY_CAMERA)
+    tap(mut game, CAMERA)
     assert game.view == BEHIND
-    tap(mut game, KEY_CAMERA)
+    tap(mut game, CAMERA)
     assert game.view == COCKPIT
 }
 
 test "pausing stops the clock, and continuing starts it again" {
     let game = opened()
     start(mut game)
-    tap(mut game, KEY_BACK)
+    tap(mut game, engine.BACK)
     assert game.screen == PAUSED
     let clock = game.race.clock
     step(mut game, 0, 0.1)
     assert game.race.clock == clock
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.ENTER)
     assert game.screen == RACING
     assert game.race.clock > clock
 }
@@ -74,28 +74,28 @@ test "quitting and restarting from the pause menu" {
     let game = opened()
     start(mut game)
     game.race.clock = 50.0
-    tap(mut game, KEY_BACK)
-    tap(mut game, KEY_DOWN)
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.BACK)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.ENTER)
     assert game.screen == RACING && game.race.clock < 0.0
-    tap(mut game, KEY_BACK)
-    tap(mut game, KEY_UP)
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.BACK)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.ENTER)
     assert game.screen == TITLE
 }
 
 test "escape leads back out of every menu" {
     let game = opened()
-    tap(mut game, KEY_DOWN)
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.ENTER)
     assert game.screen == HELP
-    tap(mut game, KEY_BACK)
+    tap(mut game, engine.BACK)
     assert game.screen == TITLE
-    tap(mut game, KEY_ENTER)
-    tap(mut game, KEY_ENTER)
-    tap(mut game, KEY_BACK)
+    tap(mut game, engine.ENTER)
+    tap(mut game, engine.ENTER)
+    tap(mut game, engine.BACK)
     assert game.screen == CHOOSE
-    tap(mut game, KEY_BACK)
+    tap(mut game, engine.BACK)
     assert game.screen == TITLE
 }
 
@@ -112,16 +112,16 @@ test "after the flag come the results, and then another race" {
     assert game.screen == RESULTS
     assert game.race.place() == 1
     assert game.race.totals[PLAYER] == 99.0
-    tap(mut game, KEY_ENTER)
+    tap(mut game, engine.ENTER)
     assert game.screen == RACING && game.race.clock < 0.0
 }
 
 test "W, S, A, D, space and shift drive the car" {
-    let c = controls(KEY_UP + KEY_LEFT + KEY_BOOST)
+    let c = controls(engine.Input { down: engine.UP + engine.LEFT + BOOST })
     assert c.throttle == 1.0 && c.steer == -1.0 && c.boost && c.brake == 0.0
-    assert controls(KEY_BRAKE).brake == 1.0
-    assert controls(KEY_DOWN).brake == 1.0
-    assert controls(KEY_LEFT + KEY_RIGHT).steer == 0.0
+    assert controls(engine.Input { down: BRAKE }).brake == 1.0
+    assert controls(engine.Input { down: engine.DOWN }).brake == 1.0
+    assert controls(engine.Input { down: engine.LEFT + engine.RIGHT }).steer == 0.0
 }
 
 test "every screen can be painted, in both views, on every circuit" {
@@ -338,7 +338,7 @@ test "a tap picks the menu line under the finger" {
     // During the race the picture itself is not a button.
     point(mut game, 160, 101)
     assert game.screen == RACING
-    tap(mut game, KEY_BACK)
+    tap(mut game, engine.BACK)
     point(mut game, 160, 101)
     assert game.screen == RACING
 }
@@ -392,7 +392,7 @@ test "ridges thud in time with the speed, and the plain road does not" {
     assert rough.2 > smooth.2 * 2.0 && rough.0 < 1.0
     // Ten ridges a second at 32 metres a second: loud at each one, and quiet between them.
     let out: [f32; 4800] = [0.0; 4800]
-    games[0].synth.ridge = 0.0
+    games[0].synth.ridge.at = 0.0
     sing(mut games[0], mut out, 48000.0)
     let first: f32 = 0.0
     let last: f32 = 0.0
@@ -401,4 +401,13 @@ test "ridges thud in time with the speed, and the plain road does not" {
         last += out[i + 3500] * out[i + 3500]
     }
     assert first > last * 2.0
+}
+
+test "opening the game brings its sounds to life, whatever the memory held" {
+    let games = [Game {}]
+    games[0].synth.noise.state = 0
+    games[0].synth.shifted = 0.0
+    open(mut games[0])
+    assert games[0].synth.noise.next() != games[0].synth.noise.next()
+    assert games[0].synth.shifted > 1.0 && games[0].synth.knocked > 1.0
 }

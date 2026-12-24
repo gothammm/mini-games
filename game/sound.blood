@@ -1,33 +1,31 @@
-/// Every sound, made sample by sample: the engine, tyres, gear changes, knocks and beeps.
+/// What a race sounds like: the engine, tyres, ridges, gear changes, knocks and beeps.
 namespace slip
 
 @repr(C)
 pub struct Synth {
-    /// Where each wave is in its cycle, from 0 to 1.
-    pub low: f32 = 0.0
-    pub high: f32 = 0.0
-    pub tone: f32 = 0.0
-    pub clang: f32 = 0.0
-    pub thump: f32 = 0.0
-    /// Smoothed engine speed and loudness, so that nothing clicks.
-    pub revs: f32 = 0.0
-    pub loud: f32 = 0.0
-    pub hiss: f32 = 0.0
-    /// How far the wheels are between two ridges of a kerb, from 0 to 1.
-    pub ridge: f32 = 0.0
-    /// What the filters remember.
-    pub dull: f32 = 0.0
-    pub duller: f32 = 0.0
-    pub rough: f32 = 0.0
-    pub rougher: f32 = 0.0
-    pub crunch: f32 = 0.0
-    pub noise: u32 = 1
-    pub beep: u32 = 0
-    /// Seconds since the last beep, gear change and knock.
-    pub beeped: f32 = 9.0
+    /// The engine: two waves, dulled twice, that follow its speed and loudness.
+    pub low: engine.Wave = engine.Wave {}
+    pub high: engine.Wave = engine.Wave {}
+    pub dull: engine.Follower = engine.Follower {}
+    pub duller: engine.Follower = engine.Follower {}
+    pub revs: engine.Follower = engine.Follower {}
+    pub loud: engine.Follower = engine.Follower {}
+    /// The tyres: noise between two pitches.
+    pub hiss: engine.Follower = engine.Follower {}
+    pub rough: engine.Follower = engine.Follower {}
+    pub rougher: engine.Follower = engine.Follower {}
+    /// A knock.
+    pub clang: engine.Wave = engine.Wave {}
+    pub thump: engine.Wave = engine.Wave {}
+    pub crunch: engine.Follower = engine.Follower {}
+    pub force: f32 = 0.0
+    /// How far the wheels are between two ridges of a kerb.
+    pub ridge: engine.Wave = engine.Wave {}
+    pub noise: engine.Noise = engine.Noise {}
+    pub beeper: engine.Beeper = engine.Beeper {}
+    /// Seconds since the last gear change and knock.
     pub shifted: f32 = 9.0
     pub knocked: f32 = 9.0
-    pub force: f32 = 0.0
 }
 
 /// Fills `out` with the next samples, from -1 to 1, at `rate` samples a second.
@@ -36,8 +34,14 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
     let on: f32 = if game.screen == RACING { 1.0 } else { 0.0 }
     // What happened since last time starts now.
     if game.race.beep != BEEP_NONE {
-        game.synth.beep = game.race.beep
-        game.synth.beeped = 0.0
+        let (pitch, length): (f32, f32) = match game.race.beep {
+            1 => (440.0f32, 0.18f32)
+            2 => (880.0, 0.6)
+            3 => (330.0, 0.05)
+            4 => (660.0, 0.12)
+            _ => (160.0, 0.4)
+        }
+        game.synth.beeper.play(pitch, length)
     }
     if car.shifted && on > 0.0 {
         game.synth.shifted = 0.0
@@ -54,72 +58,52 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
     let speed = std.f32.abs(car.speed())
     let bumpy = on > 0.0 && car.ridges && speed > 1.0
     let tyres = on * scrub(car) * 0.5
-    let (pitch, length): (f32, f32) = match game.synth.beep {
-        1 => (440.0f32, 0.18f32)
-        2 => (880.0, 0.6)
-        3 => (330.0, 0.05)
-        4 => (660.0, 0.12)
-        _ => (160.0, 0.4)
-    }
     for i in 0..out.len() {
         let y = game.synth
-        y.noise = y.noise ^ ((y.noise << 13) & 0xffffffff)
-        y.noise = y.noise ^ (y.noise >> 17)
-        y.noise = y.noise ^ ((y.noise << 5) & 0xffffffff)
-        let noise = (y.noise >> 8).to_f32() / 8388608.0 - 1.0
+        let noise = y.noise.next()
 
         // The engine: two waves an octave apart, duller when it turns slowly. A gear change cuts it.
         let cut = y.shifted < 0.09
-        let wanted = if cut { 0.02 } else { on * (0.10 + 0.13 * car.throttle) }
-        y.revs += (car.revs - y.revs) * std.f32.min(dt * 50.0, 1.0)
-        y.loud += (wanted - y.loud) * std.f32.min(dt * if cut { 400.0 } else { 40.0 }, 1.0)
-        y.low = cycle(y.low + (50.0 + y.revs * 210.0) * dt)
-        y.high = cycle(y.high + (101.0 + y.revs * 423.0) * dt)
-        let open = std.f32.min((500.0 + y.revs * 1500.0 + car.throttle * 900.0) * std.f32.TAU * dt, 0.9)
-        y.dull += (square(y.low) + y.high * 2.0 - 1.0 - y.dull) * open
-        y.duller += (y.dull - y.duller) * open
-        let sum = y.duller * y.loud
+        let revs = y.revs.follow(car.revs, 50.0, dt)
+        let loud = y.loud.follow(if cut { 0.02 } else { on * (0.10 + 0.13 * car.throttle) }, if cut { 400.0 } else { 40.0 }, dt)
+        y.low.step(50.0 + revs * 210.0, dt)
+        y.high.step(101.0 + revs * 423.0, dt)
+        let open = (500.0 + revs * 1500.0 + car.throttle * 900.0) * std.f32.TAU
+        let dull = y.dull.follow(y.low.square() + y.high.saw(), open, dt)
+        let sum = y.duller.follow(dull, open, dt) * loud
 
         // Tyres: noise with its highest and lowest parts taken away.
-        y.hiss += (tyres - y.hiss) * std.f32.min(dt * 25.0, 1.0)
-        y.rough += (noise - y.rough) * std.f32.min(9500.0 * dt, 0.9)
-        y.rougher += (y.rough - y.rougher) * std.f32.min(4500.0 * dt, 0.9)
-        sum += (y.rough - y.rougher) * y.hiss
+        let hiss = y.hiss.follow(tyres, 25.0, dt)
+        let rough = y.rough.follow(noise, 9500.0, dt)
+        sum += (rough - y.rougher.follow(rough, 4500.0, dt)) * hiss
 
         // Ridges: a thud and some grit for each one, so they come faster as the car does.
         if bumpy {
-            let since = y.ridge * RIDGE / speed
-            sum += (std.f32.sin(since * 75.0 * std.f32.TAU) * 0.75 * fade(since, 0.022) + noise * 0.16 * fade(since, 0.006)) * std.f32.min(0.4 + speed / 50.0, 1.0)
-            y.ridge = cycle(y.ridge + speed / RIDGE * dt)
+            let since = y.ridge.at * RIDGE / speed
+            sum += (std.f32.sin(since * 75.0 * std.f32.TAU) * 0.75 * engine.fade(since, 0.022) + noise * 0.16 * engine.fade(since, 0.006)) * std.f32.min(0.4 + speed / 50.0, 1.0)
+            y.ridge.step(speed / RIDGE, dt)
         } else {
-            y.ridge = 0.0
+            y.ridge.at = 0.0
         }
 
         // A click as the gear goes in, then a pop in the exhaust.
-        y.crunch += (noise - y.crunch) * std.f32.min(5000.0 * dt, 0.9)
-        sum += noise * 0.10 * fade(y.shifted, 0.012)
-        sum += y.crunch * 1.1 * fade(y.shifted - 0.07, 0.04)
+        let crunch = y.crunch.follow(noise, 5000.0, dt)
+        sum += noise * 0.10 * engine.fade(y.shifted, 0.012)
+        sum += crunch * 1.1 * engine.fade(y.shifted - 0.07, 0.04)
 
         // A knock: a crunch, a falling clang and a thump.
         if y.knocked < 0.6 {
-            y.clang = cycle(y.clang + (180.0 + 950.0 * fade(y.knocked, 0.07)) * dt)
-            y.thump = cycle(y.thump + (40.0 + 110.0 * fade(y.knocked, 0.08)) * dt)
-            let hit = y.crunch * 1.4 * fade(y.knocked, 0.08) + square(y.clang) * 0.16 * fade(y.knocked, 0.06) + std.f32.sin(y.thump * std.f32.TAU) * 0.8 * fade(y.knocked, 0.09)
+            y.clang.step(180.0 + 950.0 * engine.fade(y.knocked, 0.07), dt)
+            y.thump.step(40.0 + 110.0 * engine.fade(y.knocked, 0.08), dt)
+            let hit = crunch * 1.4 * engine.fade(y.knocked, 0.08) + y.clang.square() * 0.16 * engine.fade(y.knocked, 0.06) + y.thump.sine() * 0.8 * engine.fade(y.knocked, 0.09)
             sum += hit * y.force
         }
 
-        if y.beeped < length {
-            y.tone = cycle(y.tone + pitch * dt)
-            // Ends softly, over its last third.
-            sum += square(y.tone) * 0.11 * std.f32.min((length - y.beeped) / length * 3.0, 1.0)
-        }
-
-        y.beeped += dt
+        sum += y.beeper.next(dt) * 0.11
         y.shifted += dt
         y.knocked += dt
         game.synth = y
-        // Bends the loudest peaks over instead of chopping them.
-        out[i] = sum / (1.0 + std.f32.abs(sum) * 0.5)
+        out[i] = engine.soften(sum)
     }
 }
 
@@ -136,17 +120,4 @@ priv fn scrub(car: Car) -> f32 {
     } else {
         0.0
     }
-}
-
-priv fn cycle(at: f32) -> f32 {
-    at - std.f32.floor(at)
-}
-
-priv fn square(at: f32) -> f32 {
-    if at < 0.5 { 1.0 } else { -1.0 }
-}
-
-/// 1 at the start, falling away over `length` seconds. Silent before it starts.
-priv fn fade(since: f32, length: f32) -> f32 {
-    if since < 0.0 || since > length * 7.0 { 0.0 } else { std.f32.exp(-since / length) }
 }

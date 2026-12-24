@@ -53,7 +53,7 @@ bloodwork
 
 | Folder | Contents |
 |---|---|
-| `engine/` | a small pixel-art 3D engine: screen, camera, models, sprites, text |
+| `engine/` | a small pixel-art 3D engine: screen, camera, models, sprites, text, sound, input |
 | `game/` | circuits, cars, bots, race rules, menus and pictures |
 | `web/` | the page, and the loader that passes keys and touches to the game, and its pixels and sound samples back |
 

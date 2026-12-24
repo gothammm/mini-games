@@ -18,7 +18,7 @@ pub fn game_start(mut game: [Game], touch: u32) {
     open(mut game[0])
 }
 
-/// `keys` is the sum of the KEY numbers in `game.blood`.
+/// `keys` is the sum of the buttons in `engine/input.blood` that are down.
 @export("game_step")
 pub fn game_step(mut game: [Game], keys: u32, dt: f32) {
     step(mut game[0], keys, dt)
@@ -51,7 +51,8 @@ pub fn game_rows(screen: [engine.Screen]) -> i32 {
 /// A tap or click: how far across the picture and how far down, from 0 to 1.
 @export("game_point")
 pub fn game_point(mut game: [Game], screen: [engine.Screen], across: f32, down: f32) {
-    point(mut game[0], (across * (engine.WIDTH + screen[0].side * 2).to_f32()).to_i32() - screen[0].side, (down * 240.0).to_i32())
+    let at = screen[0].under(across, down)
+    point(mut game[0], at.0, at.1)
 }
 
 /// Which buttons the page should show: 0 for none on the title, 1 in other menus, 2 in a race.
