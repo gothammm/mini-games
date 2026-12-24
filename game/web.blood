@@ -24,10 +24,16 @@ pub fn game_step(mut game: [Game], keys: u32, dt: f32) {
     step(mut game[0], keys, dt)
 }
 
-/// A tap or click, in pixels of the 320 x 240 screen.
+/// The picture for a window of this size: how many columns by 240 rows.
+@export("game_width")
+pub fn game_width(wide: f32, tall: f32) -> i32 {
+    engine.fitting((240.0 * wide / std.f32.max(tall, 1.0)).to_i32())
+}
+
+/// A tap or click: how far across the picture and how far down, from 0 to 1.
 @export("game_point")
-pub fn game_point(mut game: [Game], x: i32, y: i32) {
-    point(mut game[0], x, y)
+pub fn game_point(mut game: [Game], screen: [engine.Screen], across: f32, down: f32) {
+    point(mut game[0], (across * screen[0].width.to_f32()).to_i32() - screen[0].side, (down * 240.0).to_i32())
 }
 
 /// Whether a race is being driven, so the page knows which buttons to show.
@@ -36,9 +42,10 @@ pub fn game_racing(game: [Game]) -> u32 {
     if game[0].screen == RACING { 1 } else { 0 }
 }
 
-/// Paints the picture into `out`: 320 x 240 pixels, each red, green, blue and opaque.
+/// Paints the picture, `width` columns by 240 rows, into `out`: each pixel red, green, blue and opaque.
 @export("game_draw")
-pub fn game_draw(game: [Game], mut screen: [engine.Screen], mut out: [u32]) {
+pub fn game_draw(game: [Game], mut screen: [engine.Screen], mut out: [u32], width: i32) {
+    screen[0].widen(width)
     paint(game[0], mut screen[0])
     let colors: [u8; 768] = [0; 768]
     paint_palette(game[0].circuit, mut colors)

@@ -124,14 +124,23 @@ try {
     return at;
   };
   const game = reserve(blood.game_size()), picture = reserve(blood.screen_size());
-  const pixels = reserve(320 * 240 * 4), samples = reserve(CHUNK * 4);
+  const pixels = reserve(640 * 240 * 4), samples = reserve(CHUNK * 4);
   const context = canvas.getContext("2d");
-  const image = context.createImageData(320, 240);
+  let image;
+  // The picture takes the shape of the window, so that it fills it.
+  function fit() {
+    canvas.width = blood.game_width(innerWidth, innerHeight);
+    canvas.style.aspectRatio = `${canvas.width} / 240`;
+    canvas.style.width = `min(100%, 100dvh * ${canvas.width} / 240)`;
+    image = context.createImageData(canvas.width, 240);
+  }
+  addEventListener("resize", fit);
+  fit();
 
   blood.game_start(game, 1, touch ? 1 : 0);
   canvas.addEventListener("pointerdown", (e) => {
     const box = canvas.getBoundingClientRect();
-    blood.game_point(game, 1, (e.clientX - box.left) * 320 / box.width, (e.clientY - box.top) * 240 / box.height);
+    blood.game_point(game, 1, picture, 1, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
     startSound();
   });
   let last = performance.now();
@@ -141,7 +150,7 @@ try {
     tapped = 0;
     blood.game_step(game, 1, keys, Math.min((now - last) / 1000, 0.1));
     last = now;
-    blood.game_draw(game, 1, picture, 1, pixels, 320 * 240);
+    blood.game_draw(game, 1, picture, 1, pixels, image.width * 240, image.width);
     // Looked up anew each time, because the memory moves when it grows.
     image.data.set(new Uint8Array(blood.memory.buffer, pixels, image.data.length));
     context.putImageData(image, 0, 0);

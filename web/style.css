@@ -1,17 +1,12 @@
 html, body { margin: 0; height: 100%; background: #0a0a12; overflow: hidden; touch-action: none; }
 body { display: grid; place-items: center; }
-canvas {
-  width: min(100vw, 100dvh * 4 / 3);
-  aspect-ratio: 4 / 3;
-  image-rendering: pixelated;
-  outline: none;
-}
+canvas { image-rendering: pixelated; outline: none; }
 #problem { position: fixed; inset: auto 1rem 1rem; color: #ffe282; font: 1rem monospace; text-align: center; }
 [hidden] { display: none !important; }
 body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 
-/* Thumb controls sit in the margins beside the picture, and over its edges where those are narrow. */
-#touch { --b: clamp(58px, calc((100vw - 100dvh * 4 / 3) / 4 - 16px), 92px); --edge: 14px; position: fixed; inset: 0; pointer-events: none; }
+/* Thumb controls lie over the picture, which shows through them. */
+#touch { --b: clamp(58px, 9vw, 84px); --edge: 14px; position: fixed; inset: 0; pointer-events: none; }
 #touch div { position: absolute; display: flex; gap: 8px; }
 #touch .top { top: max(var(--edge), env(safe-area-inset-top)); }
 #touch .low { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
@@ -20,15 +15,15 @@ body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none
 #touch .low.right { flex-wrap: wrap; width: calc(var(--b) * 2 + 8px); }
 #touch button {
   pointer-events: auto; touch-action: none; box-sizing: border-box; padding: 0; border-radius: 0;
-  width: var(--b); height: calc(var(--b) * 1.25); border: 3px solid #fcfcf8; background: #16182ca6; color: #fcfcf8;
-  font: bold 14px monospace;
+  width: var(--b); height: calc(var(--b) * 1.25); border: 2px solid #fcfcf899; background: #0a0a1240; color: #fcfcf8e6;
+  font: bold 14px monospace; text-shadow: 1px 1px #0a0a12, -1px -1px #0a0a12, 1px -1px #0a0a12, -1px 1px #0a0a12;
 }
 #touch .low.left button { font-size: 28px; }
 #touch .top button { width: 54px; height: 44px; font-size: 13px; }
-#touch .boost { width: 100%; height: 50px; border-color: #46e0f0; }
-#touch .brake { border-color: #e82c2c; }
-#touch .go { border-color: #6cc832; }
-#touch button.down { background: #fcfcf8d9; color: #0a0a12; }
+#touch .boost { width: 100%; height: 50px; border-color: #46e0f0b3; }
+#touch .brake { border-color: #ff5a5ab3; }
+#touch .go { border-color: #8ce650b3; }
+#touch button.down { background: #fcfcf866; }
 #touch:not(.racing) .race, #touch.racing .menu { display: none; }
 
 /* Shown on phones that are upright or not yet full screen. */

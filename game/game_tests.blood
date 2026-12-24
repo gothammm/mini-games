@@ -227,7 +227,7 @@ test "the page gets finished colours, and knows when a race is on" {
     assert game_racing(games) == 0
     start(mut games[0])
     assert game_racing(games) == 1
-    game_draw(games, mut screens, mut out)
+    game_draw(games, mut screens, mut out, 320)
     for i in 0..out.len() {
         assert out[i] >> 24 == 255
     }
@@ -340,4 +340,35 @@ test "a tap picks the menu line under the finger" {
     tap(mut game, KEY_BACK)
     point(mut game, 160, 101)
     assert game.screen == RACING
+}
+
+test "a wide screen is filled from edge to edge, with the same middle" {
+    assert game_width(844.0, 390.0) == 520
+    assert game_width(400.0, 800.0) == 320
+    assert game_width(4000.0, 390.0) == 640
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    for view in [COCKPIT, BEHIND] {
+        let narrow = engine.Screen {}
+        let wide = engine.Screen {}
+        wide.widen(640)
+        for i in 0..wide.pixels.len() {
+            wide.pixels[i] = NOTHING
+        }
+        paint_race(race, view, mut narrow)
+        paint_race(race, view, mut wide)
+        for i in 0..wide.pixels.len() {
+            assert wide.pixels[i] != NOTHING
+        }
+        // The view ahead does not stretch: the middle is what a narrow screen shows.
+        let same: u64 = 0
+        for y in 0u64..120 {
+            for x in 0u64..320 {
+                if narrow.pixels[y * 320 + x] == wide.pixels[y * 640 + 160 + x] {
+                    same += 1
+                }
+            }
+        }
+        assert same > 120 * 320 * 95 / 100
+    }
 }

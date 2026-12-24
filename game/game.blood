@@ -279,9 +279,9 @@ priv fn menu(mut s: engine.Screen, x: i32, y: i32, cursor: u32, items: Vec<str>)
 }
 
 priv fn paint_title(game: Game, mut s: engine.Screen) {
-    s.veil(0, 26, 320, 62, BLACK)
-    s.rect(0, 26, 320, 2, engine.shade(RED, 3))
-    s.rect(0, 86, 320, 2, engine.shade(RED, 3))
+    s.veil(-s.side, 26, s.width, 62, BLACK)
+    s.band(26, 2, engine.shade(RED, 3))
+    s.band(86, 2, engine.shade(RED, 3))
     let x: i32 = 160 - engine.text_width("SLIPSTREAM", 5) / 2
     s.text(x + 3, 39, "SLIPSTREAM", BLACK, 5)
     s.text(x + 1, 37, "SLIPSTREAM", engine.shade(RED, 2), 5)

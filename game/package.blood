@@ -3,6 +3,6 @@ Package {
     name: "slipstream"
     deps: [Dep { name: "engine", source: .Path { path: "../engine" } }]
     ffi: Ffi {
-        symbols: ["game_size", "screen_size", "game_start", "game_step", "game_point", "game_draw", "game_racing", "game_sound"]
+        symbols: ["game_size", "screen_size", "game_start", "game_step", "game_point", "game_width", "game_draw", "game_racing", "game_sound"]
     }
 }

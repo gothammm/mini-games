@@ -1,3 +1,3 @@
-/// A small pixel-art 3D engine: vectors, models, sprites, text and a 320x240 screen.
+/// A small pixel-art 3D engine: vectors, models, sprites, text and a screen 240 pixels tall.
 /// It knows nothing about cars or browsers.
 Package { name: "engine" }

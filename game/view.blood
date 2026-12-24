@@ -18,14 +18,14 @@ pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
         let sin = std.f32.sin(car.heading)
         let eye = engine.Camera {
             at: engine.vec(car.x - cos * 0.25, 1.02 + shake(car), car.z - sin * 0.25)
-            heading: car.heading, focal: 190.0, horizon: 80.0 + jolt
+            heading: car.heading, focal: 190.0, horizon: 80.0 + jolt, left: -s.side, right: engine.WIDTH + s.side
         }
         paint_world(race, eye, true, mut s)
         paint_cockpit(race, car, mut s)
     } else {
         paint_world(race, engine.Camera {
             at: engine.vec(car.x - std.f32.cos(race.chase) * 7.4, 2.7 + shake(car), car.z - std.f32.sin(race.chase) * 7.4)
-            heading: race.chase, focal: 215.0, horizon: 84.0 + jolt
+            heading: race.chase, focal: 215.0, horizon: 84.0 + jolt, left: -s.side, right: engine.WIDTH + s.side
         }, false, mut s)
     }
 }
@@ -44,7 +44,7 @@ pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.S
     for i in 0..SAMPLES {
         let p = race.track.samples[i]
         let at = cam.sees(engine.vec(p.x, 0.0, p.z))
-        if at.x > -25.0 && at.x < SEE && std.f32.abs(at.z) < at.x * 1.1 + 45.0 {
+        if at.x > -25.0 && at.x < SEE && cam.covers(at, 25.0) {
             seen.push(i)
         }
     }
@@ -57,7 +57,7 @@ pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.S
     for i in 0..CARS {
         let car = race.cars[i]
         let at = cam.sees(engine.vec(car.x, 0.0, car.z))
-        if !(inside && i == PLAYER) && at.x > -4.0 && at.x < 200.0 && std.f32.abs(at.z) < at.x * 1.1 + 10.0 {
+        if !(inside && i == PLAYER) && at.x > -4.0 && at.x < 200.0 && cam.covers(at, 5.0) {
             paint_shadow(car, cam, mut s)
             s.model(cam, car_mesh(car, i.to_u8()), engine.vec(car.x, 0.0, car.z), car.heading)
         }
@@ -297,37 +297,42 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, touch: bool = fals
     let car = race.cars[PLAYER]
     let white = engine.shade(WHITE, 3)
     let yellow = engine.shade(YELLOW, 3)
-    plate(3, 3, 72, if car.penalty > 0.0 { 52 } else { 40 }, mut s)
+    // Readouts go to the corners of a wide screen. Fingers need the very corners for buttons.
+    let out: i32 = std.num.max(s.side - if touch { 64 } else { 0 }, 0)
+    let l = -out
+    let r = out
+    plate(l + 3, 3, 72, if car.penalty > 0.0 { 52 } else { 40 }, mut s)
     plate(103, 3, 114, if car.last_lap > 0.0 { 42 } else { 20 }, mut s)
-    plate(246, 3, 71, 57, mut s)
-    s.label(6, 6, "${race.place()}", yellow, BLACK, 3)
-    s.label(26, 20, "/$CARS", white, BLACK, 1)
-    s.label(6, 32, "LAP ${std.num.clamp(car.lap, 1, race.laps.to_i32())}/${race.laps}", white, BLACK, 1)
+    plate(r + 246, 3, 71, 57, mut s)
+    s.label(l + 6, 6, "${race.place()}", yellow, BLACK, 3)
+    s.label(l + 26, 20, "/$CARS", white, BLACK, 1)
+    s.label(l + 6, 32, "LAP ${std.num.clamp(car.lap, 1, race.laps.to_i32())}/${race.laps}", white, BLACK, 1)
     s.label(108, 6, clock_text(race.clock - car.lap_began), white, BLACK, 2)
     if car.last_lap > 0.0 {
         s.label(108, 24, "LAST ${clock_text(car.last_lap)}", white, BLACK, 1)
         s.label(108, 34, "BEST ${clock_text(car.best_lap)}", yellow, BLACK, 1)
     }
     if car.penalty > 0.0 {
-        s.label(6, 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
+        s.label(l + 6, 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
     }
     if view == BEHIND {
         let speed = kmh(car)
         // Under the map when thumbs cover the corner.
         let up: i32 = if touch { -120 } else { 0 }
-        plate(192, 184 + up, 125, 54, mut s)
-        s.label(286 - engine.text_width(speed, 3), 208 + up, speed, white, BLACK, 3)
-        s.label(290, 222 + up, "KMH", white, BLACK, 1)
-        s.label(270, 188 + up, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
-        s.rect(196, 233 + up, 116, 4, BLACK)
-        s.rect(197, 234 + up, (car.revs * 114.0).to_i32(), 2, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow })
-        paint_boost(car, 306, 196 + up, mut s)
+        let c = if touch { r } else { s.side }
+        plate(c + 192, 184 + up, 125, 54, mut s)
+        s.label(c + 286 - engine.text_width(speed, 3), 208 + up, speed, white, BLACK, 3)
+        s.label(c + 290, 222 + up, "KMH", white, BLACK, 1)
+        s.label(c + 270, 188 + up, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
+        s.rect(c + 196, 233 + up, 116, 4, BLACK)
+        s.rect(c + 197, 234 + up, (car.revs * 114.0).to_i32(), 2, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow })
+        paint_boost(car, c + 306, 196 + up, mut s)
     }
-    paint_map(race.track, 250, 6, 62, 50, mut s)
+    paint_map(race.track, r + 250, 6, 62, 50, mut s)
     for k in 0..CARS {
         // The player last, so it is never hidden.
         let i = CARS - 1 - k
-        let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, 250, 6, 62, 50)
+        let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, r + 250, 6, 62, 50)
         let size = if i == PLAYER { 4 } else { 3 }
         s.rect(dot.0 - 1, dot.1 - 1, size, size, if i == PLAYER { yellow } else { engine.shade(TEAM + i.to_u8(), 3) })
     }
@@ -343,9 +348,9 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, touch: bool = fals
             6 => "BEST LAP"
             _ => "GO!"
         }
-        s.rect(0, 56, 320, 26, PANEL)
-        s.rect(0, 56, 320, 1, if bad { engine.shade(RED, 3) } else { yellow })
-        s.rect(0, 81, 320, 1, if bad { engine.shade(RED, 3) } else { yellow })
+        s.band(56, 26, PANEL)
+        s.band(56, 1, if bad { engine.shade(RED, 3) } else { yellow })
+        s.band(81, 1, if bad { engine.shade(RED, 3) } else { yellow })
         s.title(160, 62, words, if bad { engine.shade(RED, 3) } else { yellow }, BLACK, 2)
     }
 }

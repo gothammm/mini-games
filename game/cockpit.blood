@@ -67,10 +67,13 @@ priv fn body_top(out: i32) -> i32 {
 
 /// The cabin sides: painted metal on top, a bright lip, then the dark inside with its ribs.
 priv fn paint_body(mut s: engine.Screen) {
-    for x in 0i32..320 {
+    for x in -s.side..engine.WIDTH + s.side {
         let out = std.num.max(x - MID, MID - 1 - x)
         if out >= 70 {
             let top = body_top(std.num.max(out, 78))
+            if top > 240 {
+                continue
+            }
             s.rect(x, top - 1, 1, 1, BLACK)
             s.rect(x, top, 1, 2, engine.shade(TEAM, 3))
             for y in top + 2..top + 12 {
