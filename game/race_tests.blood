@@ -266,3 +266,36 @@ test "kerbs reach before each corner and further after it" {
         track.length = 0.0
     }
 }
+
+test "every slow corner is announced, on the right side and in time" {
+    let track = Track {}
+    for circuit in 0..CIRCUITS {
+        build_track(mut track, circuit)
+        let step = track.length / SAMPLES.to_f32()
+        let far = (250.0 / step).to_u64()
+        let boards: u64 = 0
+        for i in 0..SAMPLES {
+            let s = track.samples[i]
+            // Slow enough that the road alone must have told the driver.
+            if std.f32.abs(s.bend) > 0.013 && s.pace < 60.0 {
+                let told = false
+                for k in 0..far {
+                    if track.samples[(i + SAMPLES - k) % SAMPLES].warns * s.bend > 0.0 { told = true }
+                }
+                assert told
+            }
+            if s.arrows > 0 {
+                boards += 1
+                assert s.warns != 0.0
+            }
+            if s.arrows == 3 {
+                // A second or more at full speed before anyone has to brake.
+                let ahead = track.samples[(i + (80.0 / step).to_u64()) % SAMPLES]
+                assert ahead.pace > 85.0 && ahead.warns == s.warns
+            }
+        }
+        assert boards >= 10
+        // The start is no place for a warning.
+        assert track.samples[0].warns == 0.0
+    }
+}

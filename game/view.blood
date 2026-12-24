@@ -6,6 +6,8 @@ pub const BEHIND: u32 = 1
 
 const MIDDLE: f32 = 160.0
 const SEE: f32 = 260.0
+/// A corner slower than this, in metres a second, is marked in red.
+const SLOW: f32 = 42.0
 
 /// Paints the race as the player sees it.
 pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
@@ -198,8 +200,12 @@ priv fn paint_road(track: Track, cam: engine.Camera, seen: Vec<u64>, mut s: engi
     }
     let white = engine.shade(WHITE, 3)
     for i in seen {
-        strip(track, cam, i, -edge + 0.1, -edge + 0.45, white, mut s)
-        strip(track, cam, i, edge - 0.45, edge - 0.1, white, mut s)
+        // The edges change colour on the way to a corner: yellow, or red for a slow one.
+        let warns = std.f32.abs(track.samples[i].warns)
+        let color = if warns == 0.0 { white } else { engine.shade(if warns < SLOW { RED } else { YELLOW }, 3) }
+        let wide: f32 = if warns == 0.0 { 0.35 } else { 0.7 }
+        strip(track, cam, i, -edge + 0.1, -edge + 0.1 + wide, color, mut s)
+        strip(track, cam, i, edge - 0.1 - wide, edge - 0.1, color, mut s)
         if i % 4 < 2 && i > 3 && i < SAMPLES - 20 {
             strip(track, cam, i, -0.12, 0.12, white, mut s)
         }
@@ -240,6 +246,11 @@ priv fn paint_roadside(race: Race, cam: engine.Camera, seen: Vec<u64>, mut s: en
                 s.sprite(cam, ARROW_LEFT, a.beside(WALL - 0.6, 0.0), 2.4, ink)
             }
         }
+        if !cam.mirror && a.arrows > 0 {
+            for side in [-WALL + 0.6, WALL - 0.6] {
+                countdown(a.arrows, a.warns > 0.0, a.beside(side, 0.0), cam, mut s)
+            }
+        }
         let on_straight = i > 8 && i < 70 || i > SAMPLES - 50
         if on_straight && i % 6 == 0 {
             s.sprite(cam, STAND, a.beside(27.0, 0.0), 9.0, ink)
@@ -248,6 +259,23 @@ priv fn paint_roadside(race: Race, cam: engine.Camera, seen: Vec<u64>, mut s: en
             let away = 23.0 + 24.0 * engine.scatter(i * 5 + 11)
             let at = a.beside(if i / 3 % 2 == 0 { -away } else { away }, 0.0)
             plant(circuit, chance, at, cam, mut s)
+        }
+    }
+}
+
+priv fn countdown(arrows: u32, right: bool, at: engine.Vec3, cam: engine.Camera, mut s: engine.Screen) {
+    let tall: f32 = 2.9
+    if right {
+        match arrows {
+            1 => { s.sprite(cam, ONE_RIGHT, at, tall, ink) }
+            2 => { s.sprite(cam, TWO_RIGHT, at, tall, ink) }
+            _ => { s.sprite(cam, THREE_RIGHT, at, tall, ink) }
+        }
+    } else {
+        match arrows {
+            1 => { s.sprite(cam, ONE_LEFT, at, tall, ink) }
+            2 => { s.sprite(cam, TWO_LEFT, at, tall, ink) }
+            _ => { s.sprite(cam, THREE_LEFT, at, tall, ink) }
         }
     }
 }

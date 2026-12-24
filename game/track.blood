@@ -7,6 +7,10 @@ pub const HALF_ROAD: f32 = 7.0
 pub const WALL: f32 = 18.0
 /// How far the kerbs reach past the edge of the road.
 pub const KERB: f32 = 1.8
+/// About as fast as a car gets, in metres a second.
+const TOP_SPEED: f32 = 92.0
+/// Metres between the boards that count down to a corner. There are three.
+const COUNTDOWN: f32 = 45.0
 
 @repr(C) @derive(Copy)
 pub struct Sample {
@@ -24,6 +28,11 @@ pub struct Sample {
     pub line: f32 = 0.0
     /// The fastest speed on the racing line that still makes the corners ahead.
     pub pace: f32 = 0.0
+    /// The speed of the corner to get ready for here, or 0 on a stretch without one. Negative
+    /// when it goes left.
+    pub warns: f32 = 0.0
+    /// How many arrows the boards beside the road show here, or 0 for no boards.
+    pub arrows: u32 = 0
 }
 
 @repr(C)
@@ -81,6 +90,7 @@ pub fn build_track(mut track: Track, circuit: u32) {
     lay_out(mut track, circuit_points(circuit))
     find_line(mut track)
     find_pace(mut track)
+    post_warnings(mut track)
 }
 
 /// A Catmull-Rom curve: it passes through b and c, heading as its neighbours suggest.
@@ -217,4 +227,60 @@ priv fn find_pace(mut track: Track) {
         let most = std.f32.sqrt(next * next + 2.0 * braking * step)
         track.samples[i].pace = std.f32.min(track.samples[i].pace, most)
     }
+}
+
+/// Marks the way up to every corner that needs the brakes, so that nobody is surprised by one.
+/// The last boards stand where the braking starts, and the first a good second before.
+priv fn post_warnings(mut track: Track) {
+    for i in 0..SAMPLES {
+        track.samples[i].arrows = 0
+        track.samples[i].warns = 0.0
+    }
+    let gap = std.f32.round(COUNTDOWN * SAMPLES.to_f32() / track.length).to_u64()
+    for i in 0..SAMPLES {
+        let slowest = track.samples[i].pace
+        if !(slowest < track.samples[(i + SAMPLES - 1) % SAMPLES].pace && slowest <= track.samples[(i + 1) % SAMPLES].pace) {
+            continue
+        }
+        // Back to where the braking starts, from no more than a car can really reach.
+        let braking: u64 = 0
+        while braking < SAMPLES / 4 && climbs(track, i + SAMPLES - braking) {
+            braking += 1
+        }
+        let begins = i + SAMPLES - braking
+        if std.f32.min(track.samples[begins % SAMPLES].pace, TOP_SPEED) - slowest < 15.0 {
+            continue
+        }
+        let warns = if corner_side(track, i) < 0.0 { -slowest } else { slowest }
+        for k in 0..braking + 1 {
+            track.samples[(begins + k) % SAMPLES].warns = warns
+        }
+        track.samples[begins % SAMPLES].arrows = 1
+        // Then the run-up, unless that is still part of the corner before.
+        for k in 1..2 * gap + 1 {
+            let at = (begins + SAMPLES - k) % SAMPLES
+            if std.f32.abs(track.samples[at].bend) > 0.011 || track.samples[at].warns != 0.0 {
+                break
+            }
+            track.samples[at].warns = warns
+            if k % gap == 0 {
+                track.samples[at].arrows = (k / gap).to_u32() + 1
+            }
+        }
+    }
+}
+
+/// Whether the sample before `i` is faster, at speeds a car can reach.
+priv fn climbs(track: Track, i: u64) -> bool {
+    let here = track.samples[i % SAMPLES].pace
+    here < TOP_SPEED && track.samples[(i + SAMPLES - 1) % SAMPLES].pace > here
+}
+
+/// Which way the road turns around sample `i`. Right is positive.
+priv fn corner_side(track: Track, i: u64) -> f32 {
+    let total: f32 = 0.0
+    for k in 0u64..13 {
+        total += track.samples[(i + SAMPLES + k - 6) % SAMPLES].bend
+    }
+    total
 }

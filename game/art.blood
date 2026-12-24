@@ -187,6 +187,79 @@ pub const ARROW_LEFT: [str; 9] = [
     "..m......m..",
 ]
 
+/// Boards that count down to a corner: three arrows, then two, then one where the braking starts.
+pub const ONE_RIGHT: [str; 9] = [
+    "yyyyyy",
+    "ykkyyy",
+    "yykkyy",
+    "yyykky",
+    "yykkyy",
+    "ykkyyy",
+    "yyyyyy",
+    ".m..m.",
+    ".m..m.",
+]
+
+pub const TWO_RIGHT: [str; 9] = [
+    "yyyyyyyyyyy",
+    "ykkyyykkyyy",
+    "yykkyyykkyy",
+    "yyykkyyykky",
+    "yykkyyykkyy",
+    "ykkyyykkyyy",
+    "yyyyyyyyyyy",
+    ".m.......m.",
+    ".m.......m.",
+]
+
+pub const THREE_RIGHT: [str; 9] = [
+    "yyyyyyyyyyyyyyyy",
+    "ykkyyykkyyykkyyy",
+    "yykkyyykkyyykkyy",
+    "yyykkyyykkyyykky",
+    "yykkyyykkyyykkyy",
+    "ykkyyykkyyykkyyy",
+    "yyyyyyyyyyyyyyyy",
+    ".m............m.",
+    ".m............m.",
+]
+
+pub const ONE_LEFT: [str; 9] = [
+    "yyyyyy",
+    "yyykky",
+    "yykkyy",
+    "ykkyyy",
+    "yykkyy",
+    "yyykky",
+    "yyyyyy",
+    ".m..m.",
+    ".m..m.",
+]
+
+pub const TWO_LEFT: [str; 9] = [
+    "yyyyyyyyyyy",
+    "yyykkyyykky",
+    "yykkyyykkyy",
+    "ykkyyykkyyy",
+    "yykkyyykkyy",
+    "yyykkyyykky",
+    "yyyyyyyyyyy",
+    ".m.......m.",
+    ".m.......m.",
+]
+
+pub const THREE_LEFT: [str; 9] = [
+    "yyyyyyyyyyyyyyyy",
+    "yyykkyyykkyyykky",
+    "yykkyyykkyyykkyy",
+    "ykkyyykkyyykkyyy",
+    "yykkyyykkyyykkyy",
+    "yyykkyyykkyyykky",
+    "yyyyyyyyyyyyyyyy",
+    ".m............m.",
+    ".m............m.",
+]
+
 /// The bridge over the start line, with its five lamps.
 pub fn gantry_mesh(lights: u32) -> engine.Mesh {
     let m = engine.Mesh {}
