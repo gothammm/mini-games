@@ -1,7 +1,7 @@
 {
   "name": "Hippo's Picnic",
   "short_name": "Hippo",
-  "description": "Feed the hippo, and learn colours and counting.",
+  "description": "Feed the hippo, and learn counting, adding and taking away.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

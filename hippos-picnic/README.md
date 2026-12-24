@@ -4,26 +4,38 @@
 
 ![The title: a purple hippo on a picnic blanket, with a big green button](docs/title.png)
 
-A gentle learning game for children of about four. The hippo thinks of something, and the child feeds it. There is nothing to read, no timer and no way to lose.
+A gentle maths game for children of about four and five. The hippo thinks of something to work out, and the child feeds it the answer. There are no words to read, no timer and no way to lose.
 
 It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Nothing is stored or sent anywhere.
 
-| Matching and colours | Counting | A party after every picnic |
-|---|---|---|
-| ![The hippo opens its mouth for food](docs/feeding.png) | ![A badge shows how many it has eaten](docs/counting.png) | ![The hippo dances with its friends](docs/party.png) |
+| Adding | Taking away |
+|---|---|
+| ![Two groups of food with a plus between them, and plates with different piles](docs/adding.png) | ![Some foods are crossed out](docs/taking.png) |
+
+| A missing number | A party after every picnic |
+|---|---|
+| ![A sum with a gap, and cookies with numbers on](docs/missing.png) | ![The hippo dances with its friends](docs/party.png) |
 
 ## How it plays
 
 Drag food to the hippo's mouth, or just tap it.
 
-| The hippo thinks of | What it teaches |
-|---|---|
-| a food | matching |
-| a splash of paint | colours: any food of that colour will do |
-| a food and some dots | counting from 2 up to 10, with the number and a higher note for each bite |
+| The hippo thinks of | What it teaches | Hardest |
+|---|---|---|
+| a food and a number | counting, with a higher note for each bite | 10 |
+| a number, or some dots | how many a number is | 10 |
+| a row that repeats, with a gap | patterns | three foods |
+| two groups with a plus | adding | sums to 20 |
+| a group with some crossed out | taking away | from 20 |
+| 3 + ? = 5 | the missing number | sums to 20 |
+| 2, 4, 6, ? | counting on, back, and in twos, threes and fives | 20 |
 
-- A wrong food is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
-- Two easy answers in a row make that kind of question a little harder. A hard one makes it easier again.
+The first picnic opens with a food or a splash of paint to match, to learn how to feed it.
+
+- Sums begin as food to count. Later they are written in numbers, and the answers are cookies with numbers on.
+- After a right answer the hippo counts up to it, one note for each number.
+- A wrong answer is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
+- Each kind of question gets harder after a right first try, and easier after two wrong ones.
 - Six answers fill the hippo up. It burps, dances, and a new friend joins the picnic.
 - Tickling the hippo works too. The note in the corner turns the music off.
 

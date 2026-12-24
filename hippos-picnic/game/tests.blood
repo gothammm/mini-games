@@ -18,7 +18,7 @@ priv fn tap(mut g: Game, x: f32, y: f32) {
 priv fn find(g: Game, wanted: bool) -> u64 {
     for i in 0..g.ask.plates {
         let it = g.items[i]
-        if it.state == RESTING && it.wait <= 0.0 && g.ask.wants(it.food) == wanted { return i }
+        if it.state == RESTING && it.wait <= 0.0 && g.ask.wants(it.food, it.many) == wanted { return i }
     }
     NOBODY
 }
@@ -47,35 +47,75 @@ priv fn finish_picnic(mut g: Game) {
     assert false
 }
 
-test "each ask can be answered, and nothing on the menu is there twice" {
+test "each ask has one answer, and nothing on the menu is there twice" {
     let dice = engine.dice(5)
     let last: u64 = 0
-    for round in 0u32..2000 {
-        let kind = (round % 3).to_u64()
-        let level = round / 3 % 9
+    for round in 0u32..8100 {
+        let kind = round.to_u64() % KINDS
+        let level = round / 9 % 9
         let a = think_of(kind, level, last, mut dice)
         assert a.food != last
         last = a.food
         let right: u64 = 0
         for i in 0..a.plates {
-            if a.wants(a.menu[i]) { right += 1 }
+            if a.wants(a.menu[i], a.many[i]) { right += 1 }
+            assert a.many[i] >= 1 && a.many[i] <= if a.cookies { BIGGEST } else { HEAP }
             if kind != COUNT {
-                for k in 0..i { assert a.menu[i] != a.menu[k] }
+                for k in 0..i { assert a.menu[i] != a.menu[k] || a.many[i] != a.many[k] }
             }
         }
         if kind == COUNT {
-            assert a.need >= 2 && a.need <= MOST
+            assert a.need >= 3 && a.need <= MOST
             assert right >= 3 || right == a.need.to_u64()
         } else {
-            assert right == 1 && a.plates >= 2
+            assert right == 1 && a.plates >= 2 && a.need == 1
         }
     }
 }
 
-test "it gets harder after two easy ones, and easier after a hard one" {
+test "sums are right, stay small, and start with things to count" {
+    let dice = engine.dice(9)
+    for round in 0u32..2700 {
+        let level = round % 9
+        let add = think_of(ADD, level, 0, mut dice)
+        assert add.first >= 1 && add.second >= 1 && add.answer == add.first + add.second
+        let take = think_of(TAKE, level, 0, mut dice)
+        assert take.second >= 1 && take.answer >= 1 && take.answer == take.first - take.second
+        assert add.answer <= BIGGEST && take.first <= BIGGEST
+        if level < 2 { assert !add.cookies && !add.written && add.answer <= HEAP }
+        // Drawn groups must fit.
+        if !add.written { assert add.first <= HEAP && add.second <= HEAP && take.first <= 6 }
+        if add.written { assert add.cookies }
+        let gap = think_of(MISSING, level, 0, mut dice)
+        assert gap.answer >= 1 && gap.first >= 1 && gap.first + gap.answer == gap.second
+        let steps = think_of(STEPS, level, 0, mut dice)
+        // Three even steps lead from the first number to the answer.
+        assert steps.answer + steps.first * 2 == steps.second * 3
+        assert steps.answer >= 1 && steps.answer <= BIGGEST && steps.cookies
+        // Nothing can be ruled out for being far off.
+        for i in 0..add.plates { assert add.many[i] + 3 >= add.answer && add.many[i] <= add.answer + 5 }
+    }
+}
+
+test "a row goes on the way it began" {
+    let dice = engine.dice(13)
+    for round in 0u32..900 {
+        let level = round % 9
+        let a = think_of(PATTERN, level, 0, mut dice)
+        let long: u64 = if level < 1 { 2 } else { 3 }
+        for i in long..a.shown { assert a.row[i] == a.row[i - long] }
+        // What comes next is what stood there one round earlier or, for the first time, at the end of a part.
+        if long == 2 { assert a.food == a.row[2] } else { assert a.food == a.row[2] && a.shown == 5 }
+        let different = false
+        for i in 0..a.shown {
+            if a.row[i] != a.food { different = true }
+        }
+        assert different
+    }
+}
+
+test "it gets harder after an easy one, and easier after a hard one" {
     let s = Skill {}
-    s.learn(COUNT, 0)
-    assert s.level[COUNT] == 0
     s.learn(COUNT, 0)
     assert s.level[COUNT] == 1 && s.level[MATCH] == 0
     // One slip is nothing.
@@ -86,6 +126,41 @@ test "it gets harder after two easy ones, and easier after a hard one" {
     assert s.level[COUNT] == 0
     for _ in 0u32..40 { s.learn(COLOR, 0) }
     assert s.level[COLOR] == 8
+}
+
+test "only the first picnic opens with something easy, and all have adding and taking away" {
+    let s = Skill {}
+    let dice = engine.dice(3)
+    assert s.choose(0, true, mut dice) < COUNT
+    for done in 0u32..ASKS { assert s.choose(done, false, mut dice) >= COUNT }
+    for new in [true, false] {
+        assert s.choose(3, new, mut dice) == ADD && s.choose(4, new, mut dice) == TAKE
+    }
+    assert s.choose(5, false, mut dice) == STEPS
+    s.level[ADD] = 2
+    assert s.choose(5, false, mut dice) == MISSING
+}
+
+/// Gives a game one kind of ask at a level.
+priv fn asked(mut g: Game, kind: u64, level: u32) {
+    g.skill.level[kind] = level
+    ask_for(mut g, kind)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+}
+
+test "every kind can be answered wrong and then right, at every level" {
+    let g = begun(17)
+    for kind in PATTERN..KINDS {
+        for level in 0u32..9 {
+            g.done = 1
+            asked(mut g, kind, level)
+            feed(mut g, false)
+            assert g.ask.misses == 1 && g.done == 1
+            point_for(mut g, 0.0, 0.0, false, 1.0)
+            feed(mut g, true)
+            assert g.done == 2 && g.pause > 0.0
+        }
+    }
 }
 
 test "food can be dragged to the mouth, and comes back when dropped on the way" {
@@ -123,11 +198,9 @@ test "it eats exactly as many as it asked for, at every level" {
     for level in 0u32..9 {
         let g = begun(level + 20)
         g.done = 2
-        g.skill.level[COUNT] = level
-        ask_next(mut g)
-        point_for(mut g, 0.0, 0.0, false, 1.0)
+        asked(mut g, COUNT, level)
         let need = g.ask.need
-        assert need == 2 + std.num.min(level, 8)
+        assert need == 3 + std.num.min(level, 7)
         for bite in 0..need {
             assert g.ask.eaten == bite && g.done == 2
             feed(mut g, true)
@@ -139,9 +212,7 @@ test "it eats exactly as many as it asked for, at every level" {
 test "tapping two foods at once never feeds it too many" {
     let g = begun(8)
     g.done = 2
-    g.skill.level[COUNT] = 3
-    ask_next(mut g)
-    point_for(mut g, 0.0, 0.0, false, 1.0)
+    asked(mut g, COUNT, 3)
     for round in 0u64..200 {
         tap(mut g, plate_x(4, round % 4), PLATE_Y)
         assert g.ask.eaten <= g.ask.need
@@ -205,6 +276,7 @@ test "no noise is loud enough to hurt" {
     say_fanfare(mut g.band, 0.0)
     say_crunch(mut g.band)
     say_number(mut g.band, 10)
+    say_count(mut g.band, BIGGEST, beat(BIGGEST))
     say_rumble(mut g.band)
     assert loudest(mut g, 1.5) < 0.95
 }
@@ -216,12 +288,14 @@ test "every screen can be painted in every shape of window, and leaves nothing b
         paint_meadow(mut c[0])
         let g = begun(2)
         g.friends = 4
-        for kind in 0u32..3 {
-            g.done = kind
-            ask_next(mut g)
-            point_for(mut g, 0.0, 0.0, false, 1.0)
-            feed(mut g, true)
-            paint(g, mut c[0])
+        for kind in 0..KINDS {
+            for level in [0u32, 4, 8] {
+                g.done = 1
+                asked(mut g, kind, level)
+                paint(g, mut c[0])
+                feed(mut g, true)
+                paint(g, mut c[0])
+            }
         }
         show(mut g, PARTY)
         point_for(mut g, 0.0, 0.0, false, 4.0)

@@ -1,14 +1,29 @@
-/// What the hippo asks for: the same food, a colour, or a number of things.
+/// What the hippo asks for: a food, a colour, a number of things, or a little sum.
 namespace picnic
 
 pub const MATCH: u64 = 0
 pub const COLOR: u64 = 1
+/// Feed it this many, one at a time.
 pub const COUNT: u64 = 2
-pub const KINDS: u64 = 3
+/// What comes next in a row that repeats.
+pub const PATTERN: u64 = 3
+/// The plate with this many on it.
+pub const PILE: u64 = 4
+pub const ADD: u64 = 5
+pub const TAKE: u64 = 6
+/// One of the two numbers is missing: 3 + ? = 5.
+pub const MISSING: u64 = 7
+/// Numbers in even steps: 2, 4, 6, and then?
+pub const STEPS: u64 = 8
+pub const KINDS: u64 = 9
 /// Asks in one picnic.
 pub const ASKS: u32 = 6
-/// The most it counts to.
+/// The most it counts to, and the biggest number in a sum.
 pub const MOST: u32 = 10
+pub const BIGGEST: u32 = 20
+/// The most foods that fit on a plate. Bigger numbers are written on cookies.
+pub const HEAP: u32 = 5
+const HARDEST: u32 = 8
 
 @repr(C)
 pub struct Ask {
@@ -20,36 +35,57 @@ pub struct Ask {
     pub eaten: u32 = 0
     /// Wrong foods offered.
     pub misses: u32 = 0
-    /// How many plates there are, and what starts on each.
+    /// How many plates there are, what starts on each, and how many of it.
     pub plates: u64 = 2
     pub menu: [u64; 4] = [0; 4]
+    pub many: [u32; 4] = [1; 4]
+    /// The two numbers of a sum, and the number it wants. STEPS keeps its
+    /// first two numbers here.
+    pub first: u32 = 0
+    pub second: u32 = 0
+    pub answer: u32 = 0
+    /// The plates hold cookies with numbers on, and the sum is written in numbers.
+    pub cookies: bool = false
+    pub written: bool = false
+    /// The row that repeats, and how much of it is shown. The food it wants comes next.
+    pub row: [u64; 5] = [0; 5]
+    pub shown: u64 = 0
 }
 
-/// How well the child does at each kind of ask. It climbs after two easy ones in a row, and drops
-/// after a hard one, so nothing stays too hard or too easy.
+/// How well the child does at each kind of ask. It climbs after an easy one and drops after a hard
+/// one, so nothing stays too hard or too easy.
 @repr(C)
 pub struct Skill {
-    pub level: [u32; 3] = [0; 3]
-    pub streak: [u32; 3] = [0; 3]
+    pub level: [u32; 9] = [0; 9]
 }
 
 pub fn Skill.learn(mut s: Skill, kind: u64, misses: u32) {
     if misses == 0 {
-        s.streak[kind] += 1
-        if s.streak[kind] == 2 {
-            s.level[kind] = std.num.min(s.level[kind] + 1, 8)
-            s.streak[kind] = 0
-        }
-    } else {
-        s.streak[kind] = 0
-        if misses > 1 && s.level[kind] > 0 {
-            s.level[kind] -= 1
-        }
+        s.level[kind] = std.num.min(s.level[kind] + 1, HARDEST)
+    } else if misses > 1 && s.level[kind] > 0 {
+        s.level[kind] -= 1
     }
 }
 
-pub fn Ask.wants(a: Ask, food: u64) -> bool {
-    if a.kind == COLOR { color_of(food) == color_of(a.food) } else { food == a.food }
+/// What to ask after `done` others. The first picnic opens with something easy, to learn how to feed it.
+pub fn Skill.choose(s: Skill, done: u32, new: bool, mut dice: engine.Dice) -> u64 {
+    match done {
+        0 => if new { dice.roll(2) } else { PILE }
+        1 => COUNT
+        2 => if new || dice.roll(2) == 0 { PATTERN } else { STEPS }
+        3 => ADD
+        4 => TAKE
+        _ => if s.level[ADD] < 2 { STEPS } else { MISSING }
+    }
+}
+
+/// Whether the plates differ in how many they hold, and not in what.
+pub fn Ask.sums(a: Ask) -> bool {
+    a.kind >= PILE
+}
+
+pub fn Ask.wants(a: Ask, food: u64, many: u32) -> bool {
+    if a.sums() { many == a.answer } else if a.kind == COLOR { color_of(food) == color_of(a.food) } else { food == a.food }
 }
 
 /// Thinks of something new, not the food it wanted `last`.
@@ -57,29 +93,124 @@ pub fn think_of(kind: u64, level: u32, last: u64, mut dice: engine.Dice) -> Ask 
     let food = (last + 1 + dice.roll(FOODS - 1)) % FOODS
     let a = Ask { kind, food }
     if kind == COUNT {
-        a.need = std.num.min(2 + level, MOST)
+        a.need = std.num.min(3 + level, MOST)
         // Easy ones have only the right food, just as many as it wants.
-        let tempting = level > 1
+        let tempting = level > 0
         a.plates = if tempting { 4 } else { a.need.to_u64() }
         for i in 0..a.plates { a.menu[i] = food }
         if tempting { a.menu[dice.roll(4)] = other_food(food, true, mut dice) }
         return a
     }
-    a.plates = std.num.min(2 + level.to_u64(), 4)
+    a.plates = std.num.min(if kind == MATCH || kind == COLOR { 2 } else { 3 } + level.to_u64(), 4)
+    if a.sums() {
+        think_of_sum(mut a, level, mut dice)
+        return a
+    }
     let right = dice.roll(a.plates)
+    a.menu[right] = food
+    // The other foods of the row are on the menu, or it would answer itself.
+    let others: [u64; 2] = [food; 2]
+    if kind == PATTERN {
+        others[0] = other_food(food, true, mut dice)
+        while others[1] == food || color_of(others[1]) == color_of(others[0]) {
+            others[1] = other_food(food, true, mut dice)
+        }
+        lay_row(mut a, level, others[0], others[1], mut dice)
+    }
+    let placed: u64 = 0
     for i in 0..a.plates {
         if i == right {
-            a.menu[i] = food
             continue
         }
         // Different from what is there already. A good matcher also meets foods of the same colour.
-        let next = other_food(food, kind == COLOR || level < 3, mut dice)
-        while on_menu(a, i, next) {
-            next = other_food(food, kind == COLOR || level < 3, mut dice)
+        let next = other_food(food, kind != MATCH || level < 3, mut dice)
+        while on_menu(a, i, next) || (kind == PATTERN && (next == others[0] || next == others[1])) {
+            next = other_food(food, kind != MATCH || level < 3, mut dice)
         }
-        a.menu[i] = next
+        a.menu[i] = if kind == PATTERN && placed < 2 { others[placed] } else { next }
+        placed += 1
     }
     a
+}
+
+/// Lays a row that repeats, so that the food it wants comes next.
+priv fn lay_row(mut a: Ask, level: u32, b: u64, c: u64, mut dice: engine.Dice) {
+    let w = a.food
+    // Two that take turns, then three with a pair in them, then three different ones.
+    let part: [u64; 3] = if level < 1 {
+        [w, b, w]
+    } else {
+        match dice.roll(if level < 3 { 2 } else { 3 }) { 0 => [b, b, w], 1 => [b, w, w], _ => [b, c, w] }
+    }
+    let long: u64 = if level < 1 { 2 } else { 3 }
+    a.shown = if long == 2 { 4 } else { 5 }
+    for i in 0..a.shown { a.row[i] = part[i % long] }
+}
+
+/// Numbers grow with the level: things to count, then number cookies, then sums in numbers.
+priv fn think_of_sum(mut a: Ask, level: u32, mut dice: engine.Dice) {
+    let tops: [u32; 9] = [5, 5, 6, 8, 10, 10, 12, 15, BIGGEST]
+    let top = tops[std.num.min(level, HARDEST).to_u64()]
+    // Bigger dots than ten would not fit in a thought.
+    if a.kind == PILE { top = std.num.min(top, MOST) }
+    a.written = a.kind == MISSING || level > 2
+    // The whole of a sum, and a part of it. Never the smallest ones once it gets harder.
+    let least = if level < 2 { 2 } else { top / 2 }
+    let whole = least + dice.roll((top - least + 1).to_u64()).to_u32()
+    let part = 1 + dice.roll((whole - 1).to_u64()).to_u32()
+    match a.kind {
+        4 => { a.answer = whole }
+        5 => {
+            a.first = part
+            a.second = whole - part
+            a.answer = whole
+        }
+        6 => {
+            a.first = whole
+            a.second = part
+            a.answer = whole - part
+        }
+        7 => {
+            a.first = part
+            a.second = whole
+            a.answer = whole - part
+        }
+        _ => {
+            // Three numbers are shown. First they go up by one, then also down, then by two and by five.
+            let by: u32 = if level < 3 { 1 } else if level < 6 { 2 } else { [2u32, 3, 5][dice.roll(3)] }
+            let start = if by == 5 { 5 } else { 1 + dice.roll(if level < 3 { 6 } else { 4 }).to_u32() }
+            let end = start + by * 3
+            let back = level > 0 && dice.roll(3) == 0
+            a.first = if back { end } else { start }
+            a.second = if back { end - by } else { start + by }
+            a.answer = if back { start } else { end }
+            top = std.num.max(top, end)
+        }
+    }
+    a.cookies = top > HEAP || a.kind == STEPS
+    // The other answers are close by, so that only working it out will do.
+    let low = if a.answer > 3 { a.answer - 3 } else { 1 }
+    let high = std.num.min(std.num.max(top, HEAP), low + 5)
+    let right = dice.roll(a.plates)
+    for i in 0..a.plates {
+        a.menu[i] = a.food
+        a.many[i] = a.answer
+        if i == right {
+            continue
+        }
+        let next = a.answer
+        while next == a.answer || has_many(a, i, next) {
+            next = low + dice.roll((high - low + 1).to_u64()).to_u32()
+        }
+        a.many[i] = next
+    }
+}
+
+priv fn has_many(a: Ask, count: u64, many: u32) -> bool {
+    for i in 0..count {
+        if a.many[i] == many { return true }
+    }
+    false
 }
 
 priv fn on_menu(a: Ask, count: u64, food: u64) -> bool {

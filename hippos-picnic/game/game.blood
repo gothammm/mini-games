@@ -17,6 +17,7 @@ const PLATE_Y: f32 = 258.0
 const NOBODY: u64 = 9
 /// Held food floats a little above the finger, which would hide it.
 const RISE: f32 = 12.0
+const COOKIE: u32 = 0xe0a860
 const BUTTON_X: f32 = 150.0
 const BUTTON_Y: f32 = 262.0
 
@@ -25,6 +26,7 @@ const BUTTON_Y: f32 = 262.0
 pub struct Item {
     pub state: u32 = 0
     pub food: u64 = 0
+    pub many: u32 = 1
     pub x: f32 = 0.0
     pub y: f32 = 0.0
     /// Grows from 0 as it appears.
@@ -90,7 +92,11 @@ pub fn start_picnic(mut g: Game) {
 }
 
 priv fn ask_next(mut g: Game) {
-    let kind = g.done.to_u64() % KINDS
+    let kind = g.skill.choose(g.done, g.friends == 0, mut g.dice)
+    ask_for(mut g, kind)
+}
+
+priv fn ask_for(mut g: Game, kind: u64) {
     g.ask = think_of(kind, g.skill.level[kind], g.ask.food, mut g.dice)
     g.held = NOBODY
     g.idle = 0.0
@@ -99,7 +105,7 @@ priv fn ask_next(mut g: Game) {
     for i in 0u64..4 {
         g.items[i] = Item {}
         if i < g.ask.plates {
-            g.items[i] = Item { state: RESTING, food: g.ask.menu[i], x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.35 + i.to_f32() * 0.12 }
+            g.items[i] = Item { state: RESTING, food: g.ask.menu[i], many: g.ask.many[i], x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.35 + i.to_f32() * 0.12 }
         }
     }
     say_pop(mut g.band)
@@ -254,7 +260,7 @@ priv fn offer(mut g: Game, i: u64) {
         g.items[i].state = GONE
         return
     }
-    if !g.ask.wants(food) {
+    if !g.ask.wants(food, g.items[i].many) {
         g.ask.misses += 1
         g.items[i].state = RETURNING
         g.hippo.shake = 0.8
@@ -264,7 +270,7 @@ priv fn offer(mut g: Game, i: u64) {
     g.items[i] = Item {}
     g.ask.eaten += 1
     g.bitten = 0.0
-    g.crumbs = paint_of(color_of(food))
+    g.crumbs = if g.ask.cookies { COOKIE } else { paint_of(color_of(food)) }
     g.hippo.chew = 0.55
     g.hippo.full += 1.0 / (ASKS * 2).to_f32()
     g.hippo.full = std.f32.min(g.hippo.full, 1.5)
@@ -273,19 +279,27 @@ priv fn offer(mut g: Game, i: u64) {
     if g.ask.eaten >= g.ask.need {
         g.skill.learn(g.ask.kind, g.ask.misses)
         g.done += 1
-        g.pause = 2.0
-        g.hippo.joy = 2.0
-        say_yay(mut g.band, 0.5)
+        // It counts the answer to a sum out loud before it cheers.
+        let counting = if g.ask.sums() { g.ask.answer.to_f32() * beat(g.ask.answer) } else { 0.0 }
+        if g.ask.sums() { say_count(mut g.band, g.ask.answer, beat(g.ask.answer)) }
+        g.pause = 2.0 + counting
+        g.hippo.joy = g.pause
+        say_yay(mut g.band, 0.5 + counting)
         return
     }
     // Fills the plate again if the others do not hold enough.
     let left: u32 = 0
     for k in 0u64..4 {
-        if g.items[k].state != GONE && g.ask.wants(g.items[k].food) { left += 1 }
+        if g.items[k].state != GONE && g.ask.wants(g.items[k].food, g.items[k].many) { left += 1 }
     }
     if left < g.ask.need - g.ask.eaten {
         g.items[i] = Item { state: RESTING, food, x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.3 }
     }
+}
+
+/// Seconds for each number as it counts up to `n`. Big ones go quicker, so nobody has to wait.
+priv fn beat(n: u32) -> f32 {
+    std.f32.min(0.17, 1.9 / n.to_f32())
 }
 
 priv fn begin_party(mut g: Game) {
@@ -338,7 +352,7 @@ pub fn paint(g: Game, mut c: engine.Canvas) {
         }
         if g.held != NOBODY { paint_item(g, g.held, mut c) }
         if g.bitten < 0.7 { paint_crumbs(g, mut c) }
-        if g.ask.kind == COUNT && g.bitten < 1.4 && g.ask.eaten > 0 { paint_number(g, mut c) }
+        if g.ask.eaten > 0 { paint_number(g, mut c) }
         paint_hearts(g, mut c)
     } else {
         if party { paint_confetti(g, mut c) } else { paint_name(mut c) }
@@ -362,23 +376,71 @@ priv fn paint_item(g: Game, i: u64, mut c: engine.Canvas) {
     if it.state == GONE || it.wait > 0.0 || it.size < 0.05 {
         return
     }
-    let sway = if hints(g) && it.state == RESTING && g.ask.wants(it.food) { std.f32.sin(stepped(g.age) * 9.0) * 5.0 } else { 0.0 }
+    let sway = if hints(g) && it.state == RESTING && g.ask.wants(it.food, it.many) { std.f32.sin(stepped(g.age) * 9.0) * 5.0 } else { 0.0 }
     let lift = if sway != 0.0 { std.f32.abs(std.f32.sin(stepped(g.age) * 9.0)) * 7.0 } else { 0.0 }
     // Food gets smaller as it goes in.
     let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
     let size = it.size * 0.52 * if it.state == FLYING { std.f32.clamp(away / 90.0, 0.35, 1.0) } else { 1.0 }
-    paint_food(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size)), it.food)
+    if g.ask.cookies {
+        paint_cookie(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size * 1.9)), it.many)
+    } else if g.ask.sums() {
+        paint_heap(mut c, it.x + sway, it.y - lift, size * if it.many > 3 { 0.50 } else { 0.60 }, it.food, it.many)
+    } else {
+        paint_food(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size)), it.food)
+    }
 }
 
-/// The thought: a food, a splash of colour, or a food and as many dots as it wants.
+/// Up to five foods, laid out like the dots on a die.
+priv fn paint_heap(mut c: engine.Canvas, x: f32, y: f32, size: f32, food: u64, many: u32) {
+    let spots: [(f32, f32); 5] = match many {
+        1 => [(0.0, 0.0); 5]
+        2 => [(-0.5, 0.0), (0.5, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
+        3 => [(0.0, -0.45), (-0.5, 0.45), (0.5, 0.45), (0.0, 0.0), (0.0, 0.0)]
+        4 => [(-0.5, -0.45), (0.5, -0.45), (-0.5, 0.45), (0.5, 0.45), (0.0, 0.0)]
+        _ => [(-0.62, -0.55), (0.62, -0.55), (0.0, 0.0), (-0.62, 0.55), (0.62, 0.55)]
+    }
+    for i in 0..std.num.min(many, HEAP).to_u64() {
+        paint_food(mut c, c.snap(engine.spot(x + spots[i].0 * size * 90.0, y + spots[i].1 * size * 90.0, size)), food)
+    }
+}
+
+/// A cookie with a number in icing.
+priv fn paint_cookie(mut c: engine.Canvas, s: engine.Spot, number: u32) {
+    c.oval(s, 0.0, 0.0, 26.0, 25.0, COOKIE)
+    for p in [(-17.0f32, -13.0f32), (15.0, -16.0), (19.0, 10.0), (-15.0, 16.0), (3.0, 21.0)] {
+        c.oval(s, p.0, p.1, 2.4, 2.4, 0x8a5430, true)
+    }
+    c.stamp(INK)
+    let tall = if number > 9 { 0.42 } else { 0.50 } * s.wide
+    write_middle(mut c, s.x, s.y, tall, "${number}", INK)
+    c.stamp_plain()
+}
+
+/// Writes a number or a sign around a middle.
+priv fn write_middle(mut c: engine.Canvas, x: f32, y: f32, tall: f32, text: str, color: u32) {
+    c.write(x - engine.written_width(text, tall, 6.0) * 0.5, y - 36.0 * tall, tall, text, 6.0, color)
+}
+
+/// Where the thought floats: as big as the window has room for, above the head in a tall one.
+priv fn thought(c: engine.Canvas) -> engine.Spot {
+    if c.top < -60.0 {
+        return engine.spot(206.0, -26.0, 1.5)
+    }
+    let size = std.f32.clamp((c.right() - 194.0) / 112.0, 1.0, 1.45)
+    engine.spot(std.f32.min(c.right() - 58.0 * size, 194.0 + 54.0 * size), c.top + 4.0 + 36.0 * size, size)
+}
+
 priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
     let grow = std.f32.smoothstep(0.0, 0.3, std.f32.min(g.asked, if g.pause > 0.0 { g.pause - 1.2 } else { 1.0 }))
     if grow < 0.1 {
         return
     }
-    let y = 40.0 + std.f32.sin(g.age * 1.6) * 1.5
-    let s = engine.spot(240.0, y, grow)
-    for p in [(-26.0f32, 0.0f32, 28.0f32, 25.0f32), (26.0, 0.0, 28.0, 25.0), (0.0, -7.0, 32.0, 27.0), (0.0, 9.0, 32.0, 25.0)] {
+    let home = thought(c)
+    let k = home.wide * grow
+    let x = home.x
+    let y = home.y + std.f32.sin(g.age * 1.6) * 1.5
+    let s = engine.spot(x, y, k)
+    for p in [(-30.0f32, 0.0f32, 29.0f32, 25.0f32), (30.0, 0.0, 29.0, 25.0), (0.0, -7.0, 36.0, 27.0), (0.0, 9.0, 36.0, 25.0)] {
         c.oval(s, p.0, p.1, p.2, p.3, 0xffffff, true)
     }
     c.stamp(INK)
@@ -387,45 +449,133 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
     c.oval(s, -42.0, 44.0, 3.5, 3.0, 0xffffff, true)
     c.stamp(INK)
     let a = g.ask
-    if a.kind == MATCH {
-        paint_food(mut c, engine.spot(240.0, y, 0.44 * grow), a.food)
-    } else if a.kind == COLOR {
-        // A flat splat with drops flying off, so nobody takes it for food.
-        let paint = paint_of(color_of(a.food))
-        c.oval(s, 0.0, 0.0, 17.0, 13.0, paint, true)
-        for p in [(-25.0f32, -9.0f32, 4.0f32), (-24.0, 8.0, 3.5), (-9.0, 17.0, 3.0), (10.0, 18.0, 4.0), (25.0, 9.0, 4.0), (24.0, -8.0, 3.5), (8.0, -19.0, 3.5), (-10.0, -18.0, 4.0)] {
-            c.stick(s, 0.0, 0.0, p.0, p.1, 6.0, p.2, paint, true)
+    match a.kind {
+        0 => paint_food(mut c, engine.spot(x, y, 0.44 * k), a.food)
+        1 => paint_splat(mut c, s, paint_of(color_of(a.food)))
+        3 => paint_row(mut c, s, a)
+        2 => {
+            paint_food(mut c, engine.spot(x - 12.0 * k, y - 11.0 * k, 0.28 * k), a.food)
+            write_middle(mut c, x + 14.0 * k, y - 11.0 * k, 0.36 * k, "${a.need}", INK)
+            c.stamp_plain()
+            paint_dots(mut c, s, 13.0, a.need, a.eaten, a.food)
         }
-        for p in [(-34.0f32, -3.0f32, 2.5f32), (34.0, 1.0, 2.5), (18.0, -20.0, 2.0)] {
-            c.oval(s, p.0, p.1, p.2, p.2, paint, true)
+        4 => if a.cookies {
+            // How many are these?
+            paint_dots(mut c, engine.spot(x, y, k * 1.3), if a.answer > 5 { -5.0 } else { 0.0 }, a.answer, a.answer, a.food)
+        } else {
+            write_middle(mut c, x, y - 9.0 * k, 0.52 * k, "${a.answer}", INK)
+            c.stamp_plain()
+            paint_dots(mut c, s, 17.0, a.answer, a.answer, a.food)
         }
-        c.stick(s, -9.0, -6.0, -3.0, -8.0, 2.0, 2.0, 0xffffff, true)
+        _ => paint_sum(mut c, s, a)
+    }
+}
+
+/// A flat splat with drops flying off, so nobody takes it for food.
+priv fn paint_splat(mut c: engine.Canvas, s: engine.Spot, paint: u32) {
+    c.oval(s, 0.0, 0.0, 17.0, 13.0, paint, true)
+    for p in [(-25.0f32, -9.0f32, 4.0f32), (-24.0, 8.0, 3.5), (-9.0, 17.0, 3.0), (10.0, 18.0, 4.0), (25.0, 9.0, 4.0), (24.0, -8.0, 3.5), (8.0, -19.0, 3.5), (-10.0, -18.0, 4.0)] {
+        c.stick(s, 0.0, 0.0, p.0, p.1, 6.0, p.2, paint, true)
+    }
+    for p in [(-34.0f32, -3.0f32, 2.5f32), (34.0, 1.0, 2.5), (18.0, -20.0, 2.0)] {
+        c.oval(s, p.0, p.1, p.2, p.2, paint, true)
+    }
+    c.stick(s, -9.0, -6.0, -3.0, -8.0, 2.0, 2.0, 0xffffff, true)
+    c.stamp(INK)
+}
+
+/// Dots, five to a row, of which the first `full` have the colour of the food.
+priv fn paint_dots(mut c: engine.Canvas, s: engine.Spot, y: f32, many: u32, full: u32, food: u64) {
+    for i in 0..many {
+        let row = i / 5
+        let in_row = std.num.min(many - row * 5, 5)
+        let x = ((i % 5).to_f32() - (in_row - 1).to_f32() * 0.5) * 12.0
+        let down = y + row.to_f32() * 10.0 - if many > 5 { 2.0 } else { 0.0 }
+        c.oval(s, x, down, 4.9, 4.9, if i < full { paint_of(color_of(food)) } else { 0xe4dce8 }, true)
         c.stamp(INK)
+    }
+}
+
+/// A row that repeats, and an empty place at its end.
+priv fn paint_row(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+    let wide: f32 = if a.shown > 4 { 16.0 } else { 19.0 }
+    let from = -wide * a.shown.to_f32() * 0.5
+    for i in 0..a.shown {
+        paint_food(mut c, engine.spot(s.x + (from + wide * i.to_f32()) * s.wide, s.y, wide / 92.0 * s.wide), a.row[i])
+    }
+    paint_gap(mut c, s, from + wide * a.shown.to_f32(), wide * 0.46)
+}
+
+/// An empty place, for what is to be found.
+priv fn paint_gap(mut c: engine.Canvas, s: engine.Spot, x: f32, r: f32) {
+    c.oval(s, x, 0.0, r, r, 0xe4dce8, true)
+    c.stamp(0xa898b8)
+    write_middle(mut c, s.x + x * s.wide, s.y, 0.020 * r * s.wide, "?", 0x6d5290)
+    c.stamp_plain()
+}
+
+/// Two groups to put together, or one with some crossed out. Later on, numbers.
+priv fn paint_sum(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+    let k = s.wide
+    if a.kind == STEPS {
+        let numbers: [u32; 3] = [a.first, a.second, a.second * 2 - a.first]
+        for i in 0u64..3 { write_middle(mut c, s.x + (i.to_f32() * 25.0 - 38.0) * k, s.y, if numbers[i] > 9 { 0.22 } else { 0.32 } * k, "${numbers[i]}", INK) }
+        c.stamp_plain()
+        paint_gap(mut c, s, 39.0, 11.0)
+    } else if a.kind == MISSING {
+        write_middle(mut c, s.x - 42.0 * k, s.y, if a.first > 9 { 0.21 } else { 0.30 } * k, "${a.first}", INK)
+        write_middle(mut c, s.x - 22.0 * k, s.y, 0.24 * k, "+", 0xd8483c)
+        write_middle(mut c, s.x + 20.0 * k, s.y, 0.24 * k, "=", 0xd8483c)
+        write_middle(mut c, s.x + 41.0 * k, s.y, if a.second > 9 { 0.21 } else { 0.30 } * k, "${a.second}", INK)
+        c.stamp_plain()
+        paint_gap(mut c, s, -1.0, 11.0)
+    } else if a.written {
+        write_middle(mut c, s.x - 28.0 * k, s.y, if a.first > 9 { 0.36 } else { 0.48 } * k, "${a.first}", INK)
+        write_middle(mut c, s.x, s.y, 0.34 * k, if a.kind == ADD { "+" } else { "-" }, 0xd8483c)
+        write_middle(mut c, s.x + 28.0 * k, s.y, if a.second > 9 { 0.36 } else { 0.48 } * k, "${a.second}", INK)
+        c.stamp_plain()
+    } else if a.kind == ADD {
+        paint_heap(mut c, s.x - 29.0 * k, s.y, 0.21 * k, a.food, a.first)
+        paint_heap(mut c, s.x + 29.0 * k, s.y, 0.21 * k, a.food, a.second)
+        write_middle(mut c, s.x, s.y, 0.28 * k, "+", 0xd8483c)
+        c.stamp_plain()
     } else {
-        paint_food(mut c, engine.spot(240.0, y - 10.0, 0.30 * grow), a.food)
-        // Five dots to a row, filled in as it eats.
-        for i in 0..a.need {
-            let row = i / 5
-            let in_row = std.num.min(a.need - row * 5, 5)
-            let x = ((i % 5).to_f32() - (in_row - 1).to_f32() * 0.5) * 12.0
-            let full = i < a.eaten
-            c.oval(s, x, 13.0 + row.to_f32() * 10.0 - if a.need > 5 { 2.0 } else { 0.0 }, 4.9, 4.9, if full { paint_of(color_of(a.food)) } else { 0xe4dce8 }, true)
-            c.stamp(INK)
+        // The last ones are crossed out.
+        let in_row: u32 = if a.first > 4 { 3 } else { a.first }
+        for i in 0..a.first {
+            let row = i / in_row
+            let here = std.num.min(a.first - row * in_row, in_row)
+            let x = ((i % in_row).to_f32() - (here - 1).to_f32() * 0.5) * 22.0
+            let y: f32 = if a.first > 4 { row.to_f32() * 22.0 - 11.0 } else { 0.0 }
+            paint_food(mut c, engine.spot(s.x + x * k, s.y + y * k, 0.21 * k), a.food)
+            if i >= a.first - a.second {
+                c.stick(s, x - 8.0, y - 8.0, x + 8.0, y + 8.0, 1.3, 1.3, INK, true)
+                c.stick(s, x + 8.0, y - 8.0, x - 8.0, y + 8.0, 1.3, 1.3, INK, true)
+                c.stamp_plain()
+            }
         }
     }
 }
 
-/// How many bites so far, on a badge, for a moment.
+/// How many bites so far, or the answer to a sum counted up, on a badge for a moment.
 priv fn paint_number(g: Game, mut c: engine.Canvas) {
-    let wobble = 1.0 + 0.2 * std.f32.sin(g.bitten * 14.0) * std.f32.exp(-g.bitten * 5.0)
-    let size = std.f32.smoothstep(0.0, 0.14, g.bitten) * std.f32.smoothstep(1.4, 1.25, g.bitten) * wobble
+    let sums = g.ask.sums()
+    let each = beat(g.ask.answer)
+    if !sums && g.ask.kind != COUNT {
+        return
+    }
+    let last = if sums { g.ask.answer.to_f32() * each + 1.2 } else { 1.4 }
+    let number = if sums { std.num.min((g.bitten / each).to_u32() + 1, g.ask.answer) } else { g.ask.eaten }
+    let since = if sums { g.bitten - (number - 1).to_f32() * each } else { g.bitten }
+    let wobble = 1.0 + 0.2 * std.f32.sin(since * 14.0) * std.f32.exp(-since * 5.0)
+    let size = std.f32.smoothstep(0.0, 0.14, g.bitten) * std.f32.smoothstep(last, last - 0.15, g.bitten) * wobble
     if size < 0.05 {
         return
     }
     c.oval(engine.spot(40.0, 104.0, size), 0.0, 0.0, 34.0, 34.0, 0xffffff, true)
     c.stamp(INK)
-    let text = "${g.ask.eaten}"
-    let tall = size * if g.ask.eaten > 9 { 0.55 } else { 0.7 }
+    let text = "${number}"
+    let tall = size * if number > 9 { 0.55 } else { 0.7 }
     c.write(40.0 - engine.written_width(text, tall, 8.0) * 0.5, 104.0 - 38.0 * tall, tall, text, 8.0, paint_of(color_of(g.ask.food)))
     c.stamp(INK)
 }

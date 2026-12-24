@@ -7,7 +7,7 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 | [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) |
 |---|---|
 | [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) |
-| Grand Prix racing on three circuits, in the style of the late 80s | A gentle learning game for children of about four: matching, colours and counting |
+| Grand Prix racing on three circuits, in the style of the late 80s | A gentle maths game for children of about four and five: counting, patterns, adding and taking away |
 
 ## Build
 

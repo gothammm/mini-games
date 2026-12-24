@@ -25,6 +25,15 @@ pub fn say_number(mut b: engine.Band, n: u32) {
     note(mut b, at + 12, 0.6, 0.08, 0.05)
 }
 
+/// Counts up to `n`, a note every `beat` seconds.
+pub fn say_count(mut b: engine.Band, n: u32, beat: f32) {
+    let scale: [i32; 10] = [72, 74, 76, 77, 79, 81, 83, 84, 86, 88]
+    for k in 0..n {
+        // After ten it starts the scale again.
+        note(mut b, scale[(k % 10).to_u64()], 0.4, 0.20, 0.05 + k.to_f32() * beat)
+    }
+}
+
 /// "Uh-uh", kindly.
 pub fn say_no(mut b: engine.Band) {
     b.play(engine.ROUND, 300.0, 340.0, 0.16, 0.22)
