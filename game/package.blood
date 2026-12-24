@@ -1,0 +1,8 @@
+/// The game: a hungry hippo, its food, its friends and what it asks for. `web.blood` is all the page can call.
+Package {
+    name: "picnic"
+    deps: [Dep { name: "crayon", source: .Path { path: "../crayon" } }]
+    ffi: Ffi {
+        symbols: ["game_size", "game_start", "game_step", "game_point", "game_fit", "game_draw", "game_sound"]
+    }
+}

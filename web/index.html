@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Hippo's Picnic</title>
+<meta name="description" content="A gentle learning game for small children: feed the hippo, and learn colours and counting.">
+<meta name="theme-color" content="#74c4f0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="site.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #74c4f0; overflow: hidden; overscroll-behavior: none; }
+  * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; left: 0; top: 0; image-rendering: pixelated; }
+  #problem { position: fixed; inset: auto 1rem 1rem; font: 1rem sans-serif; text-align: center; }
+</style>
+<canvas id="screen" aria-label="Hippo's Picnic. Drag food to the hippo's mouth, or tap it."></canvas>
+<p id="problem" role="alert" hidden></p>
+<script type="module" src="page.js"></script>
+</html>

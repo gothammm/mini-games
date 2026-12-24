@@ -1,0 +1,133 @@
+/// The hippo: how it feels and how that looks.
+namespace picnic
+
+const SKIN: u32 = 0xa98fd0
+const MUZZLE: u32 = 0xbda6de
+const PINK: u32 = 0xf49ab8
+const MOUTH: u32 = 0x8c2c4c
+const EYE: u32 = 0x33203c
+
+/// The hippo's mouth, on the picnic.
+pub const MOUTH_X: f32 = 150.0
+pub const MOUTH_Y: f32 = 120.0
+
+@repr(C)
+pub struct Hippo {
+    /// How far the mouth is open, from 0 to 1.
+    pub open: f32 = 0.0
+    /// Where it looks, from -1 to 1 across and down.
+    pub look_x: f32 = 0.0
+    pub look_y: f32 = 0.0
+    /// Seconds left of chewing, shaking its head, laughing, being pleased and rubbing its tummy.
+    pub chew: f32 = 0.0
+    pub shake: f32 = 0.0
+    pub laugh: f32 = 0.0
+    pub joy: f32 = 0.0
+    pub rub: f32 = 0.0
+    pub dancing: bool = false
+    /// The tummy grows a little with every bite of a picnic.
+    pub full: f32 = 0.0
+    pub age: f32 = 0.0
+}
+
+/// Lets time pass. `want` is how far the mouth should be open, and it looks towards `x`, `y`.
+pub fn Hippo.live(mut h: Hippo, want: f32, x: f32, y: f32, dt: f32) {
+    h.age += dt
+    h.chew = std.f32.max(h.chew - dt, 0.0)
+    h.shake = std.f32.max(h.shake - dt, 0.0)
+    h.laugh = std.f32.max(h.laugh - dt, 0.0)
+    h.joy = std.f32.max(h.joy - dt, 0.0)
+    h.rub = std.f32.max(h.rub - dt, 0.0)
+    let open = if h.chew > 0.0 {
+        0.16 + 0.16 * std.f32.sin(h.chew * 26.0)
+    } else if h.laugh > 0.0 || h.dancing {
+        0.45 + 0.12 * std.f32.sin(h.age * 14.0)
+    } else {
+        want
+    }
+    h.open = crayon.ease(h.open, open, 16.0, dt)
+    h.look_x = crayon.ease(h.look_x, std.f32.clamp(x, -1.0, 1.0), 10.0, dt)
+    h.look_y = crayon.ease(h.look_y, std.f32.clamp(y, -1.0, 1.0), 10.0, dt)
+}
+
+/// Draws the hippo with its mouth at `x`, `y`, and stamps it.
+pub fn paint_hippo(mut c: crayon.Canvas, h: Hippo, x: f32, y: f32, size: f32) {
+    let bouncy = h.dancing || h.joy > 0.0 || h.laugh > 0.0
+    let hop = if bouncy { std.f32.abs(std.f32.sin(h.age * 7.0)) } else { 0.0 }
+    let breath = std.f32.sin(h.age * 2.2) * 0.012
+    let s = crayon.Spot {
+        x, y: y - hop * 26.0 * size
+        wide: size * (1.0 - breath - hop * 0.03), tall: size * (1.0 + breath + hop * 0.04)
+        turn: if h.dancing { std.f32.sin(h.age * 7.0) * 0.08 } else { 0.0 }
+    }
+    // The body: feet, tummy and arms.
+    for side in [-1.0f32, 1.0] {
+        c.oval(s, side * 86.0, 236.0, 52.0, 26.0, SKIN)
+        for toe in [-1.0f32, 0.0, 1.0] {
+            c.oval(s, side * 86.0 + toe * 26.0, 246.0, 9.0, 8.0, WHITE, true)
+        }
+    }
+    let wide = 134.0 + h.full * 12.0
+    c.oval(s, 0.0, 142.0, wide, 108.0, SKIN)
+    c.oval(s, 0.0, 164.0, wide * 0.68, 78.0, 0xe6d4f2)
+    c.stick(s, -6.0, 182.0, 6.0, 182.0, 3.0, 3.0, 0xb79ccc, true)
+    for side in [-1.0f32, 1.0] {
+        let hand: (f32, f32) = if bouncy {
+            (side * 176.0, 20.0 - hop * 40.0)
+        } else if h.rub > 0.0 {
+            (side * 40.0 + std.f32.cos(h.age * 8.0) * 22.0, 160.0 + std.f32.sin(h.age * 8.0) * 14.0)
+        } else {
+            (side * 134.0, 176.0)
+        }
+        c.stick(s, side * 112.0, 96.0, hand.0, hand.1, 27.0, 24.0, SKIN)
+    }
+    // The body gets its outline first, so that the head stands out from it.
+    c.stamp(INK)
+
+    let swing = if h.shake > 0.0 { std.f32.sin(h.shake * 20.0) } else { 0.0 }
+    let head = s.inner(swing * 16.0, 0.0, swing * 0.05)
+    for side in [-1.0f32, 1.0] {
+        c.oval(head, side * 88.0, -158.0, 30.0, 32.0, SKIN)
+        c.oval(head, side * 88.0, -155.0, 16.0, 18.0, PINK, true)
+    }
+    c.oval(head, 0.0, -78.0, 122.0, 106.0, SKIN)
+    // The lower jaw drops as the mouth opens.
+    let drop = h.open * 74.0
+    c.oval(head, 0.0, 14.0 + drop * 0.7, 128.0, 50.0 + drop * 0.42, MUZZLE)
+    if h.open > 0.05 {
+        let deep = 12.0 + drop * 0.72
+        let middle = 14.0 + drop * 0.62
+        c.oval(head, 0.0, middle, 104.0, deep, MOUTH, true)
+        c.oval(head, 0.0, middle + deep * 0.52, 58.0, deep * 0.42, 0xe8688c, true)
+        if h.open > 0.2 {
+            for side in [-1.0f32, 1.0] {
+                c.box(head, side * 60.0, middle + deep * 0.52, 22.0, 26.0, 7.0, WHITE)
+            }
+        }
+    }
+    c.oval(head, 0.0, -18.0, 150.0, 60.0, MUZZLE)
+    for side in [-1.0f32, 1.0] {
+        c.oval(head, side * 50.0, -44.0, 12.0, 15.0, 0x6d5290, true)
+        c.oval(head, side * 112.0, -4.0, 21.0, 14.0, PINK, true)
+    }
+    if h.open <= 0.05 {
+        c.curve(head, -58.0, 10.0, 0.0, 42.0, 58.0, 10.0, 4.5, 0x6d5290)
+    }
+    // Eyes: happy ones are arches, and now and then it blinks.
+    let blink = std.f32.fract(h.age * 0.27) < 0.035
+    for side in [-1.0f32, 1.0] {
+        let ex = side * 46.0
+        if h.joy > 0.0 || h.laugh > 0.0 || h.dancing || h.shake > 0.0 || h.chew > 0.0 {
+            c.curve(head, ex - 21.0, -104.0, ex, -136.0, ex + 21.0, -104.0, 6.0, EYE)
+        } else if blink {
+            c.stick(head, ex - 18.0, -110.0, ex + 18.0, -110.0, 5.0, 5.0, EYE, true)
+        } else {
+            c.oval(head, ex, -112.0, 27.0, 30.0, WHITE, true)
+            let px = ex + h.look_x * 9.0
+            let py = -110.0 + h.look_y * 10.0
+            c.oval(head, px, py, 17.0, 19.0, EYE, true)
+            c.oval(head, px - 6.0, py - 8.0, 6.0, 6.0, WHITE, true)
+        }
+    }
+    c.stamp(INK)
+}

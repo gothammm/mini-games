@@ -1,0 +1,115 @@
+/// What there is to eat: ten foods in five colours, two of each.
+namespace picnic
+
+pub const FOODS: u64 = 10
+pub const COLORS: u64 = 5
+/// Food `f` has colour `f / 2`.
+const APPLE: u64 = 0
+const STRAWBERRY: u64 = 1
+const BANANA: u64 = 2
+const CHEESE: u64 = 3
+const PEAR: u64 = 4
+const BROCCOLI: u64 = 5
+const CARROT: u64 = 6
+const ORANGE: u64 = 7
+const GRAPES: u64 = 8
+
+pub const INK: u32 = 0x4a2c40
+const BROWN: u32 = 0x8a5a3c
+const LEAF: u32 = 0x4fae4a
+const WHITE: u32 = 0xfffaf0
+
+/// Red, yellow, green, orange and purple.
+const PAINTS: [u32; 5] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc]
+
+pub fn color_of(food: u64) -> u64 {
+    food / 2
+}
+
+pub fn paint_of(color: u64) -> u32 {
+    PAINTS[color]
+}
+
+/// Draws a food about 100 across at size 1, and stamps it.
+pub fn paint_food(mut c: crayon.Canvas, s: crayon.Spot, food: u64) {
+    let main = PAINTS[color_of(food)]
+    match food {
+        0 => {
+            c.stick(s, 0.0, -28.0, 7.0, -52.0, 4.0, 5.0, BROWN)
+            c.oval(s.inner(22.0, -44.0, -0.4), 0.0, 0.0, 16.0, 8.0, LEAF)
+            c.oval(s, -14.0, 6.0, 32.0, 38.0, main)
+            c.oval(s, 14.0, 6.0, 32.0, 38.0, main)
+            c.oval(s, 0.0, 2.0, 34.0, 34.0, main)
+            c.oval(s.inner(-22.0, -10.0, 0.5), 0.0, 0.0, 6.0, 10.0, WHITE, true)
+        }
+        1 => {
+            c.stick(s, 0.0, -6.0, 0.0, 36.0, 38.0, 9.0, main)
+            for p in [(-18.0f32, -6.0f32), (0.0, 2.0), (18.0, -6.0), (-10.0, 18.0), (10.0, 18.0), (0.0, 33.0)] {
+                c.oval(s, p.0, p.1, 3.0, 4.5, 0xffe08a, true)
+            }
+            for x in [-24.0f32, 0.0, 24.0] {
+                c.stick(s, 0.0, -40.0, x, -30.0, 8.0, 5.0, LEAF)
+            }
+            c.stick(s, 0.0, -40.0, 0.0, -52.0, 4.0, 4.0, LEAF)
+        }
+        2 => {
+            c.curve(s, -40.0, -22.0, -14.0, 40.0, 40.0, 2.0, 16.0, main, false)
+            c.stick(s, -41.0, -26.0, -44.0, -36.0, 8.0, 6.0, BROWN)
+            c.stick(s, 46.0, -2.0, 50.0, -6.0, 8.0, 6.0, BROWN)
+        }
+        3 => {
+            c.stick(s, -38.0, 14.0, 26.0, -6.0, 8.0, 27.0, main)
+            c.box(s, -4.0, 14.0, 92.0, 38.0, 8.0, main)
+            for p in [(-20.0f32, 14.0f32, 7.0f32), (8.0, 20.0, 9.0), (27.0, 2.0, 7.0), (4.0, -4.0, 5.0)] {
+                c.oval(s, p.0, p.1, p.2, p.2, 0xe0a020, true)
+            }
+        }
+        4 => {
+            c.stick(s, 0.0, -36.0, 5.0, -54.0, 4.0, 5.0, BROWN)
+            c.oval(s.inner(18.0, -46.0, -0.3), 0.0, 0.0, 13.0, 7.0, 0x3c9440)
+            c.stick(s, 0.0, -20.0, 0.0, 16.0, 20.0, 36.0, main)
+            c.oval(s.inner(-18.0, 4.0, 0.4), 0.0, 0.0, 5.0, 10.0, WHITE, true)
+        }
+        5 => {
+            c.stick(s, 0.0, 6.0, 0.0, 40.0, 15.0, 13.0, 0xa8d878)
+            for p in [(-26.0f32, -4.0f32, 21.0f32), (26.0, -4.0, 21.0), (-13.0, -26.0, 21.0), (14.0, -26.0, 21.0), (0.0, -6.0, 23.0)] {
+                c.oval(s, p.0, p.1, p.2, p.2, main)
+            }
+        }
+        6 => {
+            for x in [-20.0f32, 0.0, 20.0] {
+                c.stick(s, 0.0, -24.0, x, -50.0, 6.0, 7.0, LEAF)
+            }
+            c.stick(s, 0.0, -14.0, 0.0, 46.0, 25.0, 5.0, main)
+            for p in [(-14.0f32, -10.0f32, -2.0f32), (2.0, 6.0, 14.0), (-9.0, 20.0, 1.0)] {
+                c.stick(s, p.0, p.1, p.2, p.1 + 1.0, 2.0, 2.0, 0xd0640c, true)
+            }
+        }
+        7 => {
+            c.oval(s, 0.0, 4.0, 42.0, 41.0, main)
+            c.oval(s.inner(12.0, -40.0, -0.4), 0.0, 0.0, 15.0, 8.0, LEAF)
+            c.oval(s, 0.0, -36.0, 5.0, 4.0, BROWN)
+            for p in [(-16.0f32, 14.0f32), (6.0, 24.0), (20.0, 6.0)] {
+                c.oval(s, p.0, p.1, 2.4, 2.4, 0xd86c10, true)
+            }
+            c.oval(s.inner(-20.0, -12.0, 0.6), 0.0, 0.0, 6.0, 10.0, WHITE, true)
+        }
+        8 => {
+            c.stick(s, 0.0, -30.0, 6.0, -52.0, 4.0, 5.0, BROWN)
+            c.oval(s.inner(20.0, -42.0, -0.3), 0.0, 0.0, 15.0, 9.0, LEAF)
+            for p in [(-27.0f32, -20.0f32), (27.0, -20.0), (0.0, -22.0), (-14.0, 4.0), (14.0, 4.0), (0.0, 28.0)] {
+                c.oval(s, p.0, p.1, 17.0, 17.0, main)
+                c.oval(s, p.0 - 6.0, p.1 - 6.0, 4.0, 4.0, 0xd8b0f0, true)
+            }
+        }
+        _ => {
+            c.stick(s, 12.0, -20.0, -6.0, 20.0, 22.0, 32.0, 0x7c40b0)
+            for x in [-2.0f32, 16.0, 32.0] {
+                c.stick(s, 16.0, -38.0, x, -24.0, 8.0, 4.0, LEAF)
+            }
+            c.stick(s, 16.0, -40.0, 22.0, -54.0, 5.0, 6.0, LEAF)
+            c.oval(s.inner(-20.0, 8.0, 0.4), 0.0, 0.0, 6.0, 12.0, 0xc9a0ec, true)
+        }
+    }
+    c.stamp(INK)
+}

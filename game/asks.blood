@@ -1,0 +1,99 @@
+/// What the hippo asks for: the same food, a colour, or a number of things.
+namespace picnic
+
+pub const MATCH: u64 = 0
+pub const COLOR: u64 = 1
+pub const COUNT: u64 = 2
+pub const KINDS: u64 = 3
+/// Asks in one picnic.
+pub const ASKS: u32 = 6
+/// The most it counts to.
+pub const MOST: u32 = 10
+
+@repr(C)
+pub struct Ask {
+    pub kind: u64 = 0
+    /// The food it wants, or any of a colour.
+    pub food: u64 = 0
+    /// How many it wants, and has had.
+    pub need: u32 = 1
+    pub eaten: u32 = 0
+    /// Wrong foods offered.
+    pub misses: u32 = 0
+    /// How many plates there are, and what starts on each.
+    pub plates: u64 = 2
+    pub menu: [u64; 4] = [0; 4]
+}
+
+/// How well the child does at each kind of ask. It climbs after two easy ones in a row, and drops
+/// after a hard one, so nothing stays too hard or too easy.
+@repr(C)
+pub struct Skill {
+    pub level: [u32; 3] = [0; 3]
+    pub streak: [u32; 3] = [0; 3]
+}
+
+pub fn Skill.learn(mut s: Skill, kind: u64, misses: u32) {
+    if misses == 0 {
+        s.streak[kind] += 1
+        if s.streak[kind] == 2 {
+            s.level[kind] = std.num.min(s.level[kind] + 1, 8)
+            s.streak[kind] = 0
+        }
+    } else {
+        s.streak[kind] = 0
+        if misses > 1 && s.level[kind] > 0 {
+            s.level[kind] -= 1
+        }
+    }
+}
+
+pub fn Ask.wants(a: Ask, food: u64) -> bool {
+    if a.kind == COLOR { color_of(food) == color_of(a.food) } else { food == a.food }
+}
+
+/// Thinks of something new, not the food it wanted `last`.
+pub fn think_of(kind: u64, level: u32, last: u64, mut dice: crayon.Dice) -> Ask {
+    let food = (last + 1 + dice.roll(FOODS - 1)) % FOODS
+    let a = Ask { kind, food }
+    if kind == COUNT {
+        a.need = std.num.min(2 + level, MOST)
+        // Easy ones have only the right food, just as many as it wants.
+        let tempting = level > 1
+        a.plates = if tempting { 4 } else { a.need.to_u64() }
+        for i in 0..a.plates { a.menu[i] = food }
+        if tempting { a.menu[dice.roll(4)] = other_food(food, true, mut dice) }
+        return a
+    }
+    a.plates = std.num.min(2 + level.to_u64(), 4)
+    let right = dice.roll(a.plates)
+    for i in 0..a.plates {
+        if i == right {
+            a.menu[i] = food
+            continue
+        }
+        // Different from what is there already. A good matcher also meets foods of the same colour.
+        let next = other_food(food, kind == COLOR || level < 3, mut dice)
+        while on_menu(a, i, next) {
+            next = other_food(food, kind == COLOR || level < 3, mut dice)
+        }
+        a.menu[i] = next
+    }
+    a
+}
+
+priv fn on_menu(a: Ask, count: u64, food: u64) -> bool {
+    for i in 0..count {
+        if a.menu[i] == food { return true }
+    }
+    false
+}
+
+priv fn other_food(food: u64, other_color: bool, mut dice: crayon.Dice) -> u64 {
+    loop {
+        let next = dice.roll(FOODS)
+        if next != food && !(other_color && color_of(next) == color_of(food)) {
+            return next
+        }
+    }
+}
