@@ -563,8 +563,8 @@ priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine
     c.hexagon(s, 0.0, -wide * 0.05, wide * 0.80, 0xffe890)
     c.hexagon(s, 0.0, -wide * 0.03, wide * 0.74, if live { 0xffc040 } else { 0xf4b448 })
     c.stamp(0x8a4818)
-    // Dots at the ways it can point, when it cannot point everywhere.
-    if g.board.ways[cell] != 63 {
+    // Dots at the ways an arrow can point, when it cannot point everywhere.
+    if g.board.kind[cell] == ARROW && g.board.ways[cell] != 63 {
         let plain = engine.spot(0.0, 0.0, 1.0)
         for way in 0u32..6 {
             if g.board.ways[cell] >> way & 1 == 1 {

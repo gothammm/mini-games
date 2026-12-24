@@ -30,13 +30,13 @@ The small tiles on the title go straight to a stage. The big button goes on with
 |---|---|
 | Arrows | one arrow with two ways to point, then more of both |
 | Berries | the house opens only once all the strawberries are found, so the shortest way may be wrong |
-| Bends | pieces of path, straight or bent, that have to join up |
+| Bends | pieces of path that have to join up: first one straight piece, then one bend, then several |
 | Logs | a tap floats the log to its other place, as a bridge |
 | Keys | the key has to come before the gate |
 | Two turtles | one plan for both, and each has a house of its own colour |
 
 - The game makes up every board. It lays a way home first and then hides it, so every board can be solved and none is solved already.
-- There are 19 small steps. Two boards that go well lead to the next step, and a board that goes badly leads back one, but never out of the stage.
+- There are 23 small steps. Two boards that go well lead to the next step, and a board that goes badly leads back one, but never out of the stage.
 - Five boards make a trip. After it there is a party, another little turtle joins, and the next trip is in another country with new colours: grass, sand, snow, sweets, clouds, mushrooms or the moon.
 
 On an iPad or iPhone, use Share, then Add to Home Screen, for a full screen.

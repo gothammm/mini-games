@@ -7,10 +7,10 @@ pub const MOST: u32 = 5
 pub const CELLS: u64 = 25
 pub const NOWHERE: u64 = 99
 /// Steps of difficulty, counted from 0.
-pub const HARDEST: u32 = 18
+pub const HARDEST: u32 = 22
 /// Where each of the six stages begins: arrows, berries, bends, logs, keys and two turtles.
 pub const STAGES: u32 = 6
-const BEGINS: [u32; 6] = [0, 4, 7, 10, 12, 14]
+const BEGINS: [u32; 6] = [0, 4, 7, 14, 16, 18]
 
 /// What a cell is. Water is where there is no tile.
 pub const WATER: u32 = 0
@@ -91,17 +91,22 @@ pub fn plan_of(level: u32) -> Plan {
         4 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, berries: 1 }
         5 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, berries: 1 }
         6 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, berries: 2, astray: 1 }
-        7 => Plan { cols: 3, rows: 3, arrows: 1, choices: 6, bends: true }
-        8 => Plan { cols: 4, rows: 4, arrows: 2, choices: 6, bends: true, straight: 1 }
-        9 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, bends: true, straight: 1, berries: 1 }
-        10 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, logs: 1 }
-        11 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, logs: 1, berries: 1 }
-        12 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, gate: true }
-        13 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, gate: true, berries: 1, astray: 1 }
-        14 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, turtles: 2 }
-        15 => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, turtles: 2 }
-        16 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, logs: 1, berries: 2, astray: 1 }
-        17 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, logs: 1 }
+        // One straight piece, then a bend, and only then more of them.
+        7 => Plan { cols: 3, rows: 3, arrows: 0, choices: 3, bends: true, straight: 1 }
+        8 => Plan { cols: 3, rows: 3, arrows: 1, choices: 2, bends: true }
+        9 => Plan { cols: 3, rows: 3, arrows: 1, choices: 3, bends: true }
+        10 => Plan { cols: 3, rows: 3, arrows: 2, choices: 3, bends: true }
+        11 => Plan { cols: 4, rows: 3, arrows: 2, choices: 3, bends: true, straight: 1 }
+        12 => Plan { cols: 4, rows: 4, arrows: 2, choices: 6, bends: true, straight: 1 }
+        13 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, bends: true, straight: 1, berries: 1 }
+        14 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, logs: 1 }
+        15 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, logs: 1, berries: 1 }
+        16 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, gate: true }
+        17 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, gate: true, berries: 1, astray: 1 }
+        18 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, turtles: 2 }
+        19 => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, turtles: 2 }
+        20 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, logs: 1, berries: 2, astray: 1 }
+        21 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, logs: 1 }
         _ => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, bends: true, turtles: 2, astray: 1 }
     }
 }
@@ -271,7 +276,7 @@ pub fn Board.first_wrong(b: Board) -> u64 {
 /// A board that can be solved and is not solved yet. It lays the way home first and puts the rest around it.
 pub fn make_board(level: u32, mut dice: engine.Dice) -> Board {
     // At the end anything hard can come.
-    let plan = plan_of(if level >= HARDEST { 11 + dice.roll(8).to_u32() } else { level })
+    let plan = plan_of(if level >= HARDEST { 15 + dice.roll(8).to_u32() } else { level })
     let b = Board {}
     for _ in 0u32..40000 {
         if try_board(mut b, plan, mut dice) { return b }
