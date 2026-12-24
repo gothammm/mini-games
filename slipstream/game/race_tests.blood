@@ -1,0 +1,301 @@
+namespace slip
+
+priv fn on_grid(mut race: Race, circuit: u32) {
+    begin(mut race, circuit, 1, 2, 1)
+}
+
+/// Skips the lights.
+priv fn go(mut race: Race) {
+    race.clock = 1.0
+}
+
+priv fn seconds(mut race: Race, player: Option<Controls>, n: u64) {
+    for _ in 0..n * 10 {
+        advance(mut race, player, 0.1)
+    }
+}
+
+test "every circuit is a loop that a car can drive" {
+    for circuit in 0..CIRCUITS {
+        let track = Track {}
+        build_track(mut track, circuit)
+        assert track.length > 2500.0 && track.length < 5500.0
+        for i in 0..SAMPLES {
+            let s = track.samples[i]
+            assert std.f32.abs(s.bend) < 1.0 / 25.0
+            assert std.f32.abs(s.line) < HALF_ROAD
+            assert s.pace > 12.0
+        }
+    }
+}
+
+test "a position on the road is found again" {
+    let track = Track {}
+    build_track(mut track, COAST)
+    let p = track.samples[300].beside(4.0, 0.0)
+    let spot = track.locate(p.x, p.z, 296)
+    assert spot.index == 300
+    assert std.f32.abs(spot.across - 4.0) < 0.05
+}
+
+test "flat out, a car is fast but not absurd" {
+    let track = Track {}
+    build_track(mut track, COAST)
+    // A straight road, to leave steering out of it.
+    let car = Car { x: 0.0, z: 0.0, index: 34 }
+    for _ in 0u64..1200 {
+        car.x = 0.0
+        car.z = 0.0
+        drive(mut car, track, Controls { throttle: 1.0 }, 1.0 / 120.0)
+    }
+    assert car.speed() > 75.0 && car.speed() < 95.0
+}
+
+test "computer drivers finish on every circuit without leaving the road for long" {
+    for circuit in 0..CIRCUITS {
+        let race = Race {}
+        on_grid(mut race, circuit)
+        seconds(mut race, .None, 135)
+        for i in 0..CARS {
+            assert race.cars[i].finished > 40.0
+            assert race.cars[i].warnings < 3
+        }
+    }
+}
+
+test "the player starts last, and pulling away early is a jump start" {
+    let race = Race {}
+    on_grid(mut race, CITY)
+    assert race.place() == CARS
+    assert race.lights() == 0
+    seconds(mut race, .Some(Controls { throttle: 1.0 }), 3)
+    assert race.cars[PLAYER].penalty == 5.0
+    assert race.note == NOTE_JUMP
+    assert race.cars[1].penalty == 0.0
+}
+
+test "running into the back of another car costs time, for the one behind" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    go(mut race)
+    let s = race.track.samples[60]
+    let front = s.beside(0.0, 0.0)
+    race.cars[1].x = front.x
+    race.cars[1].z = front.z
+    race.cars[1].index = 60
+    race.cars[0].x = front.x - s.dx * 4.3
+    race.cars[0].z = front.z - s.dz * 4.3
+    race.cars[0].index = 59
+    race.cars[0].heading = std.f32.atan2(s.dz, s.dx)
+    race.cars[1].heading = race.cars[0].heading
+    race.cars[0].vx = s.dx * 30.0
+    race.cars[0].vz = s.dz * 30.0
+    collide(mut race, 0, 1)
+    assert race.cars[0].penalty == 5.0
+    assert race.cars[1].penalty == 0.0
+    assert race.cars[1].speed() > 5.0
+    assert race.cars[0].speed() < 25.0
+    // Still touching a moment later is the same accident.
+    collide(mut race, 0, 1)
+    assert race.cars[0].penalty == 5.0
+}
+
+test "every third trip off the track costs time" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    go(mut race)
+    for trip in 1u32..4 {
+        race.cars[0].off = 1.0
+        race.cars[0].across = 0.0
+        judge(mut race, 0)
+        assert race.cars[0].warnings == trip
+    }
+    assert race.cars[0].penalty == 5.0
+    assert race.note == NOTE_LIMITS_PENALTY
+}
+
+test "a wall stops a car leaving, and is felt" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    let s = race.track.samples[100]
+    let car = Car { index: 100, heading: std.f32.atan2(s.dz, s.dx) + 1.5 }
+    let p = s.beside(25.0, 0.0)
+    car.x = p.x
+    car.z = p.z
+    car.vx = -s.dz * 20.0
+    car.vz = s.dx * 20.0
+    follow(mut car, race.track)
+    assert std.f32.abs(car.across) < WALL
+    assert car.knock > 15.0
+}
+
+test "going back over the start line does not win a lap" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    go(mut race)
+    race.cars[0].lap = 1
+    judge(mut race, 0)
+    race.cars[0].lap = 0
+    judge(mut race, 0)
+    race.cars[0].lap = 1
+    judge(mut race, 0)
+    assert race.cars[0].counted == 1
+    assert race.cars[0].finished == 0.0
+}
+
+test "a penalty can lose a place in the results" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    race.clock = 200.0
+    for i in 0..CARS {
+        race.cars[i].finished = 100.0 + i.to_f32() * 2.0
+    }
+    race.cars[0].penalty = 5.0
+    rank(mut race)
+    assert race.place() == 1
+    classify(mut race)
+    assert race.place() == 3
+}
+
+priv fn alight(race: Race) -> u64 {
+    let n: u64 = 0
+    for i in 0..SPARKS {
+        if race.sparks[i].left > 0.0 { n += 1 }
+    }
+    n
+}
+
+test "a bump throws sparks and jolts the player, and both die away" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    go(mut race)
+    assert alight(race) == 0
+    race.cars[1].x = race.cars[0].x + 0.4
+    race.cars[1].z = race.cars[0].z + 1.7
+    race.cars[1].vz = -8.0
+    collide(mut race, 0, 1)
+    assert alight(race) >= 4
+    assert race.jolt > 0.3
+    assert race.cars[0].knock > 5.0
+    for _ in 0u64..240 {
+        move_sparks(mut race, TICK)
+        race.jolt = race.jolt * (1.0 - TICK * 6.0)
+    }
+    assert alight(race) == 0
+    assert race.jolt < 0.01
+}
+
+test "hitting a wall throws sparks too" {
+    let race = Race {}
+    on_grid(mut race, COAST)
+    go(mut race)
+    let s = race.track.samples[60]
+    let p = s.beside(WALL - 1.2, 0.0)
+    race.cars[0] = Car { x: p.x, z: p.z, index: 60, along: race.track.length * 60.0 / 1024.0, heading: std.f32.atan2(s.dz, s.dx), vx: -s.dz * 15.0, vz: s.dx * 15.0 }
+    advance(mut race, .Some(Controls {}), 0.05)
+    assert alight(race) > 0
+    assert race.jolt > 0.1
+}
+
+test "the gearbox changes up through every gear, and the revs drop each time" {
+    let track = Track {}
+    build_track(mut track, COAST)
+    let car = Car { index: 34 }
+    let changes: u64 = 0
+    let last_revs: f32 = 0.0
+    let drops: u64 = 0
+    for _ in 0u64..2400 {
+        car.x = 0.0
+        car.z = 0.0
+        drive(mut car, track, Controls { throttle: 1.0 }, TICK)
+        if car.shifted {
+            car.shifted = false
+            changes += 1
+            last_revs = car.revs
+        }
+        if car.shifting > 0.0 && car.shifting < 0.02 && car.revs < last_revs - 0.15 {
+            drops += 1
+            last_revs = 0.0
+        }
+    }
+    assert changes == 7
+    assert car.gear == 8
+    assert drops >= 6
+    for _ in 0u64..1200 {
+        car.x = 0.0
+        car.z = 0.0
+        drive(mut car, track, Controls { brake: 1.0 }, TICK)
+    }
+    assert car.gear == 1
+}
+
+test "with hands off, the car keeps straight on" {
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    race.clock = 1.0
+    let car = race.cars[PLAYER]
+    // Pointing a little away from the road.
+    let heading = car.heading + 0.06
+    race.cars[PLAYER].heading = heading
+    race.cars[PLAYER].vx = std.f32.cos(heading) * 30.0
+    race.cars[PLAYER].vz = std.f32.sin(heading) * 30.0
+    for _ in 0u64..60 {
+        advance(mut race, .Some(Controls { throttle: 0.5 }), 0.0167)
+        assert race.cars[PLAYER].steer == 0.0
+    }
+    assert std.f32.abs(engine.angle_between(heading, race.cars[PLAYER].heading)) < 0.001
+}
+
+test "kerbs reach before each corner and further after it" {
+    let track = Track {}
+    for circuit in 0..CIRCUITS {
+        build_track(mut track, circuit)
+        let step = track.length / SAMPLES.to_f32()
+        let short = (15.0 / step).to_u64()
+        let long = (45.0 / step).to_u64()
+        let bare: u64 = 0
+        for i in 0..SAMPLES {
+            if std.f32.abs(track.samples[i].bend) > 0.004 {
+                assert track.samples[(i + SAMPLES - short) % SAMPLES].kerb == 1.0
+                assert track.samples[(i + long) % SAMPLES].kerb == 1.0
+            }
+            if track.samples[i].kerb == 0.0 { bare += 1 }
+        }
+        // The straights stay plain.
+        assert bare > SAMPLES / 20
+        track.length = 0.0
+    }
+}
+
+test "every slow corner is announced, on the right side and in time" {
+    let track = Track {}
+    for circuit in 0..CIRCUITS {
+        build_track(mut track, circuit)
+        let step = track.length / SAMPLES.to_f32()
+        let far = (250.0 / step).to_u64()
+        let boards: u64 = 0
+        for i in 0..SAMPLES {
+            let s = track.samples[i]
+            // Slow enough that the road alone must have told the driver.
+            if std.f32.abs(s.bend) > 0.013 && s.pace < 60.0 {
+                let told = false
+                for k in 0..far {
+                    if track.samples[(i + SAMPLES - k) % SAMPLES].warns * s.bend > 0.0 { told = true }
+                }
+                assert told
+            }
+            if s.arrows > 0 {
+                boards += 1
+                assert s.warns != 0.0
+            }
+            if s.arrows == 3 {
+                // A second or more at full speed before anyone has to brake.
+                let ahead = track.samples[(i + (80.0 / step).to_u64()) % SAMPLES]
+                assert ahead.pace > 85.0 && ahead.warns == s.warns
+            }
+        }
+        assert boards >= 10
+        // The start is no place for a warning.
+        assert track.samples[0].warns == 0.0
+    }
+}

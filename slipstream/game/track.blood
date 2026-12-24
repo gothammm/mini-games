@@ -1,0 +1,286 @@
+/// The road: where it goes, the fastest line round it, and how fast that line can be driven.
+namespace slip
+
+pub const SAMPLES: u64 = 1024
+/// From the middle of the road to its edge, and to the wall.
+pub const HALF_ROAD: f32 = 7.0
+pub const WALL: f32 = 18.0
+/// How far the kerbs reach past the edge of the road.
+pub const KERB: f32 = 1.8
+/// About as fast as a car gets, in metres a second.
+const TOP_SPEED: f32 = 92.0
+/// Metres between the boards that count down to a corner. There are three.
+const COUNTDOWN: f32 = 45.0
+
+@repr(C) @derive(Copy)
+pub struct Sample {
+    pub x: f32 = 0.0
+    pub z: f32 = 0.0
+    /// The driving direction.
+    pub dx: f32 = 1.0
+    pub dz: f32 = 0.0
+    /// How sharply the road bends, in 1/metres. Right is positive.
+    pub bend: f32 = 0.0
+    /// How much of their full width the kerbs and the gravel have here, from 0 to 1.
+    pub kerb: f32 = 0.0
+    pub gravel: f32 = 0.0
+    /// The racing line, as a distance to the right of the middle.
+    pub line: f32 = 0.0
+    /// The fastest speed on the racing line that still makes the corners ahead.
+    pub pace: f32 = 0.0
+    /// The speed of the corner to get ready for here, or 0 on a stretch without one. Negative
+    /// when it goes left.
+    pub warns: f32 = 0.0
+    /// How many arrows the boards beside the road show here, or 0 for no boards.
+    pub arrows: u32 = 0
+}
+
+@repr(C)
+pub struct Track {
+    pub samples: [Sample; 1024] = [Sample {}; 1024]
+    pub length: f32 = 0.0
+}
+
+/// A position measured along and across the circuit.
+@derive(Copy)
+pub struct Spot {
+    pub index: u64
+    /// Metres from the start line.
+    pub along: f32
+    /// Metres to the right of the middle.
+    pub across: f32
+}
+
+/// The point `across` metres to the right of the middle, `lift` metres above the ground.
+pub fn Sample.beside(s: Sample, across: f32, lift: f32) -> engine.Vec3 {
+    let x = s.x - s.dz * across
+    let z = s.z + s.dx * across
+    engine.vec(x, lift, z)
+}
+
+pub fn Track.at(track: Track, along: f32) -> Sample {
+    let step = track.length / SAMPLES.to_f32()
+    track.samples[(std.f32.rem_euclid(along, track.length) / step).to_u64() % SAMPLES]
+}
+
+/// Finds a position on the circuit, looking only near where it was last.
+pub fn Track.locate(track: Track, x: f32, z: f32, last: u64) -> Spot {
+    let best = last
+    let closest: f32 = 1000000000.0
+    for k in 0u64..25 {
+        let i = (last + SAMPLES + k - 12) % SAMPLES
+        let s = track.samples[i]
+        let away = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z)
+        if away < closest {
+            closest = away
+            best = i
+        }
+    }
+    let s = track.samples[best]
+    let step = track.length / SAMPLES.to_f32()
+    let past = (x - s.x) * s.dx + (z - s.z) * s.dz
+    Spot {
+        index: best
+        along: std.f32.rem_euclid(best.to_f32() * step + past, track.length)
+        across: (z - s.z) * s.dx - (x - s.x) * s.dz
+    }
+}
+
+pub fn build_track(mut track: Track, circuit: u32) {
+    lay_out(mut track, circuit_points(circuit))
+    find_line(mut track)
+    find_pace(mut track)
+    post_warnings(mut track)
+}
+
+/// A Catmull-Rom curve: it passes through b and c, heading as its neighbours suggest.
+priv fn curve(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)
+}
+
+/// Places the samples at equal distances along the curve.
+priv fn lay_out(mut track: Track, points: Vec<(f32, f32)>) {
+    let n = points.len()
+    let xs: Vec<f32> = []
+    let zs: Vec<f32> = []
+    let marks: Vec<f32> = []
+    let total: f32 = 0.0
+    for i in 0..n {
+        let a = points[(i + n - 1) % n]
+        let b = points[i]
+        let c = points[(i + 1) % n]
+        let d = points[(i + 2) % n]
+        for k in 0u64..100 {
+            let t = k.to_f32() * 0.01
+            let x = curve(a.0, b.0, c.0, d.0, t)
+            let z = curve(a.1, b.1, c.1, d.1, t)
+            if xs.len() > 0 {
+                total += std.f32.hypot(x - xs[xs.len() - 1], z - zs[zs.len() - 1])
+            }
+            xs.push(x)
+            zs.push(z)
+            marks.push(total)
+        }
+    }
+    total += std.f32.hypot(xs[0] - xs[xs.len() - 1], zs[0] - zs[zs.len() - 1])
+    track.length = total
+    let k: u64 = 0
+    for i in 0..SAMPLES {
+        let want = total * i.to_f32() / SAMPLES.to_f32()
+        while k + 1 < marks.len() && marks[k + 1] <= want {
+            k += 1
+        }
+        let next = (k + 1) % marks.len()
+        let end = if next == 0 { total } else { marks[next] }
+        let t = (want - marks[k]) / std.f32.max(end - marks[k], 0.0001)
+        track.samples[i].x = std.f32.lerp(xs[k], xs[next], t)
+        track.samples[i].z = std.f32.lerp(zs[k], zs[next], t)
+    }
+    for i in 0..SAMPLES {
+        let before = track.samples[(i + SAMPLES - 2) % SAMPLES]
+        let after = track.samples[(i + 2) % SAMPLES]
+        let length = std.f32.hypot(after.x - before.x, after.z - before.z)
+        track.samples[i].dx = (after.x - before.x) / length
+        track.samples[i].dz = (after.z - before.z) / length
+    }
+    for i in 0..SAMPLES {
+        track.samples[i].bend = turn(track, i, 4, false)
+        track.samples[i].kerb = 0.0
+        track.samples[i].gravel = 0.0
+    }
+    // Both start before a corner and run on well past it, where cars drift wide.
+    for i in 0..SAMPLES {
+        let bend = std.f32.abs(track.samples[i].bend)
+        for k in 0u64..64 {
+            let away = k.to_f32() * total / SAMPLES.to_f32()
+            let ahead = (i + k) % SAMPLES
+            let behind = (i + SAMPLES - k) % SAMPLES
+            if bend > 0.004 {
+                track.samples[ahead].kerb = std.f32.max(track.samples[ahead].kerb, taper(away, 50.0, 25.0))
+                track.samples[behind].kerb = std.f32.max(track.samples[behind].kerb, taper(away, 22.0, 18.0))
+            }
+            if bend > 0.006 {
+                track.samples[ahead].gravel = std.f32.max(track.samples[ahead].gravel, taper(away, 60.0, 45.0))
+                track.samples[behind].gravel = std.f32.max(track.samples[behind].gravel, taper(away, 25.0, 30.0))
+            }
+        }
+    }
+}
+
+/// 1 up to `full` metres away, then down to 0 over `fade` more.
+priv fn taper(away: f32, full: f32, fade: f32) -> f32 {
+    std.f32.clamp(1.0 - (away - full) / fade, 0.0, 1.0)
+}
+
+/// How sharply the middle of the road, or the racing line, bends at sample `i`.
+priv fn turn(track: Track, i: u64, reach: u64, on_line: bool) -> f32 {
+    let a = spot_on(track, i + SAMPLES - reach, on_line)
+    let b = spot_on(track, i, on_line)
+    let c = spot_on(track, i + reach, on_line)
+    let ab = std.f32.hypot(b.0 - a.0, b.1 - a.1)
+    let bc = std.f32.hypot(c.0 - b.0, c.1 - b.1)
+    let ca = std.f32.hypot(a.0 - c.0, a.1 - c.1)
+    2.0 * ((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0)) / (ab * bc * ca)
+}
+
+priv fn spot_on(track: Track, i: u64, on_line: bool) -> (f32, f32) {
+    let s = track.samples[i % SAMPLES]
+    let across = if on_line { s.line } else { 0.0 }
+    (s.x - s.dz * across, s.z + s.dx * across)
+}
+
+/// Bends the racing line until it is as straight as the road allows, coarsely first and then finely.
+priv fn find_line(mut track: Track) {
+    let reach: u64 = 32
+    while reach > 0 {
+        for _ in 0u64..60 {
+            for i in 0..SAMPLES {
+                let a = spot_on(track, i + SAMPLES - 2 * reach, true)
+                let b = spot_on(track, i + SAMPLES - reach, true)
+                let here = spot_on(track, i, true)
+                let c = spot_on(track, i + reach, true)
+                let d = spot_on(track, i + 2 * reach, true)
+                let x = (4.0 * (b.0 + c.0) - a.0 - d.0) / 6.0 - here.0
+                let z = (4.0 * (b.1 + c.1) - a.1 - d.1) / 6.0 - here.1
+                let s = track.samples[i]
+                let line = s.line + 0.5 * (z * s.dx - x * s.dz)
+                track.samples[i].line = std.f32.clamp(line, 1.6 - HALF_ROAD, HALF_ROAD - 1.6)
+            }
+        }
+        reach = reach / 2
+    }
+}
+
+/// The speed each corner allows, then backwards from each corner to see where to brake.
+priv fn find_pace(mut track: Track) {
+    for i in 0..SAMPLES {
+        let bend = std.f32.abs(turn(track, i, 5, true))
+        // Grip grows with speed (`car.grip`), so solve v * v * bend = GRIP + DOWNFORCE * v * v.
+        let spare = bend - DOWNFORCE
+        track.samples[i].pace = if spare < 0.0001 { 110.0 } else { std.f32.min(std.f32.sqrt(GRIP / spare), 110.0) }
+    }
+    let step = track.length / SAMPLES.to_f32()
+    for k in 0..SAMPLES * 2 {
+        let i = (2 * SAMPLES - 1 - k) % SAMPLES
+        let next = track.samples[(i + 1) % SAMPLES].pace
+        let braking = 0.7 * (BRAKES + BRAKE_DOWNFORCE * next * next)
+        let most = std.f32.sqrt(next * next + 2.0 * braking * step)
+        track.samples[i].pace = std.f32.min(track.samples[i].pace, most)
+    }
+}
+
+/// Marks the way up to every corner that needs the brakes, so that nobody is surprised by one.
+/// The last boards stand where the braking starts, and the first a good second before.
+priv fn post_warnings(mut track: Track) {
+    for i in 0..SAMPLES {
+        track.samples[i].arrows = 0
+        track.samples[i].warns = 0.0
+    }
+    let gap = std.f32.round(COUNTDOWN * SAMPLES.to_f32() / track.length).to_u64()
+    for i in 0..SAMPLES {
+        let slowest = track.samples[i].pace
+        if !(slowest < track.samples[(i + SAMPLES - 1) % SAMPLES].pace && slowest <= track.samples[(i + 1) % SAMPLES].pace) {
+            continue
+        }
+        // Back to where the braking starts, from no more than a car can really reach.
+        let braking: u64 = 0
+        while braking < SAMPLES / 4 && climbs(track, i + SAMPLES - braking) {
+            braking += 1
+        }
+        let begins = i + SAMPLES - braking
+        if std.f32.min(track.samples[begins % SAMPLES].pace, TOP_SPEED) - slowest < 15.0 {
+            continue
+        }
+        let warns = if corner_side(track, i) < 0.0 { -slowest } else { slowest }
+        for k in 0..braking + 1 {
+            track.samples[(begins + k) % SAMPLES].warns = warns
+        }
+        track.samples[begins % SAMPLES].arrows = 1
+        // Then the run-up, unless that is still part of the corner before.
+        for k in 1..2 * gap + 1 {
+            let at = (begins + SAMPLES - k) % SAMPLES
+            if std.f32.abs(track.samples[at].bend) > 0.011 || track.samples[at].warns != 0.0 {
+                break
+            }
+            track.samples[at].warns = warns
+            if k % gap == 0 {
+                track.samples[at].arrows = (k / gap).to_u32() + 1
+            }
+        }
+    }
+}
+
+/// Whether the sample before `i` is faster, at speeds a car can reach.
+priv fn climbs(track: Track, i: u64) -> bool {
+    let here = track.samples[i % SAMPLES].pace
+    here < TOP_SPEED && track.samples[(i + SAMPLES - 1) % SAMPLES].pace > here
+}
+
+/// Which way the road turns around sample `i`. Right is positive.
+priv fn corner_side(track: Track, i: u64) -> f32 {
+    let total: f32 = 0.0
+    for k in 0u64..13 {
+        total += track.samples[(i + SAMPLES + k - 6) % SAMPLES].bend
+    }
+    total
+}

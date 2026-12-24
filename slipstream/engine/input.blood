@@ -1,0 +1,64 @@
+/// Buttons and pointing. Whoever runs the game says which buttons are down, as one number.
+namespace engine
+
+/// The buttons, which add together. A, B and C mean whatever a game wants.
+pub const LEFT: u32 = 1
+pub const RIGHT: u32 = 2
+pub const UP: u32 = 4
+pub const DOWN: u32 = 8
+pub const BUTTON_A: u32 = 16
+pub const BUTTON_B: u32 = 32
+pub const ENTER: u32 = 64
+pub const BACK: u32 = 128
+pub const BUTTON_C: u32 = 256
+
+@repr(C)
+@derive(Copy)
+pub struct Input {
+    /// The buttons that are down.
+    pub down: u32 = 0
+    /// Those that were not down a moment ago.
+    pub pressed: u32 = 0
+}
+
+/// Takes in the buttons that are down now. Call it once a step.
+pub fn Input.update(mut input: Input, down: u32) {
+    input.pressed = down & (down ^ input.down)
+    input.down = down
+}
+
+/// Whether any of these buttons is down.
+pub fn Input.holds(input: Input, buttons: u32) -> bool {
+    input.down & buttons != 0
+}
+
+/// Whether any of these buttons went down just now.
+pub fn Input.hit(input: Input, buttons: u32) -> bool {
+    input.pressed & buttons != 0
+}
+
+/// -1 while `less` is down, 1 while `more` is, and 0 for neither or both.
+pub fn Input.axis(input: Input, less: u32, more: u32) -> f32 {
+    let up: f32 = if input.holds(more) { 1.0 } else { 0.0 }
+    let down: f32 = if input.holds(less) { 1.0 } else { 0.0 }
+    up - down
+}
+
+/// A rectangle that can be pointed at, in units.
+@derive(Copy)
+pub struct Area {
+    pub x: i32
+    pub y: i32
+    pub w: i32
+    pub h: i32
+}
+
+pub fn Area.holds(area: Area, x: i32, y: i32) -> bool {
+    x >= area.x && x < area.x + area.w && y >= area.y && y < area.y + area.h
+}
+
+/// The unit under a pointer that is `across` and `down` the picture, both from 0 to 1.
+pub fn Screen.under(s: Screen, across: f32, down: f32) -> (i32, i32) {
+    let side = (s.width / s.grain - WIDTH) / 2
+    ((across * (WIDTH + side * 2).to_f32()).to_i32() - side, (down * HEIGHT.to_f32()).to_i32())
+}

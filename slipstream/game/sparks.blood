@@ -1,0 +1,64 @@
+/// Sparks that fly when cars touch each other or a wall.
+namespace slip
+
+pub const SPARKS: u64 = 64
+const LIFE: f32 = 0.7
+
+@repr(C) @derive(Copy)
+pub struct Spark {
+    pub at: engine.Vec3 = engine.Vec3 {}
+    pub speed: engine.Vec3 = engine.Vec3 {}
+    /// Seconds until it goes out.
+    pub left: f32 = 0.0
+}
+
+/// Throws sparks from a point, more for a harder `blow`. They keep some of the speed (vx, vz) of
+/// whatever struck them. The oldest ones make room.
+pub fn throw_sparks(mut race: Race, x: f32, z: f32, vx: f32, vz: f32, blow: f32) {
+    let count = std.f32.clamp(8.0 + blow * 2.0, 8.0, 32.0).to_u64()
+    for _ in 0..count {
+        let n = race.thrown.to_u64()
+        let angle = engine.scatter(n * 3) * std.f32.TAU
+        let out = 1.0 + engine.scatter(n * 3 + 1) * 5.0
+        race.sparks[n % SPARKS] = Spark {
+            at: engine.vec(x, 0.45, z)
+            speed: engine.vec(vx * 0.8 + std.f32.cos(angle) * out, 1.5 + engine.scatter(n * 3 + 2) * 4.0, vz * 0.8 + std.f32.sin(angle) * out)
+            left: LIFE * (0.5 + 0.5 * engine.scatter(n))
+        }
+        race.thrown = (race.thrown + 1) % 60000
+    }
+}
+
+/// Sparks fall, bounce once or twice and go out.
+pub fn move_sparks(mut race: Race, dt: f32) {
+    for i in 0..SPARKS {
+        let s = race.sparks[i]
+        if s.left > 0.0 {
+            s.left -= dt
+            s.speed.y -= 14.0 * dt
+            s.at.x += s.speed.x * dt
+            s.at.y += s.speed.y * dt
+            s.at.z += s.speed.z * dt
+            if s.at.y < 0.03 {
+                s.at.y = 0.03
+                s.speed.y = std.f32.abs(s.speed.y) * 0.45
+            }
+            race.sparks[i] = s
+        }
+    }
+}
+
+pub fn paint_sparks(race: Race, cam: engine.Camera, mut s: engine.Screen) {
+    for i in 0..SPARKS {
+        let spark = race.sparks[i]
+        if spark.left > 0.0 {
+            let color = if spark.left > 0.4 { engine.shade(WHITE, 3) } else if spark.left > 0.2 { engine.shade(YELLOW, 3) } else { engine.shade(RED, 3) }
+            // A short tail shows which way it flies.
+            for k in 0u64..3 {
+                let back = k.to_f32() * 0.012
+                let at = engine.vec(spark.at.x - spark.speed.x * back, spark.at.y - spark.speed.y * back, spark.at.z - spark.speed.z * back)
+                s.speck(cam, at, 0.10, color)
+            }
+        }
+    }
+}

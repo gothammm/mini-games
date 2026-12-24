@@ -1,0 +1,39 @@
+namespace engine
+
+test "a button counts as pressed once, until it is let go" {
+    let input = Input {}
+    input.update(LEFT)
+    assert input.hit(LEFT) && input.holds(LEFT) && !input.hit(RIGHT)
+    input.update(LEFT + ENTER)
+    assert !input.hit(LEFT) && input.holds(LEFT) && input.hit(ENTER)
+    assert input.hit(LEFT | ENTER)
+    input.update(0)
+    assert !input.holds(LEFT)
+    input.update(LEFT)
+    assert input.hit(LEFT)
+}
+
+test "opposite buttons cancel out" {
+    assert Input { down: LEFT }.axis(LEFT, RIGHT) == -1.0
+    assert Input { down: RIGHT }.axis(LEFT, RIGHT) == 1.0
+    assert Input { down: LEFT + RIGHT }.axis(LEFT, RIGHT) == 0.0
+    assert Input {}.axis(LEFT, RIGHT) == 0.0
+}
+
+test "an area holds its own corner and not its neighbour's" {
+    let area = Area { x: 10, y: 20, w: 5, h: 4 }
+    assert area.holds(10, 20) && area.holds(14, 23)
+    assert !area.holds(15, 20) && !area.holds(10, 24) && !area.holds(9, 20)
+}
+
+test "pointing finds the same unit whatever size the readouts have" {
+    let s = Screen {}
+    assert s.under(0.5, 0.5).0 == 160 && s.under(0.5, 0.5).1 == 120
+    assert s.under(0.0, 0.0).0 == 0
+    s.fit(1600.0, 800.0, 2)
+    assert s.under(0.5, 0.5).0 == 160
+    assert s.under(0.0, 0.0).0 == -s.side
+    // Smaller readouts change the size of a unit. Pointing does not follow them.
+    s.zoom(1)
+    assert s.under(0.5, 0.5).0 == 160
+}

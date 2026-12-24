@@ -1,0 +1,414 @@
+namespace slip
+
+/// Presses a key and lets it go.
+priv fn tap(mut game: Game, key: u32) {
+    step(mut game, key, 0.02)
+    step(mut game, 0, 0.02)
+}
+
+priv fn opened() -> Game {
+    let game = Game {}
+    open(mut game)
+    game
+}
+
+test "from the title to the grid: circuit, laps, rivals, then race" {
+    let game = opened()
+    assert game.screen == TITLE
+    tap(mut game, engine.ENTER)
+    assert game.screen == CHOOSE
+    tap(mut game, engine.RIGHT)
+    assert game.circuit == FOREST
+    tap(mut game, engine.LEFT)
+    tap(mut game, engine.LEFT)
+    assert game.circuit == CITY
+    tap(mut game, engine.ENTER)
+    assert game.screen == SETUP
+    // Bots from easy round to hard, and laps from 3 to 5.
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.LEFT)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.RIGHT)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.ENTER)
+    assert game.screen == RACING
+    assert game.race.circuit == CITY
+    assert game.race.laps == 5
+    assert game.level == 2
+    assert game.race.clock < 0.0
+}
+
+test "a held key counts once in a menu" {
+    let game = opened()
+    for _ in 0u64..10 {
+        step(mut game, engine.ENTER, 0.02)
+    }
+    assert game.screen == CHOOSE
+}
+
+test "C switches between first and third person during a race" {
+    let game = opened()
+    start(mut game)
+    assert game.view == COCKPIT
+    tap(mut game, CAMERA)
+    assert game.view == BEHIND
+    tap(mut game, CAMERA)
+    assert game.view == COCKPIT
+}
+
+test "pausing stops the clock, and continuing starts it again" {
+    let game = opened()
+    start(mut game)
+    tap(mut game, engine.BACK)
+    assert game.screen == PAUSED
+    let clock = game.race.clock
+    step(mut game, 0, 0.1)
+    assert game.race.clock == clock
+    tap(mut game, engine.ENTER)
+    assert game.screen == RACING
+    assert game.race.clock > clock
+}
+
+test "quitting and restarting from the pause menu" {
+    let game = opened()
+    start(mut game)
+    game.race.clock = 50.0
+    tap(mut game, engine.BACK)
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.ENTER)
+    assert game.screen == RACING && game.race.clock < 0.0
+    tap(mut game, engine.BACK)
+    tap(mut game, engine.UP)
+    tap(mut game, engine.ENTER)
+    assert game.screen == TITLE
+}
+
+test "escape leads back out of every menu" {
+    let game = opened()
+    tap(mut game, engine.DOWN)
+    tap(mut game, engine.ENTER)
+    assert game.screen == HELP
+    tap(mut game, engine.BACK)
+    assert game.screen == TITLE
+    tap(mut game, engine.ENTER)
+    tap(mut game, engine.ENTER)
+    tap(mut game, engine.BACK)
+    assert game.screen == CHOOSE
+    tap(mut game, engine.BACK)
+    assert game.screen == TITLE
+}
+
+test "after the flag come the results, and then another race" {
+    let game = opened()
+    start(mut game)
+    game.race.clock = 100.0
+    game.race.cars[PLAYER].finished = 99.0
+    step(mut game, 0, 0.1)
+    assert game.screen == RACING
+    for _ in 0u64..30 {
+        step(mut game, 0, 0.1)
+    }
+    assert game.screen == RESULTS
+    assert game.race.place() == 1
+    assert game.race.totals[PLAYER] == 99.0
+    tap(mut game, engine.ENTER)
+    assert game.screen == RACING && game.race.clock < 0.0
+}
+
+test "W, S, A, D, space and shift drive the car" {
+    let c = controls(engine.Input { down: engine.UP + engine.LEFT + BOOST })
+    assert c.throttle == 1.0 && c.steer == -1.0 && c.boost && c.brake == 0.0
+    assert controls(engine.Input { down: BRAKE }).brake == 1.0
+    assert controls(engine.Input { down: engine.DOWN }).brake == 1.0
+    assert controls(engine.Input { down: engine.LEFT + engine.RIGHT }).steer == 0.0
+}
+
+test "every screen can be painted, in both views, on every circuit" {
+    let s = engine.Screen {}
+    let game = opened()
+    for circuit in 0..CIRCUITS {
+        game.circuit = circuit
+        start(mut game)
+        game.race.cars[PLAYER].penalty = 5.0
+        game.race.cars[PLAYER].last_lap = 61.5
+        for view in [COCKPIT, BEHIND] {
+            game.view = view
+            for screen in [TITLE, CHOOSE, SETUP, HELP, RACING, PAUSED, RESULTS] {
+                game.screen = screen
+                paint(game, mut s)
+                game.touch = 1 - game.touch
+                paint(game, mut s)
+            }
+            // The grandstands, sky and road leave many colours behind the results.
+            let used: [bool; 256] = [false; 256]
+            for i in 0..s.pixels.len() {
+                used[s.pixels[i].to_u64()] = true
+            }
+            assert used[PANEL.to_u64()] && used[engine.shade(YELLOW, 3).to_u64()] && !used[NOTHING.to_u64()]
+            game.race.clock = 1.0
+            for note in NOTE_JUMP..NOTE_GO + 1 {
+                tell(mut game.race, note, 1.0)
+                game.screen = RACING
+                paint(game, mut s)
+            }
+        }
+    }
+}
+
+/// The loudest of the next `seconds` of sound, how often it crosses zero, and its total power.
+priv fn listen(mut games: [Game], seconds: f32) -> (f32, u64, f32) {
+    let out: [f32; 480] = [0.0; 480]
+    let peak: f32 = 0.0
+    let power: f32 = 0.0
+    let crossings: u64 = 0
+    let last: f32 = 0.0
+    for _ in 0..(seconds * 100.0).to_u64() {
+        sing(mut games[0], mut out, 48000.0)
+        for i in 0..out.len() {
+            peak = std.f32.max(peak, std.f32.abs(out[i]))
+            power += out[i] * out[i]
+            if out[i] * last < 0.0 { crossings += 1 }
+            if out[i] != 0.0 { last = out[i] }
+        }
+    }
+    (peak, crossings, power)
+}
+
+test "the pause screen is quiet, and a beep has its pitch and then ends" {
+    let games = [opened()]
+    games[0].race.beep = BEEP_NONE
+    games[0].screen = PAUSED
+    assert listen(mut games, 0.2).0 == 0.0
+    games[0].race.beep = BEEP_LIGHT
+    let beep = listen(mut games, 0.1)
+    // 440 waves a second cross zero 88 times in a tenth of one.
+    assert beep.0 > 0.05 && beep.1 > 84 && beep.1 < 92
+    let _ = listen(mut games, 0.2)
+    assert listen(mut games, 0.1).0 == 0.0
+}
+
+test "the engine is heard, rises with its revs, and is cut by a gear change" {
+    let games = [opened()]
+    start(mut games[0])
+    games[0].race.beep = BEEP_NONE
+    games[0].race.cars[PLAYER].throttle = 1.0
+    games[0].race.cars[PLAYER].revs = 0.2
+    let _ = listen(mut games, 0.3)
+    let slow = listen(mut games, 0.5)
+    games[0].race.cars[PLAYER].revs = 1.0
+    let _ = listen(mut games, 0.3)
+    let fast = listen(mut games, 0.5)
+    assert slow.0 > 0.05 && fast.1 > slow.1 * 2
+    let steady = listen(mut games, 0.05)
+    games[0].race.cars[PLAYER].shifted = true
+    let _ = listen(mut games, 0.02)
+    assert listen(mut games, 0.05).2 < steady.2 * 0.2
+}
+
+test "a harder knock is louder, never past the limit, and heard once" {
+    let games = [opened()]
+    start(mut games[0])
+    games[0].race.beep = BEEP_NONE
+    games[0].race.cars[PLAYER].knock = 2.0
+    let soft = listen(mut games, 0.3)
+    let _ = listen(mut games, 1.0)
+    let calm = listen(mut games, 0.3)
+    games[0].race.cars[PLAYER].knock = 14.0
+    let hard = listen(mut games, 0.3)
+    assert calm.2 < soft.2 && soft.2 < hard.2
+    assert hard.0 > 0.4 && hard.0 < 1.0
+    assert games[0].race.cars[PLAYER].knock == 0.0
+}
+
+test "the page gets finished colours, and knows when a race is on" {
+    let games = [opened()]
+    let screens: Vec<engine.Screen> = []
+    screens.push(engine.Screen {})
+    let out: [u32; 76800] = [0; 76800]
+    assert game_place(games) == 0
+    start(mut games[0])
+    assert game_place(games) == 2
+    game_draw(games, mut screens, mut out)
+    for i in 0..out.len() {
+        assert out[i] >> 24 == 255
+    }
+}
+
+test "times read as minutes, seconds and thousandths" {
+    assert clock_text(83.456) == "1:23.456"
+    assert clock_text(5.05) == "0:05.050"
+    assert clock_text(-3.0) == "0:00.000"
+}
+
+test "harder bots are faster" {
+    let game = opened()
+    let before: f32 = 0.0
+    for level in 0u32..3 {
+        game.level = level
+        start(mut game)
+        assert game.race.cars[1].skill > before
+        before = game.race.cars[1].skill
+    }
+}
+
+/// How many pixels of one car's paint show in a mirror's glass.
+priv fn paint_in_glass(s: engine.Screen, team: u8, left: i32) -> u64 {
+    let count: u64 = 0
+    for y in 133i32..159 {
+        for x in left + 1..left + 63 {
+            if s.pixels[(y * engine.WIDTH + x).to_u64()] / 4 == TEAM + team {
+                count += 1
+            }
+        }
+    }
+    count
+}
+
+test "each mirror shows the cars behind on its own side, and nothing from ahead" {
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    let me = race.cars[PLAYER]
+    let cos = std.f32.cos(me.heading)
+    let sin = std.f32.sin(me.heading)
+    // One rival close behind on the left, one on the right, the rest far ahead.
+    for i in 1..CARS {
+        let back: f32 = if i < 3 { -9.0 } else { 60.0 }
+        let side: f32 = if i == 1 { -3.2 } else if i == 2 { 3.2 } else { 0.0 }
+        race.cars[i].x = me.x + cos * back - sin * side
+        race.cars[i].z = me.z + sin * back + cos * side
+        race.cars[i].heading = me.heading
+    }
+    let s = engine.Screen {}
+    paint_cockpit(race, race.cars[PLAYER], mut s)
+    assert paint_in_glass(s, 1, 3) > 10
+    assert paint_in_glass(s, 2, 253) > 10
+    assert paint_in_glass(s, 1, 3) > paint_in_glass(s, 1, 253)
+    assert paint_in_glass(s, 2, 253) > paint_in_glass(s, 2, 3)
+    assert paint_in_glass(s, 3, 3) == 0 && paint_in_glass(s, 3, 253) == 0
+}
+
+test "the steering wheel turns with the steering" {
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    let marks: [i32; 3] = [0; 3]
+    for k in 0u64..3 {
+        race.cars[PLAYER].steer = k.to_f32() - 1.0
+        let s = engine.Screen {}
+        paint_cockpit(race, race.cars[PLAYER], mut s)
+        // The red mark at the top of the rim: its middle column.
+        let sum: i32 = 0
+        let count: i32 = 0
+        for y in 146i32..190 {
+            for x in 70i32..250 {
+                let away = (x - 160) * (x - 160) + (y - 238) * (y - 238)
+                if away > 84 * 84 && away < 90 * 90 && s.pixels[(y * engine.WIDTH + x).to_u64()] == engine.shade(RED, 3) {
+                    sum += x
+                    count += 1
+                }
+            }
+        }
+        assert count > 0
+        marks[k] = sum / count
+    }
+    assert marks[0] < 115 && marks[1] > 157 && marks[1] < 163 && marks[2] > 205
+}
+
+test "a tap picks the menu line under the finger" {
+    let game = opened()
+    point(mut game, 160, 20)
+    assert game.screen == TITLE
+    point(mut game, 160, 184)
+    assert game.screen == HELP
+    point(mut game, 160, 120)
+    assert game.screen == TITLE
+    point(mut game, 160, 150)
+    assert game.screen == CHOOSE
+    point(mut game, 280, 120)
+    assert game.circuit == FOREST
+    point(mut game, 40, 120)
+    assert game.circuit == COAST
+    point(mut game, 160, 120)
+    assert game.screen == SETUP
+    point(mut game, 220, 76)
+    assert game.level == 1
+    point(mut game, 140, 76)
+    assert game.level == 0
+    point(mut game, 160, 168)
+    assert game.screen == RACING
+    // During the race the picture itself is not a button.
+    point(mut game, 160, 101)
+    assert game.screen == RACING
+    tap(mut game, engine.BACK)
+    point(mut game, 160, 101)
+    assert game.screen == RACING
+}
+
+test "the picture takes the shape of the window, coarse or sharp" {
+    let games = [Game { touch: 1 }]
+    let screens: Vec<engine.Screen> = []
+    screens.push(engine.Screen {})
+    assert game_fit(mut games, mut screens, 844.0, 390.0, 1, 0) == 520
+    assert game_rows(screens) == 240 && games[0].layout.small == 0
+    assert game_fit(mut games, mut screens, 844.0, 390.0, 3, 0) == 1560
+    assert game_rows(screens) == 720
+    assert game_fit(mut games, mut screens, 400.0, 800.0, 1, 0) == 320
+    assert game_fit(mut games, mut screens, 4000.0, 390.0, 9, 0) == 1680
+    assert game_fit(mut games, mut screens, 1180.0, 820.0, 2, 1) == 692
+    assert games[0].layout.small == 1 && games[0].layout.top > 0.0
+}
+
+test "every pixel is painted, at every size and in both views" {
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    let s = engine.Screen {}
+    for view in [COCKPIT, BEHIND] {
+        for grain in 1i32..4 {
+            for wide in [320.0f32, 520.0, 560.0] {
+                s.fit(wide, 240.0, grain)
+                let count = (s.width * s.height).to_u64()
+                for i in 0..count {
+                    s.pixels[i] = NOTHING
+                }
+                paint_race(race, view, mut s)
+                for i in 0..count {
+                    assert s.pixels[i] != NOTHING
+                }
+            }
+        }
+    }
+}
+
+test "ridges thud in time with the speed, and the plain road does not" {
+    let games = [opened()]
+    start(mut games[0])
+    games[0].race.beep = BEEP_NONE
+    let heading = games[0].race.cars[PLAYER].heading
+    games[0].race.cars[PLAYER].vx = std.f32.cos(heading) * 32.0
+    games[0].race.cars[PLAYER].vz = std.f32.sin(heading) * 32.0
+    let _ = listen(mut games, 0.3)
+    let smooth = listen(mut games, 0.5)
+    games[0].race.cars[PLAYER].ridges = true
+    let rough = listen(mut games, 0.5)
+    assert rough.2 > smooth.2 * 2.0 && rough.0 < 1.0
+    // Ten ridges a second at 32 metres a second: loud at each one, and quiet between them.
+    let out: [f32; 4800] = [0.0; 4800]
+    games[0].synth.ridge.at = 0.0
+    sing(mut games[0], mut out, 48000.0)
+    let first: f32 = 0.0
+    let last: f32 = 0.0
+    for i in 0u64..1200 {
+        first += out[i] * out[i]
+        last += out[i + 3500] * out[i + 3500]
+    }
+    assert first > last * 2.0
+}
+
+test "opening the game brings its sounds to life, whatever the memory held" {
+    let games = [Game {}]
+    games[0].synth.noise.state = 0
+    games[0].synth.shifted = 0.0
+    open(mut games[0])
+    assert games[0].synth.noise.next() != games[0].synth.noise.next()
+    assert games[0].synth.shifted > 1.0 && games[0].synth.knocked > 1.0
+}

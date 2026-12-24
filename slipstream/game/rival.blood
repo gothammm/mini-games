@@ -1,0 +1,50 @@
+/// Computer drivers. They use the same controls and the same car as the player.
+namespace slip
+
+pub const CARS: u64 = 8
+
+/// Metres from car `a` forward to car `b`, going whichever way round is shorter.
+pub fn gap(track: Track, a: Car, b: Car) -> f32 {
+    let half = track.length * 0.5
+    std.f32.rem_euclid(b.along - a.along + half, track.length) - half
+}
+
+/// Steers for a point further along the racing line, and brakes for the corners ahead.
+/// Moves over for slower cars, and slows down when there is no way past.
+pub fn think(mut car: Car, me: u64, cars: [Car], track: Track, dt: f32) -> Controls {
+    let speed = std.f32.max(car.speed(), 0.0)
+    let ahead = track.at(car.along + 9.0 + speed * 0.38)
+    let room = HALF_ROAD - 1.4
+
+    let limit = track.at(car.along + speed * 0.12).pace * car.skill
+    let want: f32 = 0.0
+    for i in 0..cars.len() {
+        if i != me {
+            let other = cars[i]
+            let away = gap(track, car, other)
+            let beside = other.across - car.across
+            let slower = other.speed() < speed + 1.0
+            if away > -5.0 && away < 8.0 + speed * 0.4 && std.f32.abs(beside) < 2.7 && (slower || away < 6.0) {
+                // Pass on the side with more road.
+                let lane = other.across + if other.across > 0.0 { -3.3 } else { 3.3 }
+                want = lane - ahead.line
+                if away > 0.0 && away < 9.0 && std.f32.abs(beside) < 1.9 {
+                    limit = std.f32.min(limit, std.f32.max(other.speed() - 0.5, 4.0))
+                }
+            }
+        }
+    }
+    car.dodge = engine.approach(car.dodge, want, dt * 3.5)
+
+    let aim = ahead.beside(std.f32.clamp(ahead.line + car.dodge, -room, room), 0.0)
+    let dx = aim.x - car.x
+    let dz = aim.z - car.z
+    let turn = engine.angle_between(car.heading, std.f32.atan2(dz, dx))
+    let needed = 2.0 * std.f32.max(speed, 3.0) * std.f32.sin(std.f32.clamp(turn, -1.5, 1.5)) / std.f32.hypot(dx, dz)
+    Controls {
+        steer: std.f32.clamp(needed / std.f32.max(car.sharpest() * 1.04, 0.05), -1.0, 1.0)
+        throttle: std.f32.clamp((limit - speed) * 0.6, 0.0, 1.0)
+        brake: std.f32.clamp((speed - limit) * 0.35 - 0.1, 0.0, 1.0)
+        boost: limit > speed + 12.0 && car.energy > 0.35 && std.f32.abs(ahead.bend) < 0.002
+    }
+}

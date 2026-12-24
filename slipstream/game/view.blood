@@ -1,0 +1,476 @@
+/// Pictures of the race: the world from any camera, and the readouts over it.
+namespace slip
+
+pub const COCKPIT: u32 = 0
+pub const BEHIND: u32 = 1
+
+const MIDDLE: f32 = 160.0
+const SEE: f32 = 260.0
+/// A corner slower than this, in metres a second, is marked in red.
+const SLOW: f32 = 42.0
+
+/// Paints the race as the player sees it.
+pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
+    let car = race.cars[PLAYER]
+    // A gear change nods the view forward a little.
+    let nod = std.f32.round(car.shifting / SHIFT * 2.0)
+    let jolt = std.f32.round(std.f32.sin(race.clock * 70.0) * race.jolt * 7.0) - nod + judder(car) * 1.4
+    let grain = s.grain.to_f32()
+    if view == COCKPIT {
+        let cos = std.f32.cos(car.heading)
+        let sin = std.f32.sin(car.heading)
+        let eye = engine.Camera {
+            at: engine.vec(car.x - cos * 0.25, 1.02 + shake(car), car.z - sin * 0.25)
+            heading: car.heading, focal: 172.0 * grain, horizon: (80.0 + jolt) * grain, right: s.width, bottom: s.height
+        }
+        paint_world(race, eye, true, mut s)
+        paint_cockpit(race, car, mut s)
+    } else {
+        paint_world(race, engine.Camera {
+            at: engine.vec(car.x - std.f32.cos(race.chase) * 9.2, 3.3 + shake(car), car.z - std.f32.sin(race.chase) * 9.2)
+            heading: race.chase, focal: 192.0 * grain, horizon: (78.0 + jolt) * grain, right: s.width, bottom: s.height
+        }, false, mut s)
+    }
+}
+
+/// Grass rattles the camera.
+priv fn shake(car: Car) -> f32 {
+    let rough = !car.ridges && std.f32.abs(car.across) > HALF_ROAD + 0.4
+    if rough { std.f32.sin(car.roll * 3.0) * std.f32.min(std.f32.abs(car.speed()), 30.0) * 0.0012 } else { 0.0 }
+}
+
+/// The ridges of a kerb shake the view and the steering wheel, from -1 to 1.
+pub fn judder(car: Car) -> f32 {
+    if car.ridges { std.f32.sin(car.roll * 5.0) * std.f32.min(std.f32.abs(car.speed()) / 25.0, 1.0) } else { 0.0 }
+}
+
+pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.Screen) {
+    paint_sky(race.circuit, cam, mut s)
+    paint_ground(race.circuit, cam, mut s)
+    s.forget_depth(cam)
+    let seen: Vec<u64> = []
+    for i in 0..SAMPLES {
+        let p = race.track.samples[i]
+        let at = cam.sees(engine.vec(p.x, 0.0, p.z))
+        if at.x > -25.0 && at.x < SEE && cam.covers(at, 25.0) {
+            seen.push(i)
+        }
+    }
+    paint_road(race.track, cam, seen, mut s)
+    paint_roadside(race, cam, seen, mut s)
+    let start = race.track.samples[0]
+    if seen.contains(0) {
+        s.model(cam, gantry_mesh(race.lights()), engine.vec(start.x, 0.0, start.z), std.f32.atan2(start.dz, start.dx))
+    }
+    for i in 0..CARS {
+        let car = race.cars[i]
+        let at = cam.sees(engine.vec(car.x, 0.0, car.z))
+        if !(inside && i == PLAYER) && at.x > -4.0 && at.x < 200.0 && cam.covers(at, 5.0) {
+            paint_shadow(car, cam, mut s)
+            s.model(cam, car_mesh(car, i.to_u8(), at.x), engine.vec(car.x, 0.0, car.z), car.heading)
+        }
+    }
+    paint_sparks(race, cam, mut s)
+}
+
+// ── The world ──
+
+priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
+    let horizon = cam.horizon.to_i32()
+    let tall = (horizon - cam.top).to_f32()
+    let middle = (cam.left + cam.right).to_f32() * 0.5
+    let scale = cam.focal / 200.0
+    // The same for every column, so worked out once: the slow changes of the clouds with height.
+    let rise: Vec<(f32, f32, f32)> = []
+    for y in cam.top..horizon {
+        let up = (horizon - y).to_f32() / scale
+        rise.push((std.f32.sin(up * 0.05), std.f32.cos(up * 0.05), std.f32.cos((up - 50.0) * 0.16) * 0.9))
+    }
+    for x in cam.left..cam.right {
+        let turn = std.f32.atan((x.to_f32() + 0.5 - middle) / cam.focal)
+        let angle = std.f32.rem_euclid(cam.heading + if cam.mirror { -turn } else { turn }, std.f32.TAU)
+        // Whole numbers of waves, so the skyline joins up all the way round.
+        let far = if circuit == CITY {
+            10.0 + 34.0 * engine.scatter((angle * 14.0).to_u64()) * engine.scatter((angle * 3.0).to_u64() + 50)
+        } else {
+            17.0 + 7.0 * std.f32.sin(angle * 5.0) + 4.0 * std.f32.sin(angle * 13.0 + 1.0) + 2.0 * std.f32.sin(angle * 31.0)
+        }
+        let hill = if circuit == CITY {
+            5.0 + 16.0 * engine.scatter((angle * 22.0).to_u64() + 900)
+        } else if circuit == FOREST {
+            9.0 + 3.0 * std.f32.sin(angle * 9.0) + 3.0 * std.f32.abs(std.f32.sin(angle * 90.0))
+        } else {
+            6.0 + 4.0 * std.f32.sin(angle * 7.0 + 2.0) + 1.5 * std.f32.sin(angle * 23.0)
+        }
+        let sun_x = engine.angle_between(5.6, angle) * 200.0
+        let drift = (std.f32.sin(angle * 6.0), std.f32.cos(angle * 6.0), std.f32.sin(angle * 17.0) * 0.5)
+        for y in cam.top..horizon {
+            let up = (horizon - y).to_f32() / scale
+            let band = (y - cam.top).to_f32() * 16.0 / tall
+            let step = band.to_i32()
+            // Checkered rows between bands blend them.
+            let mixed = if band - step.to_f32() > 0.5 && (x + y) % 2 == 0 { step + 1 } else { step }
+            let color = SKY + std.num.min(mixed, 15).to_u8()
+            let sun_y = up - 62.0
+            if sun_x * sun_x + sun_y * sun_y < 120.0 {
+                color = SUNLIGHT
+            } else if circuit == CITY {
+                if up > 46.0 && engine.scatter((angle * 300.0).to_u64() * 251 + up.to_u64()) > 0.996 {
+                    color = SUNLIGHT
+                }
+            } else {
+                let high = rise[(y - cam.top).to_u64()]
+                let cloud = drift.0 * high.1 + drift.1 * high.0 + drift.2 + high.2
+                if cloud > 1.55 {
+                    color = engine.shade(WHITE, if cloud > 1.75 { 3 } else { 2 })
+                }
+            }
+            if up <= hill {
+                color = engine.shade(HILL, if up > hill - 1.5 { 3 } else { 2 })
+                if circuit == CITY && window(angle * 88.0, up, 7) { color = CYAN }
+            } else if up <= far {
+                color = engine.shade(FAR, if up > far - 2.0 { 3 } else { 2 })
+                if circuit == CITY && window(angle * 70.0, up, 3) { color = LIT }
+            }
+            s.pixels[(y * s.width + x).to_u64()] = color
+        }
+    }
+}
+
+/// Whether a lit window is here on a distant building.
+priv fn window(across: f32, up: f32, salt: u64) -> bool {
+    let row = (up / 3.0).to_u64()
+    up - row.to_f32() * 3.0 > 1.5 && across - std.f32.floor(across) > 0.4 && engine.scatter(across.to_u64() * 67 + row * 13 + salt) > 0.72
+}
+
+/// Mown stripes give the ground some speed.
+priv fn paint_ground(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
+    let cos = std.f32.cos(cam.heading)
+    let sin = std.f32.sin(cam.heading)
+    let middle = (cam.left + cam.right).to_f32() * 0.5
+    let light = engine.shade(GRASS, 3)
+    let dark = engine.shade(GRASS, 2)
+    let size: f32 = if circuit == CITY { 7.0 } else { 14.0 }
+    for y in cam.horizon.to_i32()..cam.bottom {
+        let far = cam.focal * cam.at.y / (y.to_f32() + 0.5 - cam.horizon)
+        for x in cam.left..cam.right {
+            let across = (x.to_f32() + 0.5 - middle) * far / cam.focal * if cam.mirror { -1.0 } else { 1.0 }
+            let color = if far > 170.0 {
+                if (x + y) % 2 == 0 { light } else { dark }
+            } else {
+                let gx = std.f32.floor((cam.at.x + cos * far - sin * across) / size)
+                let gz = std.f32.floor((cam.at.z + sin * far + cos * across) / size)
+                if (gx + gz).to_i32() % 2 == 0 { light } else { dark }
+            }
+            s.pixels[(y * s.width + x).to_u64()] = color
+        }
+    }
+}
+
+/// Paints a stretch of ground between samples `i` and `i + 1`, from `from` to `to` metres across.
+priv fn strip(track: Track, cam: engine.Camera, i: u64, from: f32, to: f32, color: u8, mut s: engine.Screen) {
+    let a = track.samples[i]
+    let b = track.samples[(i + 1) % SAMPLES]
+    s.face(cam, [a.beside(from, 0.0), b.beside(from, 0.0), b.beside(to, 0.0), a.beside(to, 0.0)], color, false)
+}
+
+/// Paints beside both edges of the road, `near` to `far` shares of `wide` metres across.
+priv fn border(track: Track, cam: engine.Camera, i: u64, near: f32, far: f32, wide: f32, color: u8, mut s: engine.Screen) {
+    if near == 0.0 && far == 0.0 {
+        return
+    }
+    let a = track.samples[i]
+    let b = track.samples[(i + 1) % SAMPLES]
+    for side in [-1.0f32, 1.0] {
+        let from = HALF_ROAD * side
+        s.face(cam, [a.beside(from, 0.0), b.beside(from, 0.0), b.beside(from + wide * far * side, 0.0), a.beside(from + wide * near * side, 0.0)], color, false)
+    }
+}
+
+priv fn paint_road(track: Track, cam: engine.Camera, seen: Vec<u64>, mut s: engine.Screen) {
+    let edge = HALF_ROAD
+    for i in seen {
+        let sand = engine.shade(GRAVEL, if i / 3 % 2 == 0 { 3 } else { 2 })
+        border(track, cam, i, track.samples[i].gravel, track.samples[(i + 1) % SAMPLES].gravel, WALL - edge, sand, mut s)
+    }
+    for i in seen {
+        let color = engine.shade(if i % 2 == 0 { RED } else { WHITE }, 3)
+        border(track, cam, i, track.samples[i].kerb, track.samples[(i + 1) % SAMPLES].kerb, KERB, color, mut s)
+        strip(track, cam, i, -edge, edge, engine.shade(ROAD, if i / 4 % 2 == 0 { 2 } else { 1 }), mut s)
+    }
+    let white = engine.shade(WHITE, 3)
+    for i in seen {
+        // The edges change colour on the way to a corner: yellow, or red for a slow one.
+        let warns = std.f32.abs(track.samples[i].warns)
+        let color = if warns == 0.0 { white } else { engine.shade(if warns < SLOW { RED } else { YELLOW }, 3) }
+        let wide: f32 = if warns == 0.0 { 0.35 } else { 0.7 }
+        strip(track, cam, i, -edge + 0.1, -edge + 0.1 + wide, color, mut s)
+        strip(track, cam, i, edge - 0.1 - wide, edge - 0.1, color, mut s)
+        if i % 4 < 2 && i > 3 && i < SAMPLES - 20 {
+            strip(track, cam, i, -0.12, 0.12, white, mut s)
+        }
+    }
+    if seen.contains(0) {
+        paint_start(track, cam, mut s)
+    }
+}
+
+/// The checkered line, and a box for each car on the grid.
+priv fn paint_start(track: Track, cam: engine.Camera, mut s: engine.Screen) {
+    let p = track.samples[0]
+    for row in 0u64..2 {
+        for col in 0u64..14 {
+            let x = row.to_f32() * 0.8
+            let z = col.to_f32() - 7.0
+            let color = if (row + col) % 2 == 0 { engine.shade(WHITE, 3) } else { BLACK }
+            s.face(cam, patch(p.x, p.z, p.dx, p.dz, x, x + 0.8, z, z + 1.0), color, false)
+        }
+    }
+}
+
+priv fn paint_roadside(race: Race, cam: engine.Camera, seen: Vec<u64>, mut s: engine.Screen) {
+    let circuit = race.circuit
+    for i in seen {
+        let a = race.track.samples[i]
+        let b = race.track.samples[(i + 1) % SAMPLES]
+        let ramp = if i / 3 % 4 == 0 { RED } else if circuit == CITY && i / 3 % 4 == 2 { YELLOW } else { WALLS }
+        for side in [-WALL, WALL] {
+            let color = engine.shade(ramp, if side < 0.0 { 2 } else { 3 })
+            s.face(cam, [a.beside(side, 0.0), a.beside(side, 0.95), b.beside(side, 0.95), b.beside(side, 0.0)], color, true)
+        }
+        // Arrows on the outside of tight corners. A mirror would only show their backs.
+        if !cam.mirror && std.f32.abs(a.bend) > 0.011 && i % 5 == 0 {
+            if a.bend > 0.0 {
+                s.sprite(cam, ARROW_RIGHT, a.beside(-WALL + 0.6, 0.0), 2.4, ink)
+            } else {
+                s.sprite(cam, ARROW_LEFT, a.beside(WALL - 0.6, 0.0), 2.4, ink)
+            }
+        }
+        if !cam.mirror && a.arrows > 0 {
+            for side in [-WALL + 0.6, WALL - 0.6] {
+                countdown(a.arrows, a.warns > 0.0, a.beside(side, 0.0), cam, mut s)
+            }
+        }
+        let on_straight = i > 8 && i < 70 || i > SAMPLES - 50
+        if on_straight && i % 6 == 0 {
+            s.sprite(cam, STAND, a.beside(27.0, 0.0), 9.0, ink)
+        } else if i % 3 == 0 {
+            let chance = engine.scatter(i * 3 + circuit.to_u64() * 7919)
+            let away = 23.0 + 24.0 * engine.scatter(i * 5 + 11)
+            let at = a.beside(if i / 3 % 2 == 0 { -away } else { away }, 0.0)
+            plant(circuit, chance, at, cam, mut s)
+        }
+    }
+}
+
+priv fn countdown(arrows: u32, right: bool, at: engine.Vec3, cam: engine.Camera, mut s: engine.Screen) {
+    let tall: f32 = 2.9
+    if right {
+        match arrows {
+            1 => { s.sprite(cam, ONE_RIGHT, at, tall, ink) }
+            2 => { s.sprite(cam, TWO_RIGHT, at, tall, ink) }
+            _ => { s.sprite(cam, THREE_RIGHT, at, tall, ink) }
+        }
+    } else {
+        match arrows {
+            1 => { s.sprite(cam, ONE_LEFT, at, tall, ink) }
+            2 => { s.sprite(cam, TWO_LEFT, at, tall, ink) }
+            _ => { s.sprite(cam, THREE_LEFT, at, tall, ink) }
+        }
+    }
+}
+
+priv fn plant(circuit: u32, chance: f32, at: engine.Vec3, cam: engine.Camera, mut s: engine.Screen) {
+    if circuit == COAST {
+        if chance < 0.55 { s.sprite(cam, PALM, at, 8.0 + chance * 4.0, ink) } else if chance < 0.85 { s.sprite(cam, BUSH, at, 2.2, ink) }
+    } else if circuit == FOREST {
+        if chance < 0.9 { s.sprite(cam, PINE, at, 9.0 + chance * 7.0, ink) } else { s.sprite(cam, BUSH, at, 2.0, ink) }
+    } else {
+        if chance < 0.35 { s.sprite(cam, LAMP, at, 9.0, ink) } else if chance < 0.65 { s.sprite(cam, BLOCK, at, 14.0, ink) } else { s.sprite(cam, TOWER, at, 26.0, ink) }
+    }
+}
+
+priv fn paint_shadow(car: Car, cam: engine.Camera, mut s: engine.Screen) {
+    let spot = patch(car.x, car.z, std.f32.cos(car.heading), std.f32.sin(car.heading), -2.4, 2.4, -1.05, 1.2)
+    s.face(cam, spot, engine.shade(ROAD, 0), false)
+}
+
+/// A rectangle on the ground, measured ahead and to the right of a point that faces (dx, dz).
+priv fn patch(x: f32, z: f32, dx: f32, dz: f32, back: f32, front: f32, left: f32, right: f32) -> [engine.Vec3; 4] {
+    [
+        engine.vec(x + dx * back - dz * left, 0.0, z + dz * back + dx * left),
+        engine.vec(x + dx * front - dz * left, 0.0, z + dz * front + dx * left),
+        engine.vec(x + dx * front - dz * right, 0.0, z + dz * front + dx * right),
+        engine.vec(x + dx * back - dz * right, 0.0, z + dz * back + dx * right),
+    ]
+}
+
+pub fn kmh(car: Car) -> str {
+    "${(std.f32.abs(car.speed()) * 3.6).to_u32()}"
+}
+
+pub fn gear(car: Car) -> str {
+    if car.speed() < -0.5 { "R" } else if car.speed() < 0.5 { "N" } else { "${car.gear}" }
+}
+
+/// A thin bar, filled from the left.
+priv fn meter(x: i32, y: i32, value: f32, color: u8, mut s: engine.Screen) {
+    s.rect(x, y, 88, 3, BLACK)
+    s.rect(x + 1, y + 1, (value * 86.0).to_i32(), 1, color)
+}
+
+// ── Over the picture ──
+
+/// `1:23.456`
+pub fn clock_text(seconds: f32) -> str {
+    let ms = std.f32.round(std.f32.max(seconds, 0.0) * 1000.0).to_u64()
+    "${ms / 60000}:${digits(ms / 1000 % 60, 2)}.${digits(ms % 1000, 3)}"
+}
+
+priv fn digits(n: u64, width: u64) -> str {
+    let out = "$n"
+    while out.len() < width {
+        out = "0$out"
+    }
+    out
+}
+
+/// A dark plate that keeps the readouts legible over any scenery.
+priv fn plate(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+    s.rect(x, y, w, h, PANEL)
+    s.frame(x, y, w, h, engine.shade(METAL, 0))
+}
+
+/// Where the readouts can go. Shares of the screen's height that buttons take in the top corners.
+@repr(C)
+@derive(Copy)
+pub struct Layout {
+    pub left: f32 = 0.0
+    pub right: f32 = 0.0
+    pub top: f32 = 0.0
+    /// 1 on a tablet or a computer, where small letters are still readable.
+    pub small: u32 = 0
+}
+
+pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = Layout {}) {
+    let touch = layout.right > 0.0
+    let car = race.cars[PLAYER]
+    let white = engine.shade(WHITE, 3)
+    let yellow = engine.shade(YELLOW, 3)
+    // Readouts go to the corners of a wide screen, small where there is room to read them.
+    s.zoom(if layout.small == 1 { std.num.max(s.grain - 1, 1) } else { s.grain })
+    let tall = (s.height / s.unit).to_f32()
+    let l = std.num.min((layout.left * tall).to_i32() - s.side, 0)
+    let r = std.num.max(s.side - (layout.right * tall).to_i32(), 0)
+    let d = (layout.top * tall).to_i32()
+    plate(l + 3, d + 3, 72, if car.penalty > 0.0 { 52 } else { 40 }, mut s)
+    plate(103, d + 3, 114, if car.last_lap > 0.0 { 42 } else { 20 }, mut s)
+    plate(r + 246, d + 3, 71, 57, mut s)
+    s.label(l + 6, d + 6, "${race.place()}", yellow, BLACK, 3)
+    s.label(l + 26, d + 20, "/$CARS", white, BLACK, 1)
+    s.label(l + 6, d + 32, "LAP ${std.num.clamp(car.lap, 1, race.laps.to_i32())}/${race.laps}", white, BLACK, 1)
+    s.label(108, d + 6, clock_text(race.clock - car.lap_began), white, BLACK, 2)
+    if car.last_lap > 0.0 {
+        s.label(108, d + 24, "LAST ${clock_text(car.last_lap)}", white, BLACK, 1)
+        s.label(108, d + 34, "BEST ${clock_text(car.best_lap)}", yellow, BLACK, 1)
+    }
+    if car.penalty > 0.0 {
+        s.label(l + 6, d + 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
+    }
+    if view == BEHIND {
+        // One line below the car, on a see-through patch, so that the road stays in view.
+        let speed = kmh(car)
+        let y = s.height / s.unit - 24
+        s.veil(112, y - 3, 96, 27, BLACK)
+        s.label(116, y, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
+        s.label(180 - engine.text_width(speed, 2), y, speed, white, BLACK, 2)
+        s.label(185, y + 7, "KMH", white, BLACK, 1)
+        meter(116, y + 16, car.revs, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow }, mut s)
+        meter(116, y + 20, car.energy, if car.energy > 0.25 { CYAN } else { engine.shade(RED, 3) }, mut s)
+    }
+    paint_map(race.track, r + 250, d + 6, 62, 50, mut s)
+    for k in 0..CARS {
+        // The player last, so it is never hidden.
+        let i = CARS - 1 - k
+        let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, r + 250, d + 6, 62, 50)
+        let size = if i == PLAYER { 4 } else { 3 }
+        s.rect(dot.0 - 1, dot.1 - 1, size, size, if i == PLAYER { yellow } else { engine.shade(TEAM + i.to_u8(), 3) })
+    }
+    s.zoom(s.grain)
+    paint_lights(race, touch, mut s)
+    if race.note_left > 0.0 && race.note != NOTE_NONE {
+        let bad = race.note != NOTE_FINAL_LAP && race.note != NOTE_BEST_LAP && race.note != NOTE_GO
+        let words = match race.note {
+            1 => "JUMP START +5S"
+            2 => "TRACK LIMITS WARNING"
+            3 => "TRACK LIMITS +5S"
+            4 => "CAUSED COLLISION +5S"
+            5 => "FINAL LAP"
+            6 => "BEST LAP"
+            _ => "GO!"
+        }
+        s.band(56, 26, PANEL)
+        s.band(56, 1, if bad { engine.shade(RED, 3) } else { yellow })
+        s.band(81, 1, if bad { engine.shade(RED, 3) } else { yellow })
+        s.title(160, 62, words, if bad { engine.shade(RED, 3) } else { yellow }, BLACK, 2)
+    }
+}
+
+priv fn paint_lights(race: Race, touch: bool, mut s: engine.Screen) {
+    if race.clock >= 0.0 {
+        return
+    }
+    // The controls, while there is time to read them.
+    s.rect(54, 88, 212, 13, PANEL)
+    s.title(160, 91, if touch { "WAIT FOR THE LIGHTS TO GO OUT" } else { "W GO   A D STEER   SPACE BRAKE" }, engine.shade(WHITE, 3), BLACK, 1)
+    s.rect(104, 58, 112, 24, BLACK)
+    s.frame(104, 58, 112, 24, engine.shade(METAL, 1))
+    for i in 0i32..5 {
+        let on = i.to_u32() < race.lights()
+        s.disc(118 + i * 21, 70, 8, engine.shade(RED, if on { 3 } else { 0 }))
+        if on {
+            s.disc(116 + i * 21, 67, 2, engine.shade(WHITE, 3))
+        }
+    }
+}
+
+/// Where a world position falls on a map drawn in the rectangle at `x`, `y`.
+priv fn on_map(track: Track, wx: f32, wz: f32, x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
+    let box = bounds(track)
+    let scale = std.f32.min(w.to_f32() / (box.2 - box.0), h.to_f32() / (box.3 - box.1))
+    (
+        (x.to_f32() + w.to_f32() * 0.5 + (wx - (box.0 + box.2) * 0.5) * scale).to_i32(),
+        (y.to_f32() + h.to_f32() * 0.5 + (wz - (box.1 + box.3) * 0.5) * scale).to_i32(),
+    )
+}
+
+/// The smallest x and z on the circuit, then the largest.
+priv fn bounds(track: Track) -> (f32, f32, f32, f32) {
+    let first = track.samples[0]
+    let out = (first.x, first.z, first.x, first.z)
+    for i in 0..SAMPLES / 8 {
+        let p = track.samples[i * 8]
+        out = (std.f32.min(out.0, p.x), std.f32.min(out.1, p.z), std.f32.max(out.2, p.x), std.f32.max(out.3, p.z))
+    }
+    out
+}
+
+pub fn paint_map(track: Track, x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+    let thick: i32 = if w > 100 { 3 } else { 1 }
+    let step: u64 = if w > 100 { 2 } else { 8 }
+    for pass in 0i32..2 {
+        for k in 0..SAMPLES / step {
+            let p = track.samples[k * step]
+            let q = track.samples[(k + 1) * step % SAMPLES]
+            let a = on_map(track, p.x, p.z, x, y, w, h)
+            let b = on_map(track, q.x, q.z, x, y, w, h)
+            for d in 0..thick {
+                let off = d + 1 - pass
+                s.line((a.0 + off).to_f32(), (a.1 + off).to_f32(), (b.0 + off).to_f32(), (b.1 + off).to_f32(), if pass == 0 { BLACK } else { engine.shade(WHITE, 3) })
+            }
+        }
+    }
+    let line = track.samples[0]
+    let at = on_map(track, line.x, line.z, x, y, w, h)
+    s.rect(at.0, at.1 - 2, thick, 5 + thick, engine.shade(RED, 3))
+}

@@ -1,0 +1,218 @@
+/// How a car moves. All cars, the player's included, obey the same rules.
+namespace slip
+
+/// Sideways grip in m/s2: a fixed part, and a part that air pressing on the wings adds.
+pub const GRIP: f32 = 21.0
+pub const DOWNFORCE: f32 = 0.0030
+pub const BRAKES: f32 = 22.0
+pub const BRAKE_DOWNFORCE: f32 = 0.0035
+const TRACTION: f32 = 13.0
+/// Engine power for each kilogram of car.
+const POWER: f32 = 780.0
+const BOOST_POWER: f32 = 230.0
+const DRAG: f32 = 0.00105
+/// The top speed of each gear in m/s.
+const GEARS: [f32; 8] = [20.0, 30.0, 41.0, 52.0, 63.0, 74.0, 85.0, 108.0]
+
+/// How long a gear change takes, in seconds.
+pub const SHIFT: f32 = 0.22
+
+@repr(C) @derive(Copy)
+pub struct Car {
+    pub x: f32 = 0.0
+    pub z: f32 = 0.0
+    pub heading: f32 = 0.0
+    /// Velocity across the ground.
+    pub vx: f32 = 0.0
+    pub vz: f32 = 0.0
+    /// How fast the heading changes.
+    pub spin: f32 = 0.0
+    pub steer: f32 = 0.0
+    pub throttle: f32 = 0.0
+    pub brake: f32 = 0.0
+    /// How well its tyres hold in a turn. 1 is what the bots have.
+    pub hold: f32 = 1.0
+    /// Whether a wheel is on the ridges of a kerb.
+    pub ridges: bool = false
+    pub gear: u32 = 1
+    /// The gear before this one.
+    pub was: u32 = 1
+    /// Engine speed, from 0 to 1.
+    pub revs: f32 = 0.12
+    /// Time left in this gear change, and whether one began since it was last heard.
+    pub shifting: f32 = 0.0
+    pub shifted: bool = false
+    /// How far the wheels have rolled, as an angle.
+    pub roll: f32 = 0.0
+    /// Boost left, from 0 to 1.
+    pub energy: f32 = 1.0
+    pub boosting: bool = false
+    /// The share of drag that the car ahead takes away.
+    pub tow: f32 = 0.0
+    /// The hardest knock since it was last drawn, in m/s.
+    pub knock: f32 = 0.0
+    pub along: f32 = 0.0
+    pub across: f32 = 0.0
+    pub index: u32 = 0
+    /// Counts crossings of the start line, so it is 0 on the grid and 1 on the first lap.
+    pub lap: i32 = 0
+    pub lap_began: f32 = 0.0
+    pub last_lap: f32 = 0.0
+    pub best_lap: f32 = 0.0
+    /// The race time at the flag, or 0.
+    pub finished: f32 = 0.0
+    /// The highest `lap` so far, so driving back and forth over the line counts once.
+    pub counted: i32 = 0
+    /// Seconds added to the finishing time.
+    pub penalty: f32 = 0.0
+    /// Times it left the track, and for how long it has been off now.
+    pub warnings: u32 = 0
+    pub off: f32 = 0.0
+    /// Time until it can be blamed for another collision.
+    pub excused: f32 = 0.0
+    /// How much of the possible pace a computer driver uses, and how far it moves over to pass.
+    pub skill: f32 = 0.9
+    pub dodge: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Controls {
+    /// -1 is full left and 1 is full right.
+    pub steer: f32 = 0.0
+    pub throttle: f32 = 0.0
+    pub brake: f32 = 0.0
+    pub boost: bool = false
+}
+
+/// Speed along the way the car points. Negative in reverse.
+pub fn Car.speed(car: Car) -> f32 {
+    car.vx * std.f32.cos(car.heading) + car.vz * std.f32.sin(car.heading)
+}
+
+/// The gearbox is automatic. It changes up near the top of a gear and down well below it, so it
+/// never flutters between two. Revs climb through each gear and drop at each change.
+priv fn change_gear(mut car: Car, dt: f32) {
+    let speed = std.f32.max(car.speed(), 0.0)
+    let before = car.gear
+    car.shifting = std.f32.max(car.shifting - dt, 0.0)
+    if car.shifting == 0.0 {
+        if car.gear < 8 && speed > GEARS[car.gear.to_u64() - 1] * 0.97 {
+            car.gear += 1
+        } else if car.gear > 1 && speed < GEARS[car.gear.to_u64() - 2] * 0.82 {
+            car.gear -= 1
+        }
+        if car.gear != before {
+            car.was = before
+            car.shifting = SHIFT
+            car.shifted = true
+        }
+    }
+    let share = speed / GEARS[car.gear.to_u64() - 1]
+    // Past first gear the engine only uses the upper part of its range, so spread that part out.
+    let climb = if car.gear == 1 { share } else { (share - 0.5) * 2.0 }
+    let idle = 0.12 + 0.10 * car.throttle
+    let cut = if car.shifting > SHIFT * 0.5 { 0.75 } else { 1.0 }
+    car.revs = engine.approach(car.revs, std.f32.clamp(climb * cut, idle, 1.0), dt * 5.0)
+}
+
+/// 1 on the road, a little less on a kerb, and far less on the grass.
+priv fn surface(across: f32) -> f32 {
+    let out = std.f32.abs(across) - HALF_ROAD
+    if out < 0.6 { 1.0 } else if out < KERB { 0.9 } else { 0.5 }
+}
+
+priv fn grip(speed: f32, surface: f32) -> f32 {
+    surface * std.f32.min(GRIP + DOWNFORCE * speed * speed, 50.0)
+}
+
+/// The fastest turn the car can hold: limited by its wheels when slow, and by grip when fast.
+pub fn Car.sharpest(car: Car) -> f32 {
+    let speed = std.f32.abs(car.speed())
+    std.f32.min(speed * 0.095, car.hold * grip(speed, surface(car.across)) / std.f32.max(speed, 4.0))
+}
+
+pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
+    let on = surface(car.across)
+    let speed = car.speed()
+    car.throttle = controls.throttle
+    car.brake = controls.brake
+    // Hands turn the wheel quickly, but not at once, so that a tap is a nudge. Crossing over is quicker.
+    let hands = if controls.steer * car.steer < 0.0 { 13.0 } else { 7.5 }
+    car.steer = engine.approach(car.steer, controls.steer, dt * hands)
+
+    // Hard braking leaves less grip for turning.
+    let most = car.sharpest() * (1.0 - 0.3 * controls.brake)
+    let backwards = if speed < 0.0 { -1.0 } else { 1.0 }
+    car.spin += (car.steer * most * 1.04 * backwards - car.spin) * std.f32.min(dt * 16.0, 1.0)
+    car.heading = std.f32.rem_euclid(car.heading + car.spin * dt, std.f32.TAU)
+
+    let boosting = controls.boost && car.energy > 0.0 && controls.throttle > 0.5
+    car.boosting = boosting
+    car.energy = std.f32.clamp(car.energy + if boosting { -0.16 * dt } else { (0.012 + 0.09 * controls.brake) * dt }, 0.0, 1.0)
+
+    let cos = std.f32.cos(car.heading)
+    let sin = std.f32.sin(car.heading)
+    let ahead = car.vx * cos + car.vz * sin
+    let aside = car.vz * cos - car.vx * sin
+
+    let power = POWER + if boosting { BOOST_POWER } else { 0.0 }
+    let push = controls.throttle * std.f32.min(TRACTION * on, power / std.f32.max(std.f32.abs(ahead), 1.0))
+    let drag = DRAG * (1.0 - car.tow) * ahead * std.f32.abs(ahead) + if on < 0.6 { ahead * 0.22 } else { ahead * 0.004 }
+    ahead += (push - drag) * dt
+    if controls.brake > 0.0 {
+        if ahead > 0.5 {
+            ahead = std.f32.max(ahead - controls.brake * on * std.f32.min(BRAKES + BRAKE_DOWNFORCE * ahead * ahead, 50.0) * dt, 0.0)
+        } else if controls.throttle == 0.0 {
+            ahead = std.f32.max(ahead - 6.0 * dt, -9.0)
+        }
+    } else if controls.throttle == 0.0 {
+        ahead = engine.approach(ahead, 0.0, 1.5 * dt)
+    }
+    // Tyres stop the car sliding sideways, as far as grip allows.
+    aside = engine.approach(aside, 0.0, car.hold * grip(ahead, on) * dt)
+
+    car.vx = ahead * cos - aside * sin
+    car.vz = ahead * sin + aside * cos
+    car.x += car.vx * dt
+    car.z += car.vz * dt
+    car.roll = std.f32.rem_euclid(car.roll + ahead * dt / 0.36, std.f32.TAU)
+    change_gear(mut car, dt)
+    follow(mut car, track)
+}
+
+/// Updates where the car is on the circuit, and keeps it inside the walls.
+pub fn follow(mut car: Car, track: Track) {
+    let spot = track.locate(car.x, car.z, car.index.to_u64())
+    let limit = WALL - 1.1
+    if std.f32.abs(spot.across) > limit {
+        let s = track.samples[spot.index]
+        let side = if spot.across > 0.0 { 1.0 } else { -1.0 }
+        let over = std.f32.abs(spot.across) - limit
+        // Points from the wall back to the road.
+        let nx = s.dz * side
+        let nz = -s.dx * side
+        car.x += nx * over
+        car.z += nz * over
+        let into = -(car.vx * nx + car.vz * nz)
+        if into > 0.0 {
+            let keep = 1.0 - std.f32.min(into * 0.02, 0.6)
+            car.vx = (car.vx + nx * into * 1.25) * keep
+            car.vz = (car.vz + nz * into * 1.25) * keep
+            car.knock = std.f32.max(car.knock, into)
+        }
+        car.across = limit * side
+    } else {
+        car.across = spot.across
+    }
+    if car.along > track.length * 0.75 && spot.along < track.length * 0.25 {
+        car.lap += 1
+    } else if car.along < track.length * 0.25 && spot.along > track.length * 0.75 {
+        car.lap -= 1
+    }
+    // The outer wheels reach a kerb before the middle of the car does.
+    let out = std.f32.abs(car.across) - HALF_ROAD
+    let kerb = track.samples[spot.index].kerb
+    car.ridges = kerb > 0.0 && out > -0.7 && out < KERB * kerb + 0.7
+    car.along = spot.along
+    car.index = spot.index.to_u32()
+}

@@ -1,0 +1,273 @@
+/// Everything drawn by hand: roadside pixel art, and the car, which is built from blocks.
+namespace slip
+
+/// Turns a letter of the pixel art into a colour.
+pub fn ink(letter: u8) -> u8 {
+    match letter {
+        'k' => BLACK
+        'w' => engine.shade(WHITE, 3)
+        'g' => engine.shade(LEAF, 1)
+        'G' => engine.shade(LEAF, 2)
+        'h' => engine.shade(LEAF, 3)
+        't' => engine.shade(WOOD, 1)
+        'T' => engine.shade(WOOD, 3)
+        'r' => engine.shade(RED, 3)
+        'R' => engine.shade(RED, 1)
+        'y' => engine.shade(YELLOW, 3)
+        'b' => engine.shade(BLUE, 2)
+        'm' => engine.shade(METAL, 1)
+        'M' => engine.shade(METAL, 3)
+        'd' => engine.shade(CARBON, 0)
+        'D' => engine.shade(CARBON, 1)
+        'l' => LIT
+        'p' => PINK
+        'c' => CYAN
+        _ => NOTHING
+    }
+}
+
+pub const PINE: [str; 18] = [
+    "......h......",
+    ".....hG......",
+    ".....hGg.....",
+    "....hGGg.....",
+    "....hGggg....",
+    "...hhGGgg....",
+    ".....GGg.....",
+    "...hhGGGg....",
+    "..hhGGGggg...",
+    "..hGGGGgggg..",
+    "....hGGgg....",
+    "..hhGGGGggg..",
+    ".hhGGGGGgggg.",
+    "hhGGGGGGggggg",
+    "...gGGGggg...",
+    "......Tt.....",
+    "......Tt.....",
+    "......Tt.....",
+]
+
+pub const PALM: [str; 18] = [
+    "...hh.....hh...",
+    ".hhGGh..hhGGh..",
+    "hGg.gGhhGg.gGh.",
+    "Gg...hGGh...gG.",
+    "g..hhGGGGhh..g.",
+    "..hGGggTgGGh...",
+    ".hGg..Tt..gGh..",
+    ".Gg...Tt...gG..",
+    ".g....Tt....g..",
+    "......Tt.......",
+    ".....Tt........",
+    ".....Tt........",
+    ".....Tt........",
+    "....Ttt........",
+    "....Tt.........",
+    "....Tt.........",
+    "...TTt.........",
+    "..hTTthG.......",
+]
+
+pub const BUSH: [str; 6] = [
+    "...hhG....",
+    ".hhGGGhg..",
+    "hGGGGGGGg.",
+    "hGGgGGGggg",
+    "GGggGGgggg",
+    ".gggggggg.",
+]
+
+pub const TOWER: [str; 24] = [
+    ".......cc.......",
+    ".......DD.......",
+    "..DDDDDDDDDDDD..",
+    "..DlDDlDlDDDlD..",
+    "..DDDDDDDDDDDD..",
+    "..DDlDlDDlDDlD..",
+    "..DDDDDDDDDDDD..",
+    "ppppppppppppDD..",
+    "pwpwwpwpwwwpDD..",
+    "ppppppppppppDD..",
+    "..DDDDDDDDDDDD..",
+    "..DlDDDlDlDDDD..",
+    "..DDDDDDDDDDDD..",
+    "..DDDlDDDDlDlD..",
+    "..DDDDDDDDDDDD..",
+    "DDDDDDDDDDDDDDDD",
+    "DdDlDdDlDdDlDdDl",
+    "DDDDDDDDDDDDDDDD",
+    "DlDdDdDlDlDdDlDd",
+    "DDDDDDDDDDDDDDDD",
+    "DdDlDlDdDdDlDdDl",
+    "DDDDDDDDDDDDDDDD",
+    "DcccccDDDDcccccD",
+    "DcccccDDDDcccccD",
+]
+
+pub const BLOCK: [str; 16] = [
+    "DDDDDDDDDDDDDDDDDD",
+    "DlDdDlDlDdDlDdDlDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DdDlDdDlDlDdDlDdDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DlDlDdDdDlDdDdDlDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DdDlDlDdDdDlDlDdDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "cccccccccccccccccc",
+    "ckwwkwkwwkwwkwkkkc",
+    "cccccccccccccccccc",
+    "DDDDDDDDDDDDDDDDDD",
+    "DlllDDlllDDlllDDDD",
+    "DlllDDlllDDlllDkkD",
+    "DDDDDDDDDDDDDDDkkD",
+]
+
+pub const LAMP: [str; 18] = [
+    "llll.....",
+    "lllMMMM..",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    ".....MMmm",
+]
+
+pub const STAND: [str; 16] = [
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "mmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "mkkkkkkkkkkkkkkkkkkkkkkkkkkm",
+    "mkTkwkykTkrkwkTkbkykwkTkrkkm",
+    "mkrkbkwkrkykbkrkwkrkbkykwkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkwkTkrkykwkTkbkrkTkwkrkTkkm",
+    "mkykrkbkwkrkykwkbkykrkwkbkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkTkykwkbkTkrkykTkwkbkTkykkm",
+    "mkwkbkrkykwkbkrkykrkTkwkrkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkrkwkTkrkbkwkTkrkykwkbkTkkm",
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "rrrrwwwwrrrrwwwwrrrrwwwwrrrr",
+    "rrrrwwwwrrrrwwwwrrrrwwwwrrrr",
+]
+
+pub const ARROW_RIGHT: [str; 9] = [
+    "wwwwwwwwwwww",
+    "wrrwwwrrwwww",
+    "wwrrwwwrrwww",
+    "wwwrrwwwrrww",
+    "wwrrwwwrrwww",
+    "wrrwwwrrwwww",
+    "wwwwwwwwwwww",
+    "..m......m..",
+    "..m......m..",
+]
+
+pub const ARROW_LEFT: [str; 9] = [
+    "wwwwwwwwwwww",
+    "wwwwrrwwwrrw",
+    "wwwrrwwwrrww",
+    "wwrrwwwrrwww",
+    "wwwrrwwwrrww",
+    "wwwwrrwwwrrw",
+    "wwwwwwwwwwww",
+    "..m......m..",
+    "..m......m..",
+]
+
+/// Boards that count down to a corner: three arrows, then two, then one where the braking starts.
+pub const ONE_RIGHT: [str; 9] = [
+    "yyyyyy",
+    "ykkyyy",
+    "yykkyy",
+    "yyykky",
+    "yykkyy",
+    "ykkyyy",
+    "yyyyyy",
+    ".m..m.",
+    ".m..m.",
+]
+
+pub const TWO_RIGHT: [str; 9] = [
+    "yyyyyyyyyyy",
+    "ykkyyykkyyy",
+    "yykkyyykkyy",
+    "yyykkyyykky",
+    "yykkyyykkyy",
+    "ykkyyykkyyy",
+    "yyyyyyyyyyy",
+    ".m.......m.",
+    ".m.......m.",
+]
+
+pub const THREE_RIGHT: [str; 9] = [
+    "yyyyyyyyyyyyyyyy",
+    "ykkyyykkyyykkyyy",
+    "yykkyyykkyyykkyy",
+    "yyykkyyykkyyykky",
+    "yykkyyykkyyykkyy",
+    "ykkyyykkyyykkyyy",
+    "yyyyyyyyyyyyyyyy",
+    ".m............m.",
+    ".m............m.",
+]
+
+pub const ONE_LEFT: [str; 9] = [
+    "yyyyyy",
+    "yyykky",
+    "yykkyy",
+    "ykkyyy",
+    "yykkyy",
+    "yyykky",
+    "yyyyyy",
+    ".m..m.",
+    ".m..m.",
+]
+
+pub const TWO_LEFT: [str; 9] = [
+    "yyyyyyyyyyy",
+    "yyykkyyykky",
+    "yykkyyykkyy",
+    "ykkyyykkyyy",
+    "yykkyyykkyy",
+    "yyykkyyykky",
+    "yyyyyyyyyyy",
+    ".m.......m.",
+    ".m.......m.",
+]
+
+pub const THREE_LEFT: [str; 9] = [
+    "yyyyyyyyyyyyyyyy",
+    "yyykkyyykkyyykky",
+    "yykkyyykkyyykkyy",
+    "ykkyyykkyyykkyyy",
+    "yykkyyykkyyykkyy",
+    "yyykkyyykkyyykky",
+    "yyyyyyyyyyyyyyyy",
+    ".m............m.",
+    ".m............m.",
+]
+
+/// The bridge over the start line, with its five lamps.
+pub fn gantry_mesh(lights: u32) -> engine.Mesh {
+    let m = engine.Mesh {}
+    pair(mut m, 0.0, 3.2, 9.6, 0.5, 6.4, 0.5, METAL)
+    block(mut m, 0.0, 6.1, 0.0, 0.6, 1.3, 19.6, CARBON)
+    for i in 0u32..5 {
+        let z = (i.to_f32() - 2.0) * 1.5
+        block(mut m, -0.36, 6.1, z, 0.1, 0.9, 0.9, if i < lights { RED } else { TYRE })
+    }
+    m
+}

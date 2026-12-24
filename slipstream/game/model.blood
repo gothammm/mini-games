@@ -1,0 +1,313 @@
+/// The cars: mid-80s shapes with thin noses, wide wings, bare wheels and open engines.
+namespace slip
+
+pub fn block(mut m: engine.Mesh, x: f32, y: f32, z: f32, long: f32, tall: f32, wide: f32, ramp: u8) {
+    m.box(engine.vec(x, y, z), engine.vec(long, tall, wide), ramp)
+}
+
+/// Both sides of a pair, mirrored across the middle.
+pub fn pair(mut m: engine.Mesh, x: f32, y: f32, z: f32, long: f32, tall: f32, wide: f32, ramp: u8) {
+    block(mut m, x, y, z, long, tall, wide, ramp)
+    block(mut m, x, y, -z, long, tall, wide, ramp)
+}
+
+pub fn hull(mut m: engine.Mesh, x0: f32, low0: f32, high0: f32, half0: f32, x1: f32, low1: f32, high1: f32, half1: f32, ramp: u8) {
+    m.beam(
+        engine.Section { x: x0, low: low0, high: high0, left: -half0, right: half0 },
+        engine.Section { x: x1, low: low1, high: high1, left: -half1, right: half1 },
+        ramp,
+    )
+}
+
+/// How near a car must be, in metres, before its small parts can be told apart.
+pub const DETAIL: f32 = 45.0
+
+// Race numbers, three by five.
+const DIGITS: [str; 9] = [
+    "###.##.##.#####", ".#.##..#..#.###", "##...#.#.#..###", "##...#.#...###.", "#.##.####..#..#",
+    "####..##...###.", ".###..####.####", "###..#.#..#..#.", "####.#####.####",
+]
+
+pub fn car_mesh(car: Car, number: u8, away: f32) -> engine.Mesh {
+    if away > DETAIL { far_mesh(car, number) } else { near_mesh(car, number) }
+}
+
+priv fn near_mesh(car: Car, number: u8) -> engine.Mesh {
+    let body = TEAM + number
+    let trim = TRIM + number
+    let m = engine.Mesh {}
+    m.faces.reserve(560)
+    // Floor, with its edges and the tunnels under the gearbox.
+    block(mut m, -0.2, 0.09, 0.0, 3.0, 0.05, 1.36, CARBON)
+    hull(mut m, -2.04, 0.07, 0.17, 0.46, -1.70, 0.07, 0.12, 0.50, CARBON)
+    for i in 0u64..4 {
+        block(mut m, -2.045, 0.12, i.to_f32() * 0.24 - 0.36, 0.01, 0.09, 0.03, METAL)
+    }
+
+    paint_nose(mut m, body, trim, number)
+    paint_tub(mut m, body, trim, number)
+    paint_engine(mut m, body, trim)
+    paint_rear_wing(mut m, body, trim, number)
+
+    // Suspension: two arms and a pushrod to each wheel, and a driveshaft at the back.
+    for side in [-1.0f32, 1.0] {
+        arm(mut m, 1.85, 0.40, 0.20 * side, 1.55, 0.42, 0.72 * side, METAL)
+        arm(mut m, 1.25, 0.40, 0.28 * side, 1.55, 0.42, 0.72 * side, METAL)
+        arm(mut m, 1.55, 0.52, 0.24 * side, 1.55, 0.26, 0.72 * side, CARBON)
+        arm(mut m, 1.38, 0.46, 0.26 * side, 1.42, 0.38, 0.72 * side, CARBON)
+        arm(mut m, -1.25, 0.46, 0.26 * side, -1.55, 0.44, 0.66 * side, METAL)
+        arm(mut m, -1.90, 0.46, 0.20 * side, -1.55, 0.44, 0.66 * side, METAL)
+        arm(mut m, -1.55, 0.35, 0.22 * side, -1.55, 0.35, 0.66 * side, CARBON)
+        rim_wheel(mut m, -1.55, 0.86 * side, 0.36, 0.44, 0.0, car.roll, side)
+        rim_wheel(mut m, 1.55, 0.86 * side, 0.32, 0.32, car.steer * 0.30, car.roll, side)
+    }
+    m
+}
+
+priv fn paint_nose(mut m: engine.Mesh, body: u8, trim: u8, number: u8) {
+    hull(mut m, 0.95, 0.16, 0.58, 0.32, 1.75, 0.17, 0.46, 0.23, body)
+    hull(mut m, 1.75, 0.17, 0.46, 0.23, 2.40, 0.17, 0.33, 0.14, body)
+    hull(mut m, 2.40, 0.17, 0.33, 0.14, 2.72, 0.18, 0.25, 0.08, trim)
+    // A stripe down the middle, and the number on a white patch for the car ahead to read.
+    slope(mut m, 0.98, 0.585, 1.42, 0.52, 0.09, 0.08, trim)
+    slope(mut m, 1.45, 0.525, 1.98, 0.425, 0.15, 0.12, WHITE)
+    stamp(mut m, number, engine.vec(1.71, 0.485, 0.0), engine.vec(0.0, 0.0, -0.055), engine.vec(-0.075, 0.0140, 0.0), CARBON)
+    // Front wing: a main plane, a raised flap on each side, and end plates.
+    hull(mut m, 2.18, 0.12, 0.17, 0.90, 2.66, 0.08, 0.11, 0.90, body)
+    for side in [-1.0f32, 1.0] {
+        let inner = 0.20 * side
+        let outer = 0.88 * side
+        m.quad(engine.vec(2.28, 0.19, inner), engine.vec(2.28, 0.19, outer), engine.vec(2.02, 0.30, outer), engine.vec(2.02, 0.30, inner), trim)
+        block(mut m, 2.34, 0.20, 0.91 * side, 0.70, 0.24, 0.035, trim)
+        block(mut m, 2.34, 0.21, 0.93 * side, 0.70, 0.07, 0.02, body)
+    }
+}
+
+/// The cockpit with its driver, and the sidepods.
+priv fn paint_tub(mut m: engine.Mesh, body: u8, trim: u8, number: u8) {
+    hull(mut m, 0.42, 0.14, 0.60, 0.36, 0.95, 0.16, 0.58, 0.32, body)
+    hull(mut m, -0.50, 0.12, 0.52, 0.38, 0.42, 0.14, 0.52, 0.37, body)
+    // The rim of the cockpit, around a dark seat.
+    pair(mut m, -0.02, 0.58, 0.33, 0.90, 0.13, 0.08, body)
+    block(mut m, -0.02, 0.53, 0.0, 0.86, 0.02, 0.58, CARBON)
+    // A low windscreen.
+    m.quad(engine.vec(0.66, 0.60, -0.27), engine.vec(0.44, 0.76, -0.22), engine.vec(0.44, 0.76, 0.22), engine.vec(0.66, 0.60, 0.27), METAL)
+    // Shoulders, then a helmet with a stripe and a visor.
+    block(mut m, -0.05, 0.60, 0.0, 0.26, 0.14, 0.46, trim)
+    let shell = if number % 2 == 0 { WHITE } else { YELLOW }
+    hull(mut m, -0.12, 0.68, 0.90, 0.11, -0.02, 0.66, 0.96, 0.14, shell)
+    hull(mut m, -0.02, 0.66, 0.96, 0.14, 0.14, 0.66, 0.92, 0.12, shell)
+    block(mut m, 0.0, 0.945, 0.0, 0.17, 0.05, 0.07, trim)
+    block(mut m, 0.12, 0.83, 0.0, 0.07, 0.08, 0.23, CARBON)
+    block(mut m, 0.0, 0.74, 0.0, 0.29, 0.03, 0.29, trim)
+    // The hoop behind the driver's head, and the headrest.
+    hull(mut m, -0.52, 0.52, 0.80, 0.18, -0.30, 0.52, 0.76, 0.16, body)
+    block(mut m, -0.30, 0.79, 0.0, 0.10, 0.12, 0.20, CARBON)
+    // Mirrors on stalks.
+    for side in [-1.0f32, 1.0] {
+        arm(mut m, 0.52, 0.60, 0.34 * side, 0.50, 0.72, 0.50 * side, CARBON)
+        block(mut m, 0.50, 0.74, 0.55 * side, 0.08, 0.10, 0.17, body)
+        block(mut m, 0.455, 0.74, 0.55 * side, 0.01, 0.07, 0.14, METAL)
+    }
+    for side in [-1.0f32, 1.0] {
+        let inner = 0.36 * side
+        let outer = 0.70 * side
+        // Tapered towards the back, with a dark mouth at the front.
+        pod(mut m, -0.45, 0.12, 0.47, inner, outer, 0.42, 0.12, 0.50, inner, outer, body)
+        pod(mut m, -1.22, 0.12, 0.36, 0.24 * side, 0.46 * side, -0.45, 0.12, 0.47, inner, outer, body)
+        block(mut m, 0.425, 0.31, 0.53 * side, 0.02, 0.28, 0.26, CARBON)
+        block(mut m, 0.44, 0.31, 0.53 * side, 0.02, 0.28, 0.03, METAL)
+        // A band of the second colour along the side, and slats over the radiators.
+        block(mut m, -0.02, 0.20, 0.705 * side, 0.86, 0.09, 0.02, trim)
+        for i in 0u64..4 {
+            block(mut m, 0.12 - i.to_f32() * 0.15, 0.492 - i.to_f32() * 0.005, 0.53 * side, 0.06, 0.02, 0.22, CARBON)
+        }
+    }
+}
+
+/// An open engine: a ribbed cover, intakes, exhausts and the gearbox.
+priv fn paint_engine(mut m: engine.Mesh, body: u8, trim: u8) {
+    hull(mut m, -1.30, 0.40, 0.60, 0.09, -0.52, 0.40, 0.78, 0.18, trim)
+    slope(mut m, -1.28, 0.615, -0.54, 0.785, 0.03, 0.06, body)
+    block(mut m, -0.98, 0.34, 0.0, 0.80, 0.24, 0.50, METAL)
+    hull(mut m, -2.20, 0.24, 0.42, 0.11, -1.38, 0.18, 0.50, 0.19, METAL)
+    for side in [-1.0f32, 1.0] {
+        block(mut m, -0.98, 0.50, 0.19 * side, 0.74, 0.08, 0.11, CARBON)
+        for i in 0u64..4 {
+            block(mut m, -0.70 - i.to_f32() * 0.18, 0.56, 0.19 * side, 0.09, 0.08, 0.09, METAL)
+        }
+        // A turbo, and the pipe that leads out of it.
+        block(mut m, -1.28, 0.32, 0.33 * side, 0.20, 0.20, 0.16, METAL)
+        hull_at(mut m, -1.98, 0.32, 0.42, 0.24 * side, -1.38, 0.28, 0.38, 0.32 * side, 0.05, WOOD)
+        block(mut m, -1.985, 0.37, 0.24 * side, 0.02, 0.07, 0.07, CARBON)
+    }
+    block(mut m, -2.24, 0.34, 0.0, 0.05, 0.14, 0.18, RED)
+}
+
+/// Two planes between end plates, with the number across the back.
+priv fn paint_rear_wing(mut m: engine.Mesh, body: u8, trim: u8, number: u8) {
+    pair(mut m, -2.12, 0.62, 0.10, 0.14, 0.46, 0.03, CARBON)
+    hull(mut m, -2.36, 0.90, 0.94, 0.54, -1.96, 0.82, 0.87, 0.54, trim)
+    hull(mut m, -2.46, 1.12, 1.15, 0.54, -2.30, 0.94, 0.97, 0.54, body)
+    hull(mut m, -2.18, 0.46, 0.49, 0.54, -1.96, 0.42, 0.45, 0.54, CARBON)
+    // The back of the upper plane, where a following car sees it. It leans to catch some light.
+    wing_back(mut m, 0.0, 0.54, body)
+    wing_back(mut m, 0.01, 0.15, WHITE)
+    stamp(mut m, number, engine.vec(-2.535, 1.045, 0.0), engine.vec(0.0, 0.0, 0.042), engine.vec(0.0165, 0.038, 0.0), CARBON)
+    for side in [-1.0f32, 1.0] {
+        block(mut m, -2.22, 0.80, 0.56 * side, 0.68, 0.76, 0.035, body)
+        block(mut m, -2.22, 1.10, 0.58 * side, 0.68, 0.07, 0.01, trim)
+        block(mut m, -2.22, 0.78, 0.58 * side, 0.34, 0.34, 0.01, WHITE)
+        stamp(mut m, number, engine.vec(-2.22, 0.78, 0.59 * side), engine.vec(0.07 * side, 0.0, 0.0), engine.vec(0.0, 0.055, 0.0), CARBON)
+    }
+}
+
+/// A strip up the back of the rear wing, `lift` metres off it and `half` its width.
+priv fn wing_back(mut m: engine.Mesh, lift: f32, half: f32, ramp: u8) {
+    m.quad(engine.vec(-2.56 - lift, 0.93, -half), engine.vec(-2.46 - lift, 1.16, -half), engine.vec(-2.46 - lift, 1.16, half), engine.vec(-2.56 - lift, 0.93, half), ramp)
+}
+
+/// A flat patch on a sloping top.
+priv fn slope(mut m: engine.Mesh, x0: f32, y0: f32, x1: f32, y1: f32, half0: f32, half1: f32, ramp: u8) {
+    m.quad(engine.vec(x0, y0, -half0), engine.vec(x1, y1, -half1), engine.vec(x1, y1, half1), engine.vec(x0, y0, half0), ramp)
+}
+
+/// Half of a pair of sidepods, `inner` to `outer` metres from the middle at each end.
+priv fn pod(mut m: engine.Mesh, x0: f32, low0: f32, high0: f32, inner0: f32, outer0: f32, x1: f32, low1: f32, high1: f32, inner1: f32, outer1: f32, ramp: u8) {
+    m.beam(
+        engine.Section { x: x0, low: low0, high: high0, left: inner0, right: outer0 },
+        engine.Section { x: x1, low: low1, high: high1, left: inner1, right: outer1 },
+        ramp,
+    )
+}
+
+/// A tube with its middle at `z0` and `z1`.
+priv fn hull_at(mut m: engine.Mesh, x0: f32, low0: f32, high0: f32, z0: f32, x1: f32, low1: f32, high1: f32, z1: f32, half: f32, ramp: u8) {
+    pod(mut m, x0, low0, high0, z0 - half, z0 + half, x1, low1, high1, z1 - half, z1 + half, ramp)
+}
+
+/// A thin strut, as an upright strip.
+priv fn arm(mut m: engine.Mesh, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, ramp: u8) {
+    let half = 0.024
+    m.quad(engine.vec(x0, y0 - half, z0), engine.vec(x0, y0 + half, z0), engine.vec(x1, y1 + half, z1), engine.vec(x1, y1 - half, z1), ramp)
+}
+
+/// A race number of flat strips around `at`. `right` and `up` are the size of one cell.
+priv fn stamp(mut m: engine.Mesh, number: u8, at: engine.Vec3, right: engine.Vec3, up: engine.Vec3, ramp: u8) {
+    let digit = DIGITS[number.to_u64() + 1]
+    for row in 0u64..5 {
+        let col: u64 = 0
+        while col < 3 {
+            if digit.byte(row * 3 + col) != '#' {
+                col += 1
+                continue
+            }
+            let end = col
+            while end < 3 && digit.byte(row * 3 + end) == '#' {
+                end += 1
+            }
+            let left = col.to_f32() - 1.5
+            let far = end.to_f32() - 1.5
+            let top = 2.5 - row.to_f32()
+            m.quad(cell(at, right, up, left, top), cell(at, right, up, far, top), cell(at, right, up, far, top - 1.0), cell(at, right, up, left, top - 1.0), ramp)
+            col = end
+        }
+    }
+}
+
+priv fn cell(at: engine.Vec3, right: engine.Vec3, up: engine.Vec3, x: f32, y: f32) -> engine.Vec3 {
+    engine.vec(at.x + right.x * x + up.x * y, at.y + right.y * x + up.y * y, at.z + right.z * x + up.z * y)
+}
+
+/// The middle of a wheel, and which way it points.
+@derive(Copy)
+priv struct Hub { x: f32, z: f32, radius: f32, cos: f32, sin: f32 }
+
+/// A point on a wheel: `spoke` is a direction from its middle, `share` how far along the radius, and
+/// `out` metres along the axle.
+priv fn Hub.at(hub: Hub, spoke: (f32, f32), share: f32, out: f32) -> engine.Vec3 {
+    let along = spoke.0 * hub.radius * share
+    engine.vec(hub.x + along * hub.cos - out * hub.sin, hub.radius + spoke.1 * hub.radius * share, hub.z + along * hub.sin + out * hub.cos)
+}
+
+/// A twelve-sided wheel. Its outer side, away from the car, has a painted ring, a rim and spokes.
+priv fn rim_wheel(mut m: engine.Mesh, x: f32, z: f32, radius: f32, width: f32, steer: f32, roll: f32, side: f32) {
+    let hub = Hub { x, z, radius, cos: std.f32.cos(steer), sin: std.f32.sin(steer) }
+    let half = width * 0.5 * side
+    // The rim sits a little inside the tyre.
+    let sunk = half * 0.86
+    let a = (std.f32.cos(roll), -std.f32.sin(roll))
+    for i in 0u64..12 {
+        let turn = roll + (i + 1).to_f32() * std.f32.TAU / 12.0
+        let b = (std.f32.cos(turn), -std.f32.sin(turn))
+        // The tread, with rounded shoulders.
+        m.quad(hub.at(a, 1.0, half * 0.8), hub.at(b, 1.0, half * 0.8), hub.at(b, 1.0, -half * 0.8), hub.at(a, 1.0, -half * 0.8), TYRE)
+        m.quad(hub.at(a, 1.0, half * 0.8), hub.at(b, 1.0, half * 0.8), hub.at(b, 0.9, half), hub.at(a, 0.9, half), TYRE)
+        m.quad(hub.at(a, 1.0, -half * 0.8), hub.at(b, 1.0, -half * 0.8), hub.at(b, 0.0, -half), hub.at(b, 0.0, -half), TYRE)
+        // Lettering on the tyre wall shows it turning.
+        m.quad(hub.at(a, 0.9, half), hub.at(b, 0.9, half), hub.at(b, 0.62, half), hub.at(a, 0.62, half), if i % 6 == 0 { YELLOW } else { TYRE })
+        m.quad(hub.at(a, 0.62, half), hub.at(b, 0.62, half), hub.at(b, 0.52, sunk), hub.at(a, 0.52, sunk), METAL)
+        m.quad(hub.at(a, 0.52, sunk), hub.at(b, 0.52, sunk), hub.at(b, 0.0, sunk), hub.at(b, 0.0, sunk), if i % 3 == 0 { CARBON } else { METAL })
+        a = b
+    }
+}
+
+/// The same car far away, where small parts would only flicker.
+priv fn far_mesh(car: Car, number: u8) -> engine.Mesh {
+    let body = TEAM + number
+    let trim = TRIM + number
+    let m = engine.Mesh {}
+    hull(mut m, 0.7, 0.14, 0.60, 0.36, 2.35, 0.16, 0.34, 0.15, body)
+    hull(mut m, 2.35, 0.16, 0.34, 0.15, 2.70, 0.16, 0.24, 0.10, trim)
+    hull(mut m, 0.7, 0.58, 0.615, 0.09, 2.35, 0.33, 0.355, 0.05, trim)
+    pair(mut m, 1.30, 0.40, 0.42, 0.07, 0.04, 0.50, METAL)
+    block(mut m, 2.45, 0.13, 0.0, 0.42, 0.05, 1.75, trim)
+    pair(mut m, 2.42, 0.22, 0.88, 0.55, 0.24, 0.05, body)
+    pair(mut m, 1.55, 0.34, 0.45, 0.10, 0.05, 0.60, CARBON)
+    hull(mut m, -0.45, 0.12, 0.62, 0.38, 0.7, 0.14, 0.60, 0.36, body)
+    block(mut m, -0.2, 0.10, 0.0, 3.0, 0.06, 1.30, CARBON)
+    hull(mut m, -1.25, 0.12, 0.44, 0.62, 0.35, 0.12, 0.50, 0.70, body)
+    pair(mut m, 0.36, 0.32, 0.54, 0.04, 0.26, 0.28, CARBON)
+    hull(mut m, -1.7, 0.30, 0.54, 0.12, -0.45, 0.30, 0.78, 0.20, trim)
+    block(mut m, -1.55, 0.28, 0.0, 0.7, 0.26, 0.50, METAL)
+    block(mut m, 0.01, 0.80, 0.0, 0.27, 0.32, 0.27, if number % 2 == 0 { WHITE } else { YELLOW })
+    block(mut m, 0.19, 0.76, 0.0, 0.06, 0.10, 0.22, CARBON)
+    block(mut m, -1.60, 0.34, 0.0, 0.10, 0.06, 1.30, CARBON)
+    block(mut m, -2.15, 0.55, 0.0, 0.12, 0.60, 0.10, CARBON)
+    block(mut m, -2.20, 0.92, 0.0, 0.46, 0.07, 1.06, trim)
+    wing_back(mut m, 0.0, 0.54, body)
+    wing_back(mut m, 0.02, 0.15, WHITE)
+    pair(mut m, -2.20, 0.80, 0.55, 0.62, 0.48, 0.04, body)
+    block(mut m, -2.42, 0.42, 0.0, 0.05, 0.12, 0.16, RED)
+    wheel(mut m, -1.55, 0.84, 0.35, 0.42, 0.0, car.roll)
+    wheel(mut m, -1.55, -0.84, 0.35, 0.42, 0.0, car.roll)
+    wheel(mut m, 1.55, 0.86, 0.32, 0.32, car.steer * 0.30, car.roll)
+    wheel(mut m, 1.55, -0.86, 0.32, 0.32, car.steer * 0.30, car.roll)
+    m
+}
+
+/// An eight-sided wheel. Two light spokes on the hub show it turning.
+priv fn wheel(mut m: engine.Mesh, x: f32, z: f32, radius: f32, width: f32, steer: f32, roll: f32) {
+    let cos = std.f32.cos(steer)
+    let sin = std.f32.sin(steer)
+    for i in 0u64..8 {
+        let a = -(i.to_f32() * std.f32.TAU / 8.0 + roll)
+        let b = a - std.f32.TAU / 8.0
+        let ax = std.f32.cos(a) * radius
+        let ay = std.f32.sin(a) * radius + radius
+        let bx = std.f32.cos(b) * radius
+        let by = std.f32.sin(b) * radius + radius
+        let half = width * 0.5
+        let near_a = engine.vec(x + ax * cos + half * sin, ay, z + ax * sin - half * cos)
+        let near_b = engine.vec(x + bx * cos + half * sin, by, z + bx * sin - half * cos)
+        let far_a = engine.vec(x + ax * cos - half * sin, ay, z + ax * sin + half * cos)
+        let far_b = engine.vec(x + bx * cos - half * sin, by, z + bx * sin + half * cos)
+        let hub_near = engine.vec(x + half * sin, radius, z - half * cos)
+        let hub_far = engine.vec(x - half * sin, radius, z + half * cos)
+        m.quad(near_a, near_b, far_b, far_a, TYRE)
+        let side = if i % 4 == 0 { METAL } else { TYRE }
+        m.quad(hub_near, near_a, near_b, near_b, side)
+        m.quad(hub_far, far_a, far_b, far_b, side)
+    }
+}
+

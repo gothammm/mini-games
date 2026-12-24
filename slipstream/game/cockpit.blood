@@ -1,0 +1,419 @@
+/// The view from the driver's seat, painted by hand as one solid cabin: front tyres, bodywork,
+/// cowl with its mirrors, dials, steering wheel and gearbox.
+namespace slip
+
+const MID: i32 = 160
+/// The middle of the steering wheel, and the inside and outside of its rim.
+const HUB_Y: i32 = 238
+const RIM_IN: f32 = 80.0
+const RIM_OUT: f32 = 94.0
+/// How far the wheel turns at full lock, in radians.
+const TURN: f32 = 0.75
+
+pub fn paint_cockpit(race: Race, car: Car, mut s: engine.Screen) {
+    paint_tyre(car, 22, -1, mut s)
+    paint_tyre(car, 298, 1, mut s)
+    paint_body(mut s)
+    paint_mirror(race, car, 3, mut s)
+    paint_mirror(race, car, 253, mut s)
+    paint_cowl(car, mut s)
+    paint_binnacle(car, mut s)
+    paint_lamps(race, car, mut s)
+    paint_wheel(car, mut s)
+    paint_boost_panel(car, mut s)
+    paint_gearbox(car, mut s)
+}
+
+/// Picks between two neighbouring shades in a checker, for a tone half way between.
+priv fn blend(ramp: u8, tone: f32, x: i32, y: i32) -> u8 {
+    let level = std.f32.clamp(tone, 0.0, 3.0)
+    let low = level.to_u8()
+    let part = level - low.to_f32()
+    let up = part > 0.75 || part > 0.25 && (x + y) % 2 == 0
+    engine.shade(ramp, if up && low < 3 { low + 1 } else { low })
+}
+
+/// A front tyre with rolling tread, joined to the car by its suspension.
+priv fn paint_tyre(car: Car, x: i32, side: i32, mut s: engine.Screen) {
+    // Wishbones run from the hub to the body.
+    for k in 0i32..3 {
+        let to = (x - side * 62).to_f32()
+        s.line(x.to_f32(), (180 + k).to_f32(), to, (171 + k).to_f32(), engine.shade(METAL, if k == 0 { 3 } else { 1 }))
+        s.line(x.to_f32(), (192 + k).to_f32(), to, (196 + k).to_f32(), engine.shade(METAL, if k == 0 { 2 } else { 0 }))
+    }
+    for row in 144 * s.unit..226 * s.unit {
+        let y = s.units(row)
+        // Seen from behind and above, a tyre is a drum: brightest where it faces the sky.
+        let around = (y - 144.0) / 82.0
+        let round = 5.0 - std.f32.clamp(std.f32.min(y - 143.0, 226.0 - y), 0.0, 5.0)
+        let left = x.to_f32() - 24.0 + round + car.steer * (185.0 - y) * 0.22
+        let wide = 48.0 - 2.0 * round
+        let tone = 2.6 - around * 2.9
+        let groove = std.f32.rem_euclid(around * 9.0 - car.roll * 5.0, 1.0) < 0.22
+        for col in (left * s.unit.to_f32()).to_i32()..((left + wide) * s.unit.to_f32()).to_i32() {
+            let across = s.units(col) - left
+            let edge = across < 2.5 || across > wide - 3.5
+            let along = std.f32.rem_euclid(across, 12.0)
+            let rib = along > 5.5 && along < 6.5
+            let color = if edge { blend(TYRE, tone - 1.4, col, row) } else if rib || groove && along > 1.5 { engine.shade(TYRE, 0) } else { blend(TYRE, tone, col, row) }
+            s.dab(col, row, color)
+        }
+    }
+}
+
+/// The top edge of the bodywork beside the cowl, `out` units from the middle.
+priv fn body_top(out: f32) -> f32 {
+    if out < 104.0 { 166.0 + (out - 78.0) * 0.23 } else { 172.0 + (out - 104.0) * 0.5 }
+}
+
+/// The cabin sides: painted metal on top, a bright lip, then the dark inside with its ribs.
+priv fn paint_body(mut s: engine.Screen) {
+    let unit = s.unit
+    for col in -s.side * unit..(engine.WIDTH + s.side) * unit {
+        let out = std.f32.abs(s.units(col) - 159.5)
+        let top = (body_top(std.f32.max(out, 78.0)) * unit.to_f32()).to_i32()
+        if out < 70.0 {
+            continue
+        }
+        for row in top - unit..s.height {
+            let down = (row - top).to_f32() / unit.to_f32()
+            let color = if down < 0.0 || down >= 14.0 && down < 15.0 {
+                BLACK
+            } else if down < 2.0 {
+                engine.shade(TEAM, 3)
+            } else if down < 12.0 {
+                blend(TEAM, 2.6 - down * 0.16, col, row)
+            } else if down < 14.0 {
+                engine.shade(WHITE, if down < 13.0 { 3 } else { 1 })
+            } else {
+                blend(CARBON, 1.7 - (down - 15.0) * 0.022, col, row)
+            }
+            s.dab(col, row, color)
+        }
+    }
+    // Rivets along both sides.
+    for k in 0i32..12 {
+        let out = 84 + k * 13
+        let y = body_top(out.to_f32()).to_i32() + 5
+        for x in [MID + out, MID - 1 - out] {
+            s.rect(x, y, 2, 2, engine.shade(TEAM, 0))
+            s.put(x, y, engine.shade(WHITE, 2))
+        }
+    }
+}
+
+/// The view behind, in a mirror bolted to the cowl.
+priv fn paint_mirror(race: Race, car: Car, x: i32, mut s: engine.Screen) {
+    let y: i32 = 132
+    // The bracket: ribbed, and dark underneath.
+    let from: i32 = if x < MID { x + 63 } else { x - 22 }
+    for col in from..from + 23 {
+        let ribbed = (col - from) % 4 < 2
+        s.rect(col, y + 5, 1, 13, engine.shade(TEAM, if ribbed { 2 } else { 0 }))
+        s.put(col, y + 4, engine.shade(TEAM, 3))
+        s.rect(col, y + 18, 1, 2, BLACK)
+    }
+    s.rect(x - 3, y - 3, 70, 34, BLACK)
+    s.rect(x - 2, y - 2, 68, 32, engine.shade(TEAM, 2))
+    s.rect(x - 2, y - 2, 68, 1, engine.shade(TEAM, 3))
+    s.rect(x - 2, y - 2, 1, 32, engine.shade(TEAM, 3))
+    s.rect(x - 2, y + 28, 68, 2, engine.shade(TEAM, 1))
+    s.rect(x, y, 64, 28, BLACK)
+    paint_world(race, mirror_camera(car, x, y, s.side, s.unit), false, mut s)
+    // A glint across one corner of the glass.
+    for k in 0i32..7 {
+        s.put(x + 8 - k, y + 2 + k, engine.shade(WHITE, 3))
+        s.put(x + 11 - k, y + 2 + k, engine.shade(WHITE, 2))
+    }
+}
+
+/// What a mirror sees from its own place on the car: backwards, turned a little outwards, with the
+/// car's own rear wheel and wing at its inner edge.
+priv fn mirror_camera(car: Car, x: i32, y: i32, wing: i32, unit: i32) -> engine.Camera {
+    let side: f32 = if x < MID { -1.0 } else { 1.0 }
+    let cos = std.f32.cos(car.heading)
+    let sin = std.f32.sin(car.heading)
+    engine.Camera {
+        at: engine.vec(car.x + cos * 0.5 - sin * side * 0.95, 1.05, car.z + sin * 0.5 + cos * side * 0.95)
+        heading: car.heading + std.f32.PI - side * 0.14, focal: 66.0 * unit.to_f32(), horizon: (y.to_f32() + 11.0) * unit.to_f32()
+        left: (x + 1 + wing) * unit, top: (y + 1) * unit, right: (x + 63 + wing) * unit, bottom: (y + 27) * unit, mirror: true
+    }
+}
+
+/// The hump in front of the driver, with the speed, the shift lights and three warning lamps.
+priv fn paint_cowl(car: Car, mut s: engine.Screen) {
+    for col in (MID - 80) * s.unit..(MID + 80) * s.unit {
+        // Rounded shoulders.
+        let over = std.f32.max(std.f32.abs(s.units(col) - 159.5) - 66.0, 0.0)
+        let edge = ((130.0 + over * over / 9.0) * s.unit.to_f32()).to_i32()
+        for row in edge - s.unit..s.height {
+            let down = (row - edge).to_f32() / s.unit.to_f32()
+            let color = if down < 0.0 { BLACK } else if down < 1.0 { engine.shade(WHITE, 3) } else if down < 2.0 { engine.shade(METAL, 2) } else { blend(METAL, 1.5 - (s.units(row) - 130.0) * 0.022, col, row) }
+            s.dab(col, row, color)
+        }
+    }
+    // Speed, in a sunken frame.
+    sunken(98, 135, 32, 13, mut s)
+    let speed = kmh(car)
+    let padded = if speed.len() == 1 { "00$speed" } else if speed.len() == 2 { "0$speed" } else { speed }
+    s.text(106, 138, padded, engine.shade(RED, 3), 1)
+    // Shift lights.
+    sunken(133, 135, 66, 13, mut s)
+    for i in 0i32..12 {
+        let on = car.shifting > 0.0 || car.revs > 0.30 + i.to_f32() * 0.057
+        let ramp = if i < 5 { LEAF } else if i < 9 { YELLOW } else { RED }
+        let color = if car.shifting > 0.0 { engine.shade(WHITE, 3) } else if on { engine.shade(ramp, 3) } else { engine.shade(ramp, 0) }
+        s.rect(136 + i * 5, 138, 4, 7, color)
+        if on {
+            s.rect(136 + i * 5, 138, 4, 1, engine.shade(WHITE, 3))
+        }
+    }
+    // One lamp for each time off the track; the third brings the penalty.
+    for i in 0i32..3 {
+        let on = i.to_u32() < car.warnings % 3 || car.off > 0.0
+        sunken(202 + i * 9, 135, 8, 13, mut s)
+        s.rect(204 + i * 9, 137, 4, 9, engine.shade(YELLOW, if on { 3 } else { 0 }))
+        s.rect(204 + i * 9, 137, 4, 1, engine.shade(YELLOW, if on { 3 } else { 1 }))
+    }
+}
+
+/// A black window set into the panel: shaded above, lit below.
+priv fn sunken(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+    s.rect(x, y, w, h, engine.shade(METAL, 0))
+    s.rect(x + 1, y + h - 1, w - 1, 1, engine.shade(WHITE, 3))
+    s.rect(x + w - 1, y + 1, 1, h - 1, engine.shade(WHITE, 2))
+    s.rect(x + 1, y + 1, w - 2, h - 2, BLACK)
+}
+
+/// The instrument panel inside the steering wheel.
+priv fn paint_binnacle(car: Car, mut s: engine.Screen) {
+    for row in 150 * s.unit..240 * s.unit {
+        for col in (MID - 80) * s.unit..(MID + 81) * s.unit {
+            let dx = s.units(col) - MID.to_f32()
+            let dy = s.units(row) - HUB_Y.to_f32()
+            if dx * dx + dy * dy < 81.0 * 81.0 {
+                s.dab(col, row, blend(GREY, 1.35 - (dy + 80.0) * 0.012 - std.f32.abs(dx) * 0.004, col, row))
+            }
+        }
+    }
+    // Speed on the left, boost on the right, and the big rev counter over both.
+    dial(110, 207, 20, mut s)
+    for i in 0u64..15 {
+        mark(110, 207, 20, i.to_f32() / 14.0, if i % 2 == 0 { 4.0 } else { 2.0 }, engine.shade(YELLOW, 3), mut s)
+    }
+    s.engrave(110, 213, "KMH", engine.shade(WHITE, 2))
+    needle(110, 207, 14.0, std.f32.abs(car.speed()) * 3.6 / 350.0, mut s)
+
+    dial(210, 207, 20, mut s)
+    for i in 0u64..11 {
+        mark(210, 207, 20, i.to_f32() / 10.0, if i % 5 == 0 { 4.0 } else { 2.0 }, if i < 3 { engine.shade(RED, 3) } else { CYAN }, mut s)
+    }
+    s.engrave(210, 213, "BOOST", engine.shade(WHITE, 2))
+    needle(210, 207, 14.0, car.energy, mut s)
+
+    dial(MID, 189, 31, mut s)
+    for i in 0u64..85 {
+        // The red zone.
+        if i > 70 {
+            mark(MID, 189, 31, i.to_f32() / 84.0, 3.0, engine.shade(RED, 3), mut s)
+        }
+    }
+    for i in 0u64..13 {
+        let at = i.to_f32() / 12.0
+        mark(MID, 189, 31, at, 4.0, engine.shade(YELLOW, 3), mut s)
+        if i > 0 {
+            let a = angle_of(at)
+            s.engrave(MID + (std.f32.cos(a) * 20.5).to_i32(), 187 + (std.f32.sin(a) * 20.5).to_i32(), "$i", engine.shade(if i > 10 { RED } else { YELLOW }, 3))
+        }
+    }
+    s.engrave(MID, 178, "RPM", engine.shade(WHITE, 1))
+    needle(MID, 189, 25.0, car.revs, mut s)
+}
+
+/// Dials run from lower left, over the top, to lower right.
+priv fn angle_of(value: f32) -> f32 {
+    2.36 + 4.71 * value
+}
+
+/// An empty dial: a turned metal bezel, lit from above, round a black face.
+priv fn dial(x: i32, y: i32, radius: i32, mut s: engine.Screen) {
+    let r = radius.to_f32()
+    for row in (y - radius) * s.unit..(y + radius + 1) * s.unit {
+        for col in (x - radius) * s.unit..(x + radius + 1) * s.unit {
+            let dx = s.units(col) - x.to_f32()
+            let dy = s.units(row) - y.to_f32()
+            let away = std.f32.sqrt(dx * dx + dy * dy)
+            if away <= r {
+                let bezel = away > r - 3.0 && away <= r - 1.0
+                s.dab(col, row, if bezel { blend(METAL, 2.0 - (dx + dy) / r * 1.1, col, row) } else { BLACK })
+            }
+        }
+    }
+}
+
+priv fn mark(x: i32, y: i32, radius: i32, value: f32, long: f32, color: u8, mut s: engine.Screen) {
+    let a = angle_of(value)
+    let far = radius.to_f32() - 3.5
+    s.line(x.to_f32() + std.f32.cos(a) * (far - long + 1.0), y.to_f32() + std.f32.sin(a) * (far - long + 1.0), x.to_f32() + std.f32.cos(a) * far, y.to_f32() + std.f32.sin(a) * far, color)
+}
+
+priv fn needle(x: i32, y: i32, long: f32, value: f32, mut s: engine.Screen) {
+    let a = angle_of(std.f32.clamp(value, 0.0, 1.0))
+    let cos = std.f32.cos(a)
+    let sin = std.f32.sin(a)
+    let cx = x.to_f32()
+    let cy = y.to_f32()
+    // Two pixels thick near the pin, and a stub behind it.
+    s.line(cx - sin, cy + cos, cx + cos * long * 0.6 - sin * 0.5, cy + sin * long * 0.6 + cos * 0.5, engine.shade(RED, 3))
+    s.line(cx - cos * 5.0, cy - sin * 5.0, cx + cos * long, cy + sin * long, engine.shade(WHITE, 3))
+    s.disc(x, y, 3, engine.shade(METAL, 1))
+    s.disc(x, y, 2, engine.shade(METAL, 3))
+    s.put(x, y, BLACK)
+}
+
+/// Green on the left while another car gives a tow. Red on the right for a penalty.
+priv fn paint_lamps(race: Race, car: Car, mut s: engine.Screen) {
+    lamp(61, 187, LEAF, car.tow > 0.03, "TOW", mut s)
+    lamp(258, 187, RED, car.penalty > 0.0 && (race.note_left == 0.0 || (race.clock * 6.0).to_i32() % 2 == 0), "PEN", mut s)
+}
+
+priv fn lamp(x: i32, y: i32, ramp: u8, on: bool, words: str, mut s: engine.Screen) {
+    s.disc(x, y, 6, BLACK)
+    s.disc(x, y, 5, engine.shade(METAL, 3))
+    s.disc(x, y, 4, engine.shade(ramp, if on { 3 } else { 0 }))
+    s.rect(x - 2, y - 2, 2, 2, engine.shade(if on { WHITE } else { ramp }, if on { 3 } else { 1 }))
+    s.engrave(x, y + 8, words, engine.shade(WHITE, 2))
+}
+
+/// The steering wheel: a thick stitched rim that frames the dials, and drilled spokes.
+priv fn paint_wheel(car: Car, mut s: engine.Screen) {
+    let turn = car.steer * TURN + judder(car) * 0.05
+    let cos = std.f32.cos(turn)
+    let sin = std.f32.sin(turn)
+    for y in 142 * s.unit..240 * s.unit {
+        for x in (MID - 96) * s.unit..(MID + 97) * s.unit {
+            let dx = s.units(x) - MID.to_f32()
+            let dy = s.units(y) - HUB_Y.to_f32()
+            let away = std.f32.sqrt(dx * dx + dy * dy)
+            if away > RIM_OUT + 1.5 {
+                continue
+            }
+            // Where this pixel is on the wheel itself.
+            let wx = dx * cos + dy * sin
+            let wy = dy * cos - dx * sin
+            if away >= RIM_IN - 1.0 {
+                if away < RIM_IN || away > RIM_OUT {
+                    s.dab(x, y, BLACK)
+                } else {
+                    // Leather over a round tube, lit from above.
+                    let tube = (away - RIM_IN) / (RIM_OUT - RIM_IN) * 2.0 - 1.0
+                    let lit = std.f32.sqrt(std.f32.max(1.0 - tube * tube, 0.0)) * 1.5 + tube * 0.9 * -dy / away - 0.35
+                    let around = std.f32.atan2(wx, -wy)
+                    let seam = std.f32.abs(tube + 0.45) < 0.09 && std.f32.rem_euclid(around * 26.0, 1.0) < 0.55
+                    let marker = std.f32.abs(around) < 0.045
+                    let color = if marker {
+                        engine.shade(RED, if std.f32.abs(tube) < 0.5 { 3 } else { 2 })
+                    } else if std.f32.abs(std.f32.abs(around) - 0.72) < 0.02 || std.f32.abs(std.f32.abs(around) - 1.28) < 0.02 {
+                        // Rings where the ribbed hand grips begin and end.
+                        engine.shade(METAL, if lit > 0.8 { 3 } else { 1 })
+                    } else if std.f32.abs(std.f32.abs(around) - 1.0) < 0.26 && std.f32.rem_euclid(around * 22.0, 1.0) < 0.3 {
+                        engine.shade(TYRE, 0)
+                    } else if seam {
+                        engine.shade(METAL, 2)
+                    } else {
+                        blend(TYRE, lit, x, y)
+                    }
+                    s.dab(x, y, color)
+                }
+            } else if std.f32.abs(wy + 2.0) < 7.0 && away > 18.0 {
+                // The spokes reach left and right, with three holes in each.
+                let hole = std.f32.rem_euclid(std.f32.abs(wx) - 25.0, 18.0) - 9.0
+                let from_hole = hole * hole + (wy + 2.0) * (wy + 2.0)
+                if from_hole > 17.0 || std.f32.abs(wx) > 77.0 {
+                    let rim = wy + 2.0
+                    let color = if std.f32.abs(rim) > 6.0 { BLACK } else if rim < -4.5 || from_hole < 25.0 && rim > 0.0 { engine.shade(METAL, 3) } else { blend(METAL, 1.9 - rim * 0.12, x, y) }
+                    s.dab(x, y, color)
+                }
+            } else if away <= 19.0 {
+                // The hub: a padded button in the car's colour inside a bolted ring.
+                let bolt = std.f32.rem_euclid(std.f32.atan2(wy, wx) * 0.9549297, 1.0)
+                let color = if away > 18.0 { BLACK } else if away > 12.5 {
+                    if std.f32.abs(away - 15.5) < 1.5 && std.f32.abs(bolt - 0.5) < 0.11 { BLACK } else { blend(METAL, 2.6 + dy * 0.05, x, y) }
+                } else if away > 11.5 { BLACK } else { blend(TEAM, 2.4 - (dy + 8.0) * 0.08, x, y) }
+                s.dab(x, y, color)
+            }
+        }
+    }
+}
+
+/// Boost left, as a stack of cells beside its switch.
+priv fn paint_boost_panel(car: Car, mut s: engine.Screen) {
+    metal_plate(4, 214, 50, 24, mut s)
+    s.engrave(23, 217, "BOOST", BLACK)
+    for i in 0i32..8 {
+        let on = car.energy * 8.0 > i.to_f32() + 0.2
+        s.rect(8 + i * 4, 225, 3, 9, if on { if i < 2 { engine.shade(RED, 3) } else { CYAN } } else { BLACK })
+        s.rect(8 + i * 4, 225, 3, 1, engine.shade(CARBON, 0))
+    }
+    s.rect(43, 218, 7, 17, BLACK)
+    let up = car.boosting
+    s.rect(44, if up { 219 } else { 227 }, 5, 7, engine.shade(RED, 3))
+    s.rect(44, if up { 219 } else { 227 }, 5, 1, engine.shade(WHITE, 3))
+    s.rect(44, if up { 225 } else { 233 }, 5, 1, engine.shade(RED, 1))
+}
+
+/// A brushed metal plate with a screw in each corner.
+priv fn metal_plate(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+    s.rect(x - 1, y - 1, w + 2, h + 2, BLACK)
+    for row in y..y + h {
+        for col in x..x + w {
+            s.put(col, row, blend(METAL, 2.5 - (row - y).to_f32() * 0.022 + if row % 3 == 0 { 0.2 } else { 0.0 }, col, row))
+        }
+    }
+    s.rect(x, y, w, 1, engine.shade(WHITE, 3))
+    s.rect(x, y, 1, h, engine.shade(WHITE, 3))
+    s.rect(x, y + h - 1, w, 1, engine.shade(METAL, 0))
+    s.rect(x + w - 1, y, 1, h, engine.shade(METAL, 0))
+    for cx in [x + 2, x + w - 3] {
+        for cy in [y + 2, y + h - 3] {
+            s.put(cx, cy, BLACK)
+        }
+    }
+}
+
+/// Where the lever sits for a gear: odd gears at the top, even ones below, in four columns.
+priv fn slot(gear: u32) -> (f32, f32) {
+    (274.0 + ((gear - 1) / 2).to_f32() * 11.0, if gear % 2 == 1 { 212.0 } else { 232.0 })
+}
+
+/// The gearbox: a gate with a slot for each gear. The lever moves through it by itself.
+priv fn paint_gearbox(car: Car, mut s: engine.Screen) {
+    metal_plate(265, 202, 51, 37, mut s)
+    s.rect(272, 221, 38, 4, BLACK)
+    for i in 0u32..4 {
+        let x = 272 + i.to_i32() * 11
+        s.rect(x, 210, 5, 25, BLACK)
+        s.rect(x + 5, 211, 1, 10, engine.shade(WHITE, 3))
+        s.rect(x + 5, 225, 1, 10, engine.shade(WHITE, 3))
+        s.engrave(x + 2, 204, "${i * 2 + 1}", if car.gear == i * 2 + 1 { engine.shade(RED, 2) } else { BLACK })
+    }
+    // Out of the old slot, across, and into the new one.
+    let from: (f32, f32) = slot(car.was)
+    let to: (f32, f32) = slot(car.gear)
+    let t = 1.0 - car.shifting / SHIFT
+    let spot: (f32, f32) = if t < 0.3 {
+        (from.0, std.f32.lerp(from.1, 222.0, t / 0.3))
+    } else if t < 0.6 {
+        (std.f32.lerp(from.0, to.0, (t - 0.3) / 0.3), 222.0)
+    } else {
+        (to.0, std.f32.lerp(222.0, to.1, std.f32.min((t - 0.6) / 0.4, 1.0)))
+    }
+    let x = spot.0.to_i32()
+    let y = spot.1.to_i32()
+    s.disc(x + 1, y + 2, 6, engine.shade(METAL, 0))
+    s.disc(x, y, 6, BLACK)
+    s.disc(x, y, 5, engine.shade(RED, 2))
+    s.disc(x - 1, y - 1, 3, engine.shade(RED, 3))
+    s.rect(x - 3, y - 3, 2, 2, engine.shade(WHITE, 3))
+    s.engrave(x + 1, y - 1, "${car.gear}", engine.shade(WHITE, 3))
+}

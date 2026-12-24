@@ -1,0 +1,32 @@
+namespace slip
+
+/// The furthest a model reaches back, forward, up and to the right.
+priv fn reach(mesh: engine.Mesh) -> (f32, f32, f32, f32) {
+    let out: (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0)
+    for face in mesh.faces {
+        for p in [face.a, face.b, face.c, face.d] {
+            out = (std.f32.min(out.0, p.x), std.f32.max(out.1, p.x), std.f32.max(out.2, p.y), std.f32.max(out.3, p.z))
+        }
+    }
+    out
+}
+
+test "a car keeps its size when its small parts come into view" {
+    for number in 0u8..8 {
+        let near = car_mesh(Car {}, number, DETAIL - 1.0)
+        let far = car_mesh(Car {}, number, DETAIL + 1.0)
+        assert near.faces.len() > far.faces.len() * 2
+        let a = reach(near)
+        let b = reach(far)
+        assert std.f32.abs(a.0 - b.0) < 0.15 && std.f32.abs(a.1 - b.1) < 0.15
+        assert std.f32.abs(a.2 - b.2) < 0.15 && std.f32.abs(a.3 - b.3) < 0.15
+    }
+}
+
+test "no part of a car is below the road" {
+    for face in car_mesh(Car { steer: 1.0, roll: 0.7 }, 3, 5.0).faces {
+        for p in [face.a, face.b, face.c, face.d] {
+            assert p.y > -0.01
+        }
+    }
+}

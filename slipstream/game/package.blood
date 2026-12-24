@@ -1,0 +1,8 @@
+/// The game: circuits, cars, rivals, rules, menus and pictures. `web.blood` is all the page can call.
+Package {
+    name: "slipstream"
+    deps: [Dep { name: "engine", source: .Path { path: "../engine" } }]
+    ffi: Ffi {
+        symbols: ["game_size", "screen_size", "game_start", "game_step", "game_point", "game_fit", "game_rows", "game_draw", "game_place", "game_sound"]
+    }
+}
