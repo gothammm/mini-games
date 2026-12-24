@@ -35,3 +35,26 @@ test "the melody fits its chords on the first beat of every bar" {
         assert above == 0 || above == third || above == 7
     }
 }
+
+test "the note on the title turns the music off and on, by keys and by tapping" {
+    let games = [Game {}]
+    open(mut games[0])
+    let at = place(TITLE, 2)
+    point(mut games[0], at.x + at.w / 2, at.y + at.h / 2)
+    assert games[0].quiet && games[0].screen == TITLE
+    let _ = listen(mut games, 1.5)
+    assert listen(mut games, 0.2).0 == 0.0
+    // It stays off in the other menus.
+    games[0].screen = CHOOSE
+    assert listen(mut games, 0.2).0 == 0.0
+    games[0].screen = TITLE
+    for key in [engine.LEFT, engine.RIGHT, engine.ENTER] {
+        assert games[0].quiet
+        step(mut games[0], key, 0.01)
+        step(mut games[0], 0, 0.01)
+        assert games[0].screen == TITLE
+        assert games[0].cursor == if key == engine.LEFT { 1 } else { 2 }
+    }
+    assert !games[0].quiet
+    assert listen(mut games, 0.5).0 > 0.05
+}
