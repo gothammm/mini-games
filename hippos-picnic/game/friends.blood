@@ -1,0 +1,62 @@
+/// The friends who join, one after each picnic: a duck, a bunny, a bear and a frog.
+namespace picnic
+
+pub const FRIENDS: u32 = 4
+
+/// Draws a friend standing with its feet at `x`, `y`. `cheer` makes it jump.
+pub fn paint_friend(mut c: crayon.Canvas, who: u32, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
+    let beat = stepped(age) * if cheer { 8.0 } else { 2.4 } + who.to_f32() * 1.7
+    let hop = if cheer { std.f32.abs(std.f32.sin(beat)) } else { 0.0 }
+    let s = c.snap(crayon.spot(x, y - hop * 30.0 * size, size))
+    let coat: u32 = match who { 0 => 0xffd84a, 1 => 0xf6ece6, 2 => 0xb87848, _ => 0x74c850 }
+    let foot: u32 = match who { 0 => 0xf98a24, _ => coat }
+    for side in [-1.0f32, 1.0] {
+        c.oval(s, side * 24.0, -8.0, 20.0, 11.0, foot)
+        c.stick(s, side * 38.0, -56.0, side * if cheer { 62.0 } else { 50.0 }, if cheer { -92.0 } else { -34.0 }, 13.0, 11.0, coat)
+        match who {
+            1 => {
+                c.stick(s, side * 18.0, -150.0, side * 27.0, -206.0, 15.0, 13.0, coat)
+                c.stick(s, side * 19.0, -156.0, side * 26.0, -200.0, 7.0, 6.0, PINK, true)
+            }
+            2 => {
+                c.oval(s, side * 42.0, -154.0, 19.0, 19.0, coat)
+                c.oval(s, side * 42.0, -153.0, 10.0, 10.0, 0xe8b888, true)
+            }
+            3 => { c.oval(s, side * 30.0, -156.0, 22.0, 22.0, coat) }
+            _ => ()
+        }
+    }
+    if who == 0 {
+        c.stick(s, 0.0, -160.0, -8.0, -182.0, 8.0, 5.0, coat)
+        c.stick(s, 2.0, -160.0, 10.0, -180.0, 7.0, 5.0, coat)
+    }
+    c.oval(s, 0.0, -48.0, 46.0, 46.0, coat)
+    c.oval(s, 0.0, -42.0, 28.0, 32.0, WHITE, true)
+    c.oval(s, 0.0, -116.0, 58.0, 50.0, coat)
+    let blink = std.f32.fract(age * 0.31 + who.to_f32() * 0.37) < 0.04
+    for side in [-1.0f32, 1.0] {
+        let ex = side * if who == 3 { 30.0 } else { 24.0 }
+        let ey: f32 = if who == 3 { -156.0 } else { -122.0 }
+        if who == 3 { c.oval(s, ex, ey, 15.0, 15.0, WHITE, true) }
+        if cheer || blink {
+            c.curve(s, ex - 9.0, ey + 3.0, ex, ey - 11.0, ex + 9.0, ey + 3.0, 4.0, EYE)
+        } else {
+            c.oval(s, ex, ey, 8.0, 10.0, EYE, true)
+            c.oval(s, ex - 3.0, ey - 4.0, 3.0, 3.0, WHITE, true)
+        }
+        c.oval(s, side * 40.0, -100.0, 10.0, 7.0, PINK, true)
+    }
+    match who {
+        0 => {
+            c.oval(s, 0.0, -98.0, 22.0, 13.0, 0xf98a24)
+            c.stick(s, -14.0, -98.0, 14.0, -98.0, 2.0, 2.0, 0xc05c10, true)
+        }
+        3 => { c.curve(s, -30.0, -108.0, 0.0, -80.0, 30.0, -108.0, 4.0, 0x3a7c30) }
+        _ => {
+            c.oval(s, 0.0, -100.0, 22.0, 16.0, if who == 2 { 0xe8c8a0 } else { WHITE }, true)
+            c.oval(s, 0.0, -108.0, 8.0, 6.0, if who == 2 { EYE } else { PINK }, true)
+            c.curve(s, -9.0, -99.0, 0.0, -88.0, 9.0, -99.0, 2.5, EYE)
+        }
+    }
+    c.stamp(INK)
+}

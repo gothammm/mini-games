@@ -1,0 +1,234 @@
+namespace picnic
+
+const TICK: f32 = 1.0 / 60.0
+
+/// Holds the finger somewhere for a while.
+priv fn point_for(mut g: Game, x: f32, y: f32, down: bool, seconds: f32) {
+    for _ in 0..(seconds * 60.0).to_u64() + 1 {
+        step(mut g, x, y, down, -100.0, 0.0, TICK)
+    }
+}
+
+priv fn tap(mut g: Game, x: f32, y: f32) {
+    point_for(mut g, x, y, true, 0.05)
+    point_for(mut g, x, y, false, 0.0)
+}
+
+/// A plate with a food that is wanted, or one that is not. 9 when there is none.
+priv fn find(g: Game, wanted: bool) -> u64 {
+    for i in 0..g.ask.plates {
+        let it = g.items[i]
+        if it.state == RESTING && it.wait <= 0.0 && g.ask.wants(it.food) == wanted { return i }
+    }
+    NOBODY
+}
+
+priv fn feed(mut g: Game, wanted: bool) {
+    let i = find(g, wanted)
+    assert i != NOBODY
+    tap(mut g, plate_x(g.ask.plates, i), PLATE_Y)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+}
+
+priv fn begun(luck: u32) -> Game {
+    let g = new_game(luck)
+    point_for(mut g, 0.0, 0.0, false, 0.2)
+    tap(mut g, BUTTON_X, BUTTON_Y)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+    g
+}
+
+/// Does everything right until the party.
+priv fn finish_picnic(mut g: Game) {
+    for _ in 0u32..200 {
+        if g.screen == PARTY { return }
+        if g.pause <= 0.0 && find(g, true) != NOBODY { feed(mut g, true) } else { point_for(mut g, 0.0, 0.0, false, 0.2) }
+    }
+    assert false
+}
+
+test "each ask can be answered, and nothing on the menu is there twice" {
+    let dice = crayon.dice(5)
+    let last: u64 = 0
+    for round in 0u32..2000 {
+        let kind = (round % 3).to_u64()
+        let level = round / 3 % 9
+        let a = think_of(kind, level, last, mut dice)
+        assert a.food != last
+        last = a.food
+        let right: u64 = 0
+        for i in 0..a.plates {
+            if a.wants(a.menu[i]) { right += 1 }
+            if kind != COUNT {
+                for k in 0..i { assert a.menu[i] != a.menu[k] }
+            }
+        }
+        if kind == COUNT {
+            assert a.need >= 2 && a.need <= MOST
+            assert right >= 3 || right == a.need.to_u64()
+        } else {
+            assert right == 1 && a.plates >= 2
+        }
+    }
+}
+
+test "it gets harder after two easy ones, and easier after a hard one" {
+    let s = Skill {}
+    s.learn(COUNT, 0)
+    assert s.level[COUNT] == 0
+    s.learn(COUNT, 0)
+    assert s.level[COUNT] == 1 && s.level[MATCH] == 0
+    // One slip is nothing.
+    s.learn(COUNT, 1)
+    assert s.level[COUNT] == 1
+    s.learn(COUNT, 3)
+    s.learn(COUNT, 3)
+    assert s.level[COUNT] == 0
+    for _ in 0u32..40 { s.learn(COLOR, 0) }
+    assert s.level[COLOR] == 8
+}
+
+test "food can be dragged to the mouth, and comes back when dropped on the way" {
+    let g = begun(3)
+    let i = find(g, true)
+    let x = plate_x(g.ask.plates, i)
+    point_for(mut g, x, PLATE_Y, true, 0.1)
+    assert g.held == i
+    point_for(mut g, 20.0, 240.0, true, 0.3)
+    point_for(mut g, 20.0, 240.0, false, 1.5)
+    assert g.items[i].state == RESTING && g.items[i].x == x && g.done == 0
+    point_for(mut g, x, PLATE_Y, true, 0.1)
+    point_for(mut g, MOUTH_X, MOUTH_Y + 20.0, true, 0.4)
+    // It opens wide for what is coming.
+    assert g.hippo.open > 0.7
+    point_for(mut g, MOUTH_X, MOUTH_Y + 20.0, false, 0.5)
+    assert g.done == 1 && g.hippo.joy > 0.0
+}
+
+test "a wrong food is handed back, and after two of them the right one is shown" {
+    let g = begun(4)
+    feed(mut g, false)
+    assert g.ask.misses == 1 && g.done == 0 && !hints(g)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+    feed(mut g, false)
+    assert g.ask.misses == 2 && hints(g)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+    // Nothing was lost.
+    for i in 0..g.ask.plates { assert g.items[i].state == RESTING }
+    feed(mut g, true)
+    assert g.done == 1 && !hints(g)
+}
+
+test "it eats exactly as many as it asked for, at every level" {
+    for level in 0u32..9 {
+        let g = begun(level + 20)
+        g.done = 2
+        g.skill.level[COUNT] = level
+        ask_next(mut g)
+        point_for(mut g, 0.0, 0.0, false, 1.0)
+        let need = g.ask.need
+        assert need == 2 + std.num.min(level, 8)
+        for bite in 0..need {
+            assert g.ask.eaten == bite && g.done == 2
+            feed(mut g, true)
+        }
+        assert g.done == 3 && g.ask.eaten == need
+    }
+}
+
+test "tapping two foods at once never feeds it too many" {
+    let g = begun(8)
+    g.done = 2
+    g.skill.level[COUNT] = 3
+    ask_next(mut g)
+    point_for(mut g, 0.0, 0.0, false, 1.0)
+    for round in 0u64..200 {
+        tap(mut g, plate_x(4, round % 4), PLATE_Y)
+        assert g.ask.eaten <= g.ask.need
+        if g.done == 3 { break }
+    }
+    assert g.done == 3
+}
+
+test "each picnic ends in a party with one more friend, up to four" {
+    let g = begun(11)
+    for round in 1u32..7 {
+        finish_picnic(mut g)
+        assert g.friends == std.num.min(round, FRIENDS)
+        assert g.done == ASKS && g.hippo.dancing
+        // The button waits a moment, so that excited tapping does not skip the party.
+        tap(mut g, BUTTON_X, BUTTON_Y)
+        assert g.screen == PARTY
+        point_for(mut g, 0.0, 0.0, false, 3.2)
+        tap(mut g, BUTTON_X, BUTTON_Y)
+        assert g.screen == EATING && g.done == 0
+        point_for(mut g, 0.0, 0.0, false, 1.0)
+    }
+}
+
+test "left alone it asks again and then helps, and a tickle makes it laugh" {
+    let g = begun(12)
+    point_for(mut g, 0.0, 0.0, false, 6.3)
+    assert g.hippo.rub > 0.0 && !hints(g)
+    point_for(mut g, 0.0, 0.0, false, 5.0)
+    assert hints(g)
+    tap(mut g, MOUTH_X, MOUTH_Y - 30.0)
+    assert g.hippo.laugh > 0.0 && !hints(g)
+}
+
+/// The loudest sample of the next `seconds`.
+priv fn loudest(mut g: Game, seconds: f32) -> f32 {
+    let out: [f32; 480] = [0.0; 480]
+    let peak: f32 = 0.0
+    for _ in 0..(seconds * 100.0).to_u64() {
+        sing(mut g, mut out, 48000.0)
+        for x in out { peak = std.f32.max(peak, std.f32.abs(x)) }
+    }
+    peak
+}
+
+test "there is music until the note is tapped, and noises either way" {
+    let g = new_game(1)
+    let music = loudest(mut g, 8.0)
+    assert music > 0.1 && music < 0.6
+    tap(mut g, -80.0, 20.0)
+    assert g.quiet
+    let _ = loudest(mut g, 2.5)
+    assert loudest(mut g, 1.0) < 0.001
+    say_giggle(mut g.band)
+    assert loudest(mut g, 0.5) > 0.1
+}
+
+test "no noise is loud enough to hurt" {
+    let g = new_game(1)
+    say_burp(mut g.band)
+    say_fanfare(mut g.band, 0.0)
+    say_crunch(mut g.band)
+    say_number(mut g.band, 10)
+    say_rumble(mut g.band)
+    assert loudest(mut g, 1.5) < 0.95
+}
+
+test "every screen can be painted in every shape of window, and leaves nothing behind" {
+    let c = [crayon.Canvas {}]
+    for size in [(633i32, 293i32), (293, 633), (330, 330)] {
+        c[0].fit(size.0, size.1)
+        paint_meadow(mut c[0])
+        let g = begun(2)
+        g.friends = 4
+        for kind in 0u32..3 {
+            g.done = kind
+            ask_next(mut g)
+            point_for(mut g, 0.0, 0.0, false, 1.0)
+            feed(mut g, true)
+            paint(g, mut c[0])
+        }
+        show(mut g, PARTY)
+        point_for(mut g, 0.0, 0.0, false, 4.0)
+        paint(g, mut c[0])
+        for i in 0..(size.0 * size.1).to_u64() {
+            assert c[0].layer[i] == 0
+            assert c[0].pixels[i] >> 24 == 255
+        }
+    }
+}

@@ -1,0 +1,523 @@
+/// The whole game: what is happening, what a finger does, and how it looks.
+namespace picnic
+
+pub const TITLE: u32 = 0
+pub const EATING: u32 = 1
+pub const PARTY: u32 = 2
+
+/// What a food on a plate is doing.
+const GONE: u32 = 0
+const RESTING: u32 = 1
+const HELD: u32 = 2
+/// On its way into the mouth, or back to its plate.
+const FLYING: u32 = 3
+const RETURNING: u32 = 4
+
+const PLATE_Y: f32 = 258.0
+const NOBODY: u64 = 9
+/// Held food floats a little above the finger, which would hide it.
+const RISE: f32 = 12.0
+const BUTTON_X: f32 = 150.0
+const BUTTON_Y: f32 = 262.0
+
+@repr(C)
+@derive(Copy)
+pub struct Item {
+    pub state: u32 = 0
+    pub food: u64 = 0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// Grows from 0 as it appears.
+    pub size: f32 = 0.0
+    /// Seconds until it appears.
+    pub wait: f32 = 0.0
+}
+
+@repr(C)
+pub struct Game {
+    pub screen: u32 = 0
+    pub hippo: Hippo = Hippo {}
+    pub finger: crayon.Finger = crayon.Finger {}
+    pub dice: crayon.Dice = crayon.Dice {}
+    pub ask: Ask = Ask {}
+    pub items: [Item; 4] = [Item {}; 4]
+    pub skill: Skill = Skill {}
+    /// Asks done in this picnic, and friends who have joined.
+    pub done: u32 = 0
+    pub friends: u32 = 0
+    /// Which food the finger holds, how far it has pulled it, and where it took hold.
+    pub held: u64 = 9
+    pub pulled: f32 = 0.0
+    pub grip_x: f32 = 0.0
+    pub grip_y: f32 = 0.0
+    /// Seconds since this screen opened, since anyone touched anything, and since the last bite.
+    pub shown: f32 = 0.0
+    pub idle: f32 = 0.0
+    pub bitten: f32 = 9.0
+    /// The colour of its crumbs.
+    pub crumbs: u32 = 0
+    /// Seconds since the hippo thought of what it wants now.
+    pub asked: f32 = 0.0
+    /// Seconds until the next ask, once this one is done.
+    pub pause: f32 = 0.0
+    pub age: f32 = 0.0
+    pub quiet: bool = false
+    pub band: crayon.Band = crayon.Band {}
+    pub tune: Tune = Tune {}
+}
+
+pub fn new_game(luck: u32) -> Game {
+    Game { dice: crayon.dice(luck) }
+}
+
+priv fn plate_x(plates: u64, i: u64) -> f32 {
+    150.0 + (i.to_f32() - (plates - 1).to_f32() * 0.5) * if plates > 3 { 68.0 } else { 78.0 }
+}
+
+pub fn show(mut g: Game, screen: u32) {
+    g.screen = screen
+    g.shown = 0.0
+    g.idle = 0.0
+    g.held = NOBODY
+    g.hippo.dancing = false
+}
+
+pub fn start_picnic(mut g: Game) {
+    show(mut g, EATING)
+    g.done = 0
+    g.hippo.full = 0.0
+    ask_next(mut g)
+}
+
+priv fn ask_next(mut g: Game) {
+    let kind = g.done.to_u64() % KINDS
+    g.ask = think_of(kind, g.skill.level[kind], g.ask.food, mut g.dice)
+    g.held = NOBODY
+    g.idle = 0.0
+    g.pause = 0.0
+    g.asked = 0.0
+    for i in 0u64..4 {
+        g.items[i] = Item {}
+        if i < g.ask.plates {
+            g.items[i] = Item { state: RESTING, food: g.ask.menu[i], x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.35 + i.to_f32() * 0.12 }
+        }
+    }
+    say_pop(mut g.band)
+}
+
+/// Lets `dt` seconds pass, with the finger at `x`, `y`.
+pub fn step(mut g: Game, x: f32, y: f32, down: bool, left: f32, top: f32, dt: f32) {
+    g.finger.update(x, y, down)
+    g.age += dt
+    g.shown += dt
+    g.idle += dt
+    g.bitten += dt
+    g.asked += dt
+    let f = g.finger
+    if f.down { g.idle = 0.0 }
+    let want: f32 = 0.0
+    if f.pressed && f.near(left + 20.0, top + 20.0, 20.0) {
+        g.quiet = !g.quiet
+        say_pop(mut g.band)
+    } else if g.screen == EATING {
+        want = play(mut g, dt)
+    } else if f.pressed {
+        if f.near(BUTTON_X, BUTTON_Y, 40.0) && (g.screen == TITLE || g.shown > 3.0) {
+            say_yay(mut g.band, 0.0)
+            start_picnic(mut g)
+        } else if touches_hippo(g) {
+            tickle(mut g)
+        }
+    }
+    // It watches the finger, or the food by itself when nobody plays.
+    let see: (f32, f32) = if g.idle < 2.0 { (f.x, f.y) } else { (150.0 + 90.0 * std.f32.sin(g.age * 0.8), 240.0) }
+    g.hippo.live(want, (see.0 - MOUTH_X) / 110.0, (see.1 - 70.0) / 120.0, dt)
+}
+
+priv fn touches_hippo(g: Game) -> bool {
+    g.finger.near(MOUTH_X, hippo_y(g) - 20.0, 62.0) || g.finger.near(MOUTH_X, hippo_y(g) + 56.0, 46.0)
+}
+
+priv fn hippo_y(g: Game) -> f32 {
+    if g.screen == TITLE { MOUTH_Y + 58.0 } else { MOUTH_Y }
+}
+
+priv fn tickle(mut g: Game) {
+    if g.hippo.laugh <= 0.0 {
+        g.hippo.laugh = 0.9
+        say_giggle(mut g.band)
+    }
+}
+
+/// One step of a picnic. Answers how far the hippo's mouth should be open.
+priv fn play(mut g: Game, dt: f32) -> f32 {
+    let f = g.finger
+    if g.pause > 0.0 {
+        g.pause -= dt
+        if f.pressed && touches_hippo(g) { tickle(mut g) }
+        if g.pause <= 0.0 {
+            if g.done == ASKS { begin_party(mut g) } else { ask_next(mut g) }
+            return 0.0
+        }
+    } else {
+        hold(mut g)
+    }
+    let want: f32 = 0.0
+    for i in 0u64..4 {
+        let it = g.items[i]
+        if it.state == GONE {
+            continue
+        }
+        if it.wait > 0.0 {
+            g.items[i].wait -= dt
+            if g.items[i].wait <= 0.0 { say_pop(mut g.band) }
+            continue
+        }
+        let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
+        // What is left over shrinks away once the hippo has had enough.
+        let size: f32 = if g.pause > 0.0 && it.state != FLYING { 0.0 } else if it.state == HELD { 1.2 } else { 1.0 }
+        g.items[i].size = crayon.ease(it.size, size, 12.0, dt)
+        match it.state {
+            2 => {
+                g.items[i].x = crayon.ease(it.x, f.x - g.grip_x, 30.0, dt)
+                g.items[i].y = crayon.ease(it.y, f.y - g.grip_y - RISE, 30.0, dt)
+                want = std.f32.max(want, std.f32.clamp(1.25 - away / 150.0, 0.3, 1.0))
+            }
+            3 => {
+                g.items[i].x = crayon.ease(it.x, MOUTH_X, 11.0, dt)
+                g.items[i].y = crayon.ease(it.y, MOUTH_Y + 12.0, 11.0, dt)
+                want = 1.0
+                if away < 18.0 { offer(mut g, i) }
+            }
+            4 => {
+                let home = plate_x(g.ask.plates, i)
+                g.items[i].x = crayon.ease(it.x, home, 9.0, dt)
+                g.items[i].y = crayon.ease(it.y, PLATE_Y, 9.0, dt)
+                if std.f32.hypot(it.x - home, it.y - PLATE_Y) < 1.0 {
+                    g.items[i].state = RESTING
+                    g.items[i].x = home
+                    g.items[i].y = PLATE_Y
+                }
+            }
+            _ => ()
+        }
+    }
+    // It reminds a child who has wandered off that it is still hungry.
+    if g.pause <= 0.0 && g.idle > 7.0 && g.hippo.rub <= 0.0 && std.f32.fract(g.idle / 7.0) < 0.1 {
+        g.hippo.rub = 1.8
+        say_rumble(mut g.band)
+    }
+    want
+}
+
+/// Picks food up and lets it go.
+priv fn hold(mut g: Game) {
+    let f = g.finger
+    if f.pressed {
+        let nearest: f32 = 38.0
+        for i in 0u64..4 {
+            let it = g.items[i]
+            let away = std.f32.hypot(f.x - it.x, f.y - it.y)
+            if (it.state == RESTING || it.state == RETURNING) && it.wait <= 0.0 && away < nearest {
+                nearest = away
+                g.held = i
+            }
+        }
+        if g.held != NOBODY {
+            g.items[g.held].state = HELD
+            g.pulled = 0.0
+            g.grip_x = f.x - g.items[g.held].x
+            g.grip_y = f.y - g.items[g.held].y
+            say_pop(mut g.band)
+        } else if touches_hippo(g) {
+            tickle(mut g)
+        }
+    }
+    if g.held == NOBODY {
+        return
+    }
+    let home = plate_x(g.ask.plates, g.held)
+    g.pulled = std.f32.max(g.pulled, std.f32.hypot(f.x - g.grip_x - home, f.y - g.grip_y - PLATE_Y))
+    if f.lifted {
+        // Close is close enough, and so is a tap: small hands do not all drag yet.
+        let close = std.f32.hypot(f.x - g.grip_x - MOUTH_X, f.y - g.grip_y - RISE - MOUTH_Y) < 72.0
+        g.items[g.held].state = if close || g.pulled < 14.0 { FLYING } else { RETURNING }
+        g.held = NOBODY
+    }
+}
+
+/// The hippo tastes what has reached its mouth.
+priv fn offer(mut g: Game, i: u64) {
+    let food = g.items[i].food
+    // Two foods can arrive at once, and it may have had enough by the second.
+    if g.pause > 0.0 {
+        g.items[i].state = GONE
+        return
+    }
+    if !g.ask.wants(food) {
+        g.ask.misses += 1
+        g.items[i].state = RETURNING
+        g.hippo.shake = 0.8
+        say_no(mut g.band)
+        return
+    }
+    g.items[i] = Item {}
+    g.ask.eaten += 1
+    g.bitten = 0.0
+    g.crumbs = paint_of(color_of(food))
+    g.hippo.chew = 0.55
+    g.hippo.full += 1.0 / (ASKS * 2).to_f32()
+    g.hippo.full = std.f32.min(g.hippo.full, 1.5)
+    say_crunch(mut g.band)
+    if g.ask.kind == COUNT { say_number(mut g.band, g.ask.eaten) }
+    if g.ask.eaten >= g.ask.need {
+        g.skill.learn(g.ask.kind, g.ask.misses)
+        g.done += 1
+        g.pause = 2.0
+        g.hippo.joy = 2.0
+        say_yay(mut g.band, 0.5)
+        return
+    }
+    // Fills the plate again if the others do not hold enough.
+    let left: u32 = 0
+    for k in 0u64..4 {
+        if g.items[k].state != GONE && g.ask.wants(g.items[k].food) { left += 1 }
+    }
+    if left < g.ask.need - g.ask.eaten {
+        g.items[i] = Item { state: RESTING, food, x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.3 }
+    }
+}
+
+priv fn begin_party(mut g: Game) {
+    show(mut g, PARTY)
+    g.hippo.dancing = true
+    g.friends = std.num.min(g.friends + 1, FRIENDS)
+    say_burp(mut g.band)
+    say_fanfare(mut g.band, 0.8)
+}
+
+/// Whether the hippo should help: after two wrong tries, or a long wait.
+pub fn hints(g: Game) -> bool {
+    g.screen == EATING && g.pause <= 0.0 && (g.ask.misses >= 2 || g.idle > 10.0)
+}
+
+/// Fills `out` with the next sound samples.
+pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
+    let dt = 1.0 / rate
+    let lively = g.screen == PARTY
+    for i in 0..out.len() {
+        out[i] = crayon.soften(g.band.next(dt) + g.tune.next(!g.quiet, lively, dt))
+    }
+}
+
+// ── Pictures ──
+
+pub fn paint(g: Game, mut c: crayon.Canvas) {
+    c.begin()
+    let party = g.screen == PARTY
+    // In a tall window the last two sit in front instead of further out.
+    let tall = c.left > -50.0 && c.bottom() > 350.0
+    let homes: [(f32, f32); 4] = if tall { [(30.0, 206.0), (270.0, 206.0), (58.0, 372.0), (242.0, 372.0)] } else { [(30.0, 206.0), (270.0, 206.0), (-30.0, 226.0), (330.0, 226.0)] }
+    for k in 0..g.friends {
+        let home = homes[k.to_u64()]
+        // The newest one comes hopping in from the side.
+        let new = party && k + 1 == g.friends && g.shown < 2.0
+        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let x = home.0 + if new { side * (2.0 - g.shown) * 90.0 } else { 0.0 }
+        c.shadow(x, home.1 - 1.0, 21.0, 5.0)
+        paint_friend(mut c, k, x, home.1, 0.42, g.age, party || g.hippo.joy > 0.0)
+    }
+    c.shadow(MOUTH_X, hippo_y(g) + 107.0, 66.0, 9.0)
+    paint_hippo(mut c, g.hippo, MOUTH_X, hippo_y(g), 0.42)
+    paint_butterfly(g, mut c)
+    if g.screen == EATING {
+        paint_plates(g, mut c)
+        paint_bubble(g, mut c)
+        for i in 0u64..4 {
+            if i != g.held { paint_item(g, i, mut c) }
+        }
+        if g.held != NOBODY { paint_item(g, g.held, mut c) }
+        if g.bitten < 0.7 { paint_crumbs(g, mut c) }
+        if g.ask.kind == COUNT && g.bitten < 1.4 && g.ask.eaten > 0 { paint_number(g, mut c) }
+        paint_hearts(g, mut c)
+    } else {
+        if party { paint_confetti(g, mut c) } else { paint_name(mut c) }
+        if g.screen == TITLE || g.shown > 3.0 { paint_button(g, mut c) }
+    }
+    paint_note(g, mut c)
+}
+
+priv fn paint_plates(g: Game, mut c: crayon.Canvas) {
+    for i in 0..g.ask.plates {
+        let s = crayon.spot(plate_x(g.ask.plates, i), PLATE_Y + 20.0, 1.0)
+        c.shadow(s.x, s.y + 3.0, 31.0, 9.0)
+        c.oval(s, 0.0, 0.0, 29.0, 9.0, 0xf4f8ff, true)
+        c.oval(s, 0.0, 0.0, 19.0, 5.0, 0xd6e4f4, true)
+        c.stamp(0x7890b0)
+    }
+}
+
+priv fn paint_item(g: Game, i: u64, mut c: crayon.Canvas) {
+    let it = g.items[i]
+    if it.state == GONE || it.wait > 0.0 || it.size < 0.05 {
+        return
+    }
+    let sway = if hints(g) && it.state == RESTING && g.ask.wants(it.food) { std.f32.sin(stepped(g.age) * 9.0) * 5.0 } else { 0.0 }
+    let lift = if sway != 0.0 { std.f32.abs(std.f32.sin(stepped(g.age) * 9.0)) * 7.0 } else { 0.0 }
+    // Food gets smaller as it goes in.
+    let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
+    let size = it.size * 0.52 * if it.state == FLYING { std.f32.clamp(away / 90.0, 0.35, 1.0) } else { 1.0 }
+    paint_food(mut c, c.snap(crayon.spot(it.x + sway, it.y - lift, size)), it.food)
+}
+
+/// The thought: a food, a splash of colour, or a food and as many dots as it wants.
+priv fn paint_bubble(g: Game, mut c: crayon.Canvas) {
+    let grow = std.f32.smoothstep(0.0, 0.3, std.f32.min(g.asked, if g.pause > 0.0 { g.pause - 1.2 } else { 1.0 }))
+    if grow < 0.1 {
+        return
+    }
+    let y = 40.0 + std.f32.sin(g.age * 1.6) * 1.5
+    let s = crayon.spot(240.0, y, grow)
+    for p in [(-26.0f32, 0.0f32, 28.0f32, 25.0f32), (26.0, 0.0, 28.0, 25.0), (0.0, -7.0, 32.0, 27.0), (0.0, 9.0, 32.0, 25.0)] {
+        c.oval(s, p.0, p.1, p.2, p.3, 0xffffff, true)
+    }
+    c.stamp(INK)
+    c.oval(s, -34.0, 34.0, 6.0, 5.0, 0xffffff, true)
+    c.stamp(INK)
+    c.oval(s, -42.0, 44.0, 3.5, 3.0, 0xffffff, true)
+    c.stamp(INK)
+    let a = g.ask
+    if a.kind == MATCH {
+        paint_food(mut c, crayon.spot(240.0, y, 0.44 * grow), a.food)
+    } else if a.kind == COLOR {
+        // A flat splat with drops flying off, so nobody takes it for food.
+        let paint = paint_of(color_of(a.food))
+        c.oval(s, 0.0, 0.0, 17.0, 13.0, paint, true)
+        for p in [(-25.0f32, -9.0f32, 4.0f32), (-24.0, 8.0, 3.5), (-9.0, 17.0, 3.0), (10.0, 18.0, 4.0), (25.0, 9.0, 4.0), (24.0, -8.0, 3.5), (8.0, -19.0, 3.5), (-10.0, -18.0, 4.0)] {
+            c.stick(s, 0.0, 0.0, p.0, p.1, 6.0, p.2, paint, true)
+        }
+        for p in [(-34.0f32, -3.0f32, 2.5f32), (34.0, 1.0, 2.5), (18.0, -20.0, 2.0)] {
+            c.oval(s, p.0, p.1, p.2, p.2, paint, true)
+        }
+        c.stick(s, -9.0, -6.0, -3.0, -8.0, 2.0, 2.0, 0xffffff, true)
+        c.stamp(INK)
+    } else {
+        paint_food(mut c, crayon.spot(240.0, y - 10.0, 0.30 * grow), a.food)
+        // Five dots to a row, filled in as it eats.
+        for i in 0..a.need {
+            let row = i / 5
+            let in_row = std.num.min(a.need - row * 5, 5)
+            let x = ((i % 5).to_f32() - (in_row - 1).to_f32() * 0.5) * 12.0
+            let full = i < a.eaten
+            c.oval(s, x, 13.0 + row.to_f32() * 10.0 - if a.need > 5 { 2.0 } else { 0.0 }, 4.9, 4.9, if full { paint_of(color_of(a.food)) } else { 0xe4dce8 }, true)
+            c.stamp(INK)
+        }
+    }
+}
+
+/// How many bites so far, on a badge, for a moment.
+priv fn paint_number(g: Game, mut c: crayon.Canvas) {
+    let wobble = 1.0 + 0.2 * std.f32.sin(g.bitten * 14.0) * std.f32.exp(-g.bitten * 5.0)
+    let size = std.f32.smoothstep(0.0, 0.14, g.bitten) * std.f32.smoothstep(1.4, 1.25, g.bitten) * wobble
+    if size < 0.05 {
+        return
+    }
+    c.oval(crayon.spot(40.0, 104.0, size), 0.0, 0.0, 34.0, 34.0, 0xffffff, true)
+    c.stamp(INK)
+    let text = "${g.ask.eaten}"
+    let tall = size * if g.ask.eaten > 9 { 0.55 } else { 0.7 }
+    c.write(40.0 - crayon.written_width(text, tall, 8.0) * 0.5, 104.0 - 38.0 * tall, tall, text, 8.0, paint_of(color_of(g.ask.food)))
+    c.stamp(INK)
+}
+
+/// Bits that fly from the mouth.
+priv fn paint_crumbs(g: Game, mut c: crayon.Canvas) {
+    let t = g.bitten
+    for i in 0u64..9 {
+        let k = i.to_f32()
+        let out = (k - 4.0) * 5.0 + (k - 4.0) * 40.0 * t
+        let up = -(40.0 + 110.0 * std.f32.fract(k * 0.618)) * t + 260.0 * t * t
+        let r = (1.6 + 2.4 * std.f32.fract(k * 0.37)) * (1.0 - t)
+        c.oval(crayon.spot(MOUTH_X + out, MOUTH_Y + 14.0 + up, 1.0), 0.0, 0.0, r, r, g.crumbs)
+    }
+    c.stamp(INK)
+}
+
+/// It wanders about the meadow, flapping.
+priv fn paint_butterfly(g: Game, mut c: crayon.Canvas) {
+    let t = g.age * 0.35
+    let x = 150.0 + 170.0 * std.f32.sin(t) + 14.0 * std.f32.sin(t * 5.0)
+    let y = 176.0 + 26.0 * std.f32.sin(t * 2.3) + 6.0 * std.f32.sin(g.age * 5.0)
+    let flap = 0.35 + 0.65 * std.f32.abs(std.f32.sin(g.age * 9.0))
+    let s = crayon.Spot { x, y, turn: std.f32.sin(t * 5.0) * 0.4 }
+    for side in [-1.0f32, 1.0] {
+        c.oval(s, side * 5.0 * flap, -3.0, 5.0 * flap, 5.0, 0xff9cc8, true)
+        c.oval(s, side * 4.0 * flap, 4.0, 3.6 * flap, 3.6, 0xffd070, true)
+    }
+    c.stick(s, 0.0, -4.0, 0.0, 5.0, 1.0, 1.0, INK, true)
+    c.stamp(INK)
+}
+
+/// One heart for each ask, filled in when it is done.
+priv fn paint_hearts(g: Game, mut c: crayon.Canvas) {
+    for i in 0..ASKS {
+        let full = i < g.done
+        let new = full && i + 1 == g.done && g.pause > 1.4
+        let s = crayon.spot(c.left + 48.0 + i.to_f32() * 15.0, c.top + 17.0, if new { 0.8 } else { 0.55 })
+        let color: u32 = if full { 0xf4587c } else { 0xf8f0f4 }
+        c.stick(s, -5.0, -3.0, 0.0, 8.0, 6.5, 2.0, color, !full)
+        c.stick(s, 5.0, -3.0, 0.0, 8.0, 6.5, 2.0, color, !full)
+        c.stamp(INK)
+    }
+}
+
+/// The round button that turns the music on and off.
+priv fn paint_note(g: Game, mut c: crayon.Canvas) {
+    let s = crayon.spot(c.left + 20.0, c.top + 20.0, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    let color: u32 = if g.quiet { 0xc0b4bc } else { 0x6d5290 }
+    c.stick(s, -3.5, -6.0, 5.5, -7.5, 1.4, 1.4, color, true)
+    for p in [(-3.5f32, 5.0f32, -6.0f32), (5.5, 3.5, -7.5)] {
+        c.stick(s, p.0, p.1, p.0, p.2, 0.9, 0.9, color, true)
+        c.oval(s, p.0 - 2.0, p.1, 3.0, 2.4, color, true)
+    }
+    if g.quiet { c.stick(s, -8.0, -8.0, 8.0, 8.0, 1.2, 1.2, 0xe8443c, true) }
+    c.stamp_plain()
+}
+
+priv fn paint_button(g: Game, mut c: crayon.Canvas) {
+    let beat = 1.0 + 0.05 * std.f32.sin(g.age * 4.0)
+    let s = crayon.spot(BUTTON_X, BUTTON_Y, beat)
+    c.oval(s, 0.0, 3.0, 31.0, 31.0, 0x2c8c44, true)
+    c.oval(s, 0.0, 0.0, 31.0, 30.0, 0x54c85c)
+    c.stamp(INK)
+    // An arrow, which means go to someone who cannot read.
+    for k in 0i32..13 {
+        let y = k.to_f32() - 6.0
+        c.stick(s, -8.0, y * 1.9, 12.0 - std.f32.abs(y) * 3.1, y * 1.9, 2.4, 2.4, 0xffffff, true)
+    }
+    c.stamp_plain()
+}
+
+priv fn paint_name(mut c: crayon.Canvas) {
+    let y = 8.0
+    c.write(150.0 - crayon.written_width("HIPPO'S", 0.52, 8.0) * 0.5, y, 0.52, "HIPPO'S", 8.0, 0xf4587c)
+    c.write(150.0 - crayon.written_width("PICNIC", 0.52, 8.0) * 0.5, y + 40.0, 0.52, "PICNIC", 8.0, 0xfccf36)
+    c.stamp(INK)
+}
+
+priv fn paint_confetti(g: Game, mut c: crayon.Canvas) {
+    let colors: [u32; 6] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc, 0x58b8f0]
+    let wide = c.right() - c.left
+    let tall = c.bottom() - c.top
+    for i in 0u64..70 {
+        let k = i.to_f32()
+        let x = c.left + std.f32.fract(k * 0.618) * wide + std.f32.sin(g.shown * 3.0 + k) * 6.0
+        let fall = g.shown * (38.0 + std.f32.fract(k * 0.37) * 40.0) - std.f32.fract(k * 0.83) * tall
+        if fall > 0.0 {
+            c.box(crayon.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6])
+        }
+    }
+    c.stamp_plain()
+}

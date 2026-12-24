@@ -1,0 +1,50 @@
+/// The music: a gentle plucked tune that goes round and round.
+namespace picnic
+
+/// The melody in eighth notes, eight to a bar. 0 is a rest.
+const MELODY: [i32; 128] = [
+    72, 0, 76, 0, 79, 0, 76, 0, 77, 0, 81, 0, 79, 0, 0, 0,
+    76, 0, 72, 0, 74, 76, 77, 0, 74, 0, 71, 0, 67, 0, 0, 0,
+    72, 0, 76, 0, 79, 0, 84, 0, 81, 0, 77, 0, 81, 0, 0, 0,
+    79, 0, 77, 76, 74, 0, 71, 0, 72, 0, 0, 0, 72, 0, 0, 0,
+    81, 0, 81, 0, 84, 0, 81, 0, 79, 0, 76, 0, 79, 0, 0, 0,
+    77, 0, 77, 0, 81, 0, 77, 0, 74, 0, 76, 0, 74, 0, 67, 0,
+    72, 0, 76, 0, 79, 0, 76, 0, 77, 0, 81, 0, 84, 0, 81, 0,
+    79, 0, 0, 77, 76, 0, 74, 0, 72, 0, 0, 0, 0, 0, 0, 0,
+]
+/// The lowest note of each bar's chord. All are major.
+const CHORDS: [i32; 16] = [48, 53, 48, 43, 48, 53, 43, 48, 53, 48, 53, 43, 48, 53, 43, 48]
+
+@repr(C)
+pub struct Tune {
+    pub band: crayon.Band = crayon.Band {}
+    /// Seconds until the next eighth note, and how many there have been.
+    pub wait: f32 = 0.0
+    pub count: u64 = 0
+    /// Fades in and out as it is turned on and off.
+    pub loud: f32 = 0.0
+}
+
+/// The next sample. `lively` plays it faster.
+pub fn Tune.next(mut t: Tune, on: bool, lively: bool, dt: f32) -> f32 {
+    t.loud += ((if on { 1.0 } else { 0.0f32 }) - t.loud) * std.f32.min(6.0 * dt, 1.0)
+    t.wait -= dt
+    if t.wait <= 0.0 {
+        t.wait += if lively { 0.21 } else { 0.29 }
+        let k = t.count % 128
+        let root = CHORDS[k / 8]
+        let note = MELODY[k]
+        if note > 0 { t.band.play(crayon.PLUCK, crayon.pitch(note), crayon.pitch(note), 0.8, 0.075) }
+        // Oom, pah, oom, pah.
+        if k % 4 == 0 {
+            let low = root - if k % 8 == 4 { 5 } else { 0 }
+            t.band.play(crayon.ROUND, crayon.pitch(low), crayon.pitch(low), 0.35, 0.10)
+        } else if k % 2 == 0 {
+            for up in [12i32, 16, 19] {
+                t.band.play(crayon.PLUCK, crayon.pitch(root + up), crayon.pitch(root + up), 0.28, 0.022)
+            }
+        }
+        t.count += 1
+    }
+    t.band.next(dt) * t.loud
+}
