@@ -1,5 +1,5 @@
 /// Chance that can be repeated: the same start gives the same rolls.
-namespace crayon
+namespace engine
 
 @repr(C)
 @derive(Copy)

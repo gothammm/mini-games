@@ -4,7 +4,7 @@ namespace picnic
 /// Where the blanket begins.
 const BLANKET: f32 = 214.0
 
-pub fn paint_meadow(mut c: crayon.Canvas) {
+pub fn paint_meadow(mut c: engine.Canvas) {
     let sky: [u32; 8] = [0x74c4f0, 0x80caf2, 0x8cd0f4, 0x9ad8f6, 0xaae0f6, 0xbce6f6, 0xceecf6, 0xdef2f4]
     for y in 0..c.height {
         for x in 0..c.width {
@@ -32,15 +32,15 @@ pub fn paint_meadow(mut c: crayon.Canvas) {
                 else if luck % 5 == 0 && inside.0 < 2.0 && inside.1 < 3.5 { 0x6cb84c }
                 else { 0x80c858 }
             }
-            c.pixels[(y * c.width + x).to_u64()] = crayon.stored(color)
+            c.pixels[(y * c.width + x).to_u64()] = engine.stored(color)
         }
     }
-    let plain = crayon.spot(0.0, 0.0, 1.0)
+    let plain = engine.spot(0.0, 0.0, 1.0)
     // The sun, some clouds and a tree on each side of a wide window.
     c.oval(plain, 22.0, 84.0, 19.0, 19.0, 0xffe26a)
     c.stamp(0xf8b83c)
     for p in [(-70.0f32, 40.0f32, 1.0f32), (20.0, -84.0, 0.8), (330.0, 96.0, 0.9), (400.0, 30.0, 1.1), (-190.0, 88.0, 0.9), (250.0, -96.0, 1.0), (70.0, -150.0, 1.1)] {
-        let s = crayon.spot(p.0, p.1, p.2)
+        let s = engine.spot(p.0, p.1, p.2)
         c.oval(s, -20.0, 4.0, 18.0, 11.0, 0xffffff, true)
         c.oval(s, 0.0, -4.0, 20.0, 17.0, 0xffffff, true)
         c.oval(s, 21.0, 4.0, 19.0, 11.0, 0xffffff, true)
@@ -59,7 +59,7 @@ pub fn paint_meadow(mut c: crayon.Canvas) {
 }
 
 /// Six bands of a big circle, down to the hills.
-priv fn paint_rainbow(mut c: crayon.Canvas) {
+priv fn paint_rainbow(mut c: engine.Canvas) {
     let bands: [u32; 6] = [0xf48c88, 0xf8b880, 0xfce694, 0xa8dc90, 0x94c8f4, 0xc0a4e4]
     for y in 0..c.height {
         for x in 0..c.width {
@@ -68,7 +68,7 @@ priv fn paint_rainbow(mut c: crayon.Canvas) {
             let far = std.f32.hypot(ux - 150.0, uy - 150.0)
             let edge = 168.0 + 14.0 * std.f32.sin(ux * 0.018 + 1.0) + 5.0 * std.f32.sin(ux * 0.05)
             if uy < edge && far < 212.0 && far >= 176.0 {
-                c.pixels[(y * c.width + x).to_u64()] = crayon.stored(bands[((212.0 - far) / 6.0).to_u64()])
+                c.pixels[(y * c.width + x).to_u64()] = engine.stored(bands[((212.0 - far) / 6.0).to_u64()])
             }
         }
     }

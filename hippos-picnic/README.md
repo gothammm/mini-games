@@ -34,8 +34,8 @@ On an iPad or iPhone, use Share, then Add to Home Screen, for a full screen.
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
-cd hippos-picnic
 blood test --release
+cd hippos-picnic
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```
@@ -46,7 +46,7 @@ Then open http://127.0.0.1:8080. `site/` is plain static files, so any web serve
 
 | Folder | What is in it |
 |---|---|
-| `crayon/` | the engine: shaded shapes that become outlined sprites, letters, a finger, notes and noises |
+| [`../engine/`](../engine/) | the engine all the games share. This one uses its canvas of outlined characters |
 | `game/` | the hippo, foods, friends, meadow, questions, tune and rules |
 | `web/` | the page, and the little JavaScript that connects it to the game |
 

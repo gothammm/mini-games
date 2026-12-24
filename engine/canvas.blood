@@ -5,7 +5,7 @@
 ///
 /// Shapes go to a clear layer first. `stamp` puts what is there on the picture, with a dark line
 /// around it, so any pile of shapes ends up as one sprite.
-namespace crayon
+namespace engine
 
 /// The square that is always in view.
 pub const CORE: f32 = 300.0

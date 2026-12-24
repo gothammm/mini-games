@@ -17,7 +17,7 @@ const CHORDS: [i32; 16] = [48, 53, 48, 43, 48, 53, 43, 48, 53, 48, 53, 43, 48, 5
 
 @repr(C)
 pub struct Tune {
-    pub band: crayon.Band = crayon.Band {}
+    pub band: engine.Band = engine.Band {}
     /// Seconds until the next eighth note, and how many there have been.
     pub wait: f32 = 0.0
     pub count: u64 = 0
@@ -34,14 +34,14 @@ pub fn Tune.next(mut t: Tune, on: bool, lively: bool, dt: f32) -> f32 {
         let k = t.count % 128
         let root = CHORDS[k / 8]
         let note = MELODY[k]
-        if note > 0 { t.band.play(crayon.PLUCK, crayon.pitch(note), crayon.pitch(note), 0.8, 0.075) }
+        if note > 0 { t.band.play(engine.PLUCK, engine.pitch(note), engine.pitch(note), 0.8, 0.075) }
         // Oom, pah, oom, pah.
         if k % 4 == 0 {
             let low = root - if k % 8 == 4 { 5 } else { 0 }
-            t.band.play(crayon.ROUND, crayon.pitch(low), crayon.pitch(low), 0.35, 0.10)
+            t.band.play(engine.ROUND, engine.pitch(low), engine.pitch(low), 0.35, 0.10)
         } else if k % 2 == 0 {
             for up in [12i32, 16, 19] {
-                t.band.play(crayon.PLUCK, crayon.pitch(root + up), crayon.pitch(root + up), 0.28, 0.022)
+                t.band.play(engine.PLUCK, engine.pitch(root + up), engine.pitch(root + up), 0.28, 0.022)
             }
         }
         t.count += 1

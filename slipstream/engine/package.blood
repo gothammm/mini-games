@@ -1,3 +1,0 @@
-/// A small pixel-art 3D engine: vectors, models, sprites, text and a screen.
-/// It knows nothing about cars or browsers.
-Package { name: "engine" }

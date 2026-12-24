@@ -31,7 +31,7 @@ pub fn paint_of(color: u64) -> u32 {
 }
 
 /// Draws a food about 100 across at size 1, and stamps it.
-pub fn paint_food(mut c: crayon.Canvas, s: crayon.Spot, food: u64) {
+pub fn paint_food(mut c: engine.Canvas, s: engine.Spot, food: u64) {
     let main = PAINTS[color_of(food)]
     match food {
         0 => {

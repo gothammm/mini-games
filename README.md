@@ -14,23 +14,35 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
-sh test.sh
+blood test --release
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```
 
-Then open http://127.0.0.1:8080. To work on one game, run the same commands inside its folder, with `blood test --release` for the tests.
+Then open http://127.0.0.1:8080. To build one game, run its own `build.sh`.
 
 `sh deploy.sh` tests and builds everything, then publishes `site/` to GitHub Pages.
 
+## The engine
+
+`engine/` is a Blood package that the games share. A game pays only for what it uses, because the compiler leaves the rest out.
+
+| Files | What they give a game |
+|---|---|
+| `screen`, `mesh`, `math`, `text` | a 3D world in 256 colours: camera, models, sprites, text |
+| `canvas`, `letters` | shaded 2D shapes that become outlined characters, at any size and tilt |
+| `sound`, `music`, `band` | waves, noise, beeps, tunes, and many notes at once |
+| `input`, `finger` | buttons, tap areas, and one finger that drags |
+| `dice` | chance that can be repeated, and smooth movement |
+
+A change to the engine reaches every game, so run all the tests after one.
+
 ## Add a game
 
-Each game is a folder with its own Blood workspace and engine, so a change to one cannot break another. A new one needs:
-
-1. `workspace.blood`, and packages with tests
-2. `build.sh`, which writes a static site to `site/` in the game's folder and uses only relative links
-3. `docs/title.png`, a wide picture of its title screen
-4. a link in `front/index.html` and in the table above
+1. Make a folder with a `game/` package that depends on `../../engine`, with tests, and name it in `workspace.blood`.
+2. Add a `build.sh` that writes a static site to `site/` in that folder, with only relative links.
+3. Add `docs/title.png`, a wide picture of the title screen, and a `README.md`.
+4. Link it from `front/index.html` and from the table above.
 
 ## License
 

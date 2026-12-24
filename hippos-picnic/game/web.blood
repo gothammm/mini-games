@@ -4,7 +4,7 @@ namespace picnic
 @repr(C)
 pub struct World {
     pub game: Game = Game {}
-    pub canvas: crayon.Canvas = crayon.Canvas {}
+    pub canvas: engine.Canvas = engine.Canvas {}
     /// Where the finger was last.
     pub x: f32 = 150.0
     pub y: f32 = 200.0

@@ -1,4 +1,4 @@
-namespace crayon
+namespace engine
 
 priv fn painted(c: Canvas, color: u32) -> u64 {
     let n: u64 = 0

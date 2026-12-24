@@ -1,5 +1,5 @@
 /// Notes and noises, made one sample at a time.
-namespace crayon
+namespace engine
 
 /// What a note is made of.
 pub const ROUND: u32 = 0
@@ -28,11 +28,6 @@ pub struct Note {
 pub struct Band {
     pub notes: [Note; 20] = [Note {}; 20]
     pub hiss: Dice = Dice {}
-}
-
-/// Cycles a second of a note. 60 is the middle C of a piano, and each step is a semitone.
-pub fn pitch(note: i32) -> f32 {
-    440.0 * std.f32.exp2((note - 69).to_f32() / 12.0)
 }
 
 /// Starts a note `wait` seconds from now. When all are busy it takes the place of the oldest.
@@ -86,9 +81,4 @@ pub fn Band.next(mut b: Band, dt: f32) -> f32 {
         sum += shape * rise * fall * n.loud
     }
     sum
-}
-
-/// Bends the loudest peaks over instead of chopping them.
-pub fn soften(mix: f32) -> f32 {
-    mix / (1.0 + std.f32.abs(mix) * 0.5)
 }

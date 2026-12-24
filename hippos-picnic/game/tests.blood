@@ -48,7 +48,7 @@ priv fn finish_picnic(mut g: Game) {
 }
 
 test "each ask can be answered, and nothing on the menu is there twice" {
-    let dice = crayon.dice(5)
+    let dice = engine.dice(5)
     let last: u64 = 0
     for round in 0u32..2000 {
         let kind = (round % 3).to_u64()
@@ -210,7 +210,7 @@ test "no noise is loud enough to hurt" {
 }
 
 test "every screen can be painted in every shape of window, and leaves nothing behind" {
-    let c = [crayon.Canvas {}]
+    let c = [engine.Canvas {}]
     for size in [(633i32, 293i32), (293, 633), (330, 330)] {
         c[0].fit(size.0, size.1)
         paint_meadow(mut c[0])

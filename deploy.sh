@@ -2,7 +2,7 @@
 # Tests, builds and publishes every game: site/ becomes the whole of the gh-pages branch.
 set -eu
 cd "$(dirname "$0")"
-sh test.sh
+blood test --release
 sh build.sh
 touch site/.nojekyll
 # A second index, so that nothing you have staged is touched.

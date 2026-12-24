@@ -1,5 +1,5 @@
 /// Big round letters and numbers, drawn as strokes. Only the ones that have been needed so far.
-namespace crayon
+namespace engine
 
 /// Draws `text` with its top left corner at `x`, `y`. Letters are 40 wide and 60 tall before `size`.
 pub fn Canvas.write(mut c: Canvas, x: f32, y: f32, size: f32, text: str, thick: f32, color: u32) {

@@ -1,3 +1,0 @@
-/// A small engine for pixel-art games about characters: shaded shapes that become outlined
-/// sprites, a finger to drag with, notes and noises. It knows nothing about hippos or browsers.
-Package { name: "crayon" }

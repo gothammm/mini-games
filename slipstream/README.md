@@ -33,8 +33,8 @@ Moving before the lights go out, running into the car ahead, and every third tri
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
-cd slipstream
 blood test --release
+cd slipstream
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```
@@ -43,7 +43,7 @@ Then open http://127.0.0.1:8080. `site/` is plain static files, so any web serve
 
 ## Coverage
 
-[Bloodwork](https://github.com/gothammm/bloodwork) measures which lines the tests run: 93.8% of them. It takes a few minutes, and needs a larger stack than usual because it cannot measure optimized code:
+[Bloodwork](https://github.com/gothammm/bloodwork) measures which lines the tests run: 93.8% of them, when this game had a repository to itself. It takes a few minutes, and needs a larger stack than usual because it cannot measure optimized code:
 
 ```sh
 ulimit -s hard
@@ -54,7 +54,7 @@ bloodwork
 
 | Folder | Contents |
 |---|---|
-| `engine/` | a small pixel-art 3D engine: screen, camera, models, sprites, text, sound, music, input |
+| [`../engine/`](../engine/) | the engine all the games share. This one uses its 3D screen |
 | `game/` | circuits, cars, bots, race rules, menus and pictures |
 | `web/` | the page, and the loader that passes keys and touches to the game, and its pixels and sound samples back |
 
