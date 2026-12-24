@@ -76,9 +76,32 @@ pub fn Skill.learn(mut s: Skill, kind: u64, misses: u32) {
     }
 }
 
-/// What to ask in each of the six places of a picnic: something easy, counting, three puzzles and
-/// one little number question.
-pub fn Skill.choose(s: Skill, place: u32, mut dice: engine.Dice) -> u64 {
+/// What a picnic is about.
+pub const BOTH: u32 = 0
+pub const PUZZLES: u32 = 1
+pub const NUMBERS: u32 = 2
+
+/// What to ask in each of the six places of a picnic. The first is something easy.
+pub fn Skill.choose(s: Skill, place: u32, mode: u32, mut dice: engine.Dice) -> u64 {
+    if mode == PUZZLES {
+        return match place {
+            0 => dice.roll(2)
+            1 | 2 => PATTERN
+            3 => NOT
+            4 => MEMORY
+            _ => if s.level[PATTERN] > 1 { GRID } else { COLOR }
+        }
+    }
+    if mode == NUMBERS {
+        return match place {
+            0 => COUNT
+            1 => PILE
+            2 | 3 => ADD
+            4 => if s.level[ADD] < 3 { PILE } else { TAKE }
+            _ => if s.level[ADD] < 6 { STEPS } else { MISSING }
+        }
+    }
+    // Something easy, counting, three puzzles and one little number question.
     match place {
         0 => dice.roll(2)
         1 => COUNT

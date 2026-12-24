@@ -20,6 +20,8 @@ const RISE: f32 = 12.0
 const COOKIE: u32 = 0xe0a860
 const BUTTON_X: f32 = 150.0
 const BUTTON_Y: f32 = 262.0
+/// The buttons for only puzzles and only numbers are this far to either side.
+const ASIDE: f32 = 82.0
 
 @repr(C)
 @derive(Copy)
@@ -38,6 +40,8 @@ pub struct Item {
 @repr(C)
 pub struct Game {
     pub screen: u32 = 0
+    /// BOTH, PUZZLES or NUMBERS.
+    pub mode: u32 = 0
     pub hippo: Hippo = Hippo {}
     pub finger: engine.Finger = engine.Finger {}
     pub dice: engine.Dice = engine.Dice {}
@@ -104,7 +108,7 @@ pub fn start_picnic(mut g: Game) {
 }
 
 priv fn ask_next(mut g: Game) {
-    let kind = g.skill.choose(g.order[g.done.to_u64()], mut g.dice)
+    let kind = g.skill.choose(g.order[g.done.to_u64()], g.mode, mut g.dice)
     ask_for(mut g, kind)
 }
 
@@ -148,7 +152,17 @@ pub fn step(mut g: Game, x: f32, y: f32, down: bool, left: f32, top: f32, dt: f3
     } else if g.screen == EATING {
         want = play(mut g, dt)
     } else if f.pressed {
-        if f.near(BUTTON_X, BUTTON_Y, 40.0) && (g.screen == TITLE || g.shown > 3.0) {
+        let mode: u32 = if f.near(BUTTON_X, BUTTON_Y, 40.0) {
+            BOTH
+        } else if f.near(BUTTON_X - ASIDE, BUTTON_Y, 34.0) {
+            PUZZLES
+        } else if f.near(BUTTON_X + ASIDE, BUTTON_Y, 34.0) {
+            NUMBERS
+        } else {
+            9
+        }
+        if mode != 9 && (g.screen == TITLE || g.shown > 3.0) {
+            g.mode = mode
             say_yay(mut g.band, 0.0)
             start_picnic(mut g)
         } else if touches_hippo(g) {
@@ -379,7 +393,7 @@ pub fn paint(g: Game, mut c: engine.Canvas) {
         paint_hearts(g, mut c)
     } else {
         if party { paint_confetti(g, mut c) } else { paint_name(mut c) }
-        if g.screen == TITLE || g.shown > 3.0 { paint_button(g, mut c) }
+        if g.screen == TITLE || g.shown > 3.0 { paint_buttons(g, mut c) }
     }
     paint_note(g, mut c)
 }
@@ -708,7 +722,8 @@ priv fn paint_note(g: Game, mut c: engine.Canvas) {
     c.stamp_plain()
 }
 
-priv fn paint_button(g: Game, mut c: engine.Canvas) {
+/// The big one plays everything. A puzzle piece and 123 stand for only puzzles and only numbers.
+priv fn paint_buttons(g: Game, mut c: engine.Canvas) {
     let beat = 1.0 + 0.05 * std.f32.sin(g.age * 4.0)
     let s = engine.spot(BUTTON_X, BUTTON_Y, beat)
     c.oval(s, 0.0, 3.0, 31.0, 31.0, 0x2c8c44, true)
@@ -719,6 +734,27 @@ priv fn paint_button(g: Game, mut c: engine.Canvas) {
         let y = k.to_f32() - 6.0
         c.stick(s, -8.0, y * 1.9, 12.0 - std.f32.abs(y) * 3.1, y * 1.9, 2.4, 2.4, 0xffffff, true)
     }
+    c.stamp_plain()
+
+    let left = engine.spot(BUTTON_X - ASIDE, BUTTON_Y, 1.0)
+    c.oval(left, 0.0, 3.0, 25.0, 25.0, 0xb8601c, true)
+    c.oval(left, 0.0, 0.0, 25.0, 24.0, 0xf98a24)
+    c.stamp(INK)
+    // Knobs on two sides, with narrow necks, and holes in the other two.
+    c.box(left, -3.0, 4.0, 22.0, 22.0, 0.0, 0xffffff)
+    c.box(left, -3.0, -8.0, 5.0, 6.0, 0.0, 0xffffff)
+    c.oval(left, -3.0, -13.0, 5.2, 4.4, 0xffffff, true)
+    c.box(left, 9.0, 4.0, 6.0, 5.0, 0.0, 0xffffff)
+    c.oval(left, 14.0, 4.0, 4.4, 5.2, 0xffffff, true)
+    c.oval(left, -11.0, 4.0, 4.4, 4.4, 0xd87018, true)
+    c.oval(left, -3.0, 12.0, 4.4, 4.4, 0xd87018, true)
+    c.stamp_plain()
+
+    let right = engine.spot(BUTTON_X + ASIDE, BUTTON_Y, 1.0)
+    c.oval(right, 0.0, 3.0, 25.0, 25.0, 0x2c6cac, true)
+    c.oval(right, 0.0, 0.0, 25.0, 24.0, 0x4c9ce4)
+    c.stamp(INK)
+    write_middle(mut c, right.x, right.y, 0.25, "123", 0xffffff)
     c.stamp_plain()
 }
 

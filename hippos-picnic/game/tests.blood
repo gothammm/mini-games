@@ -198,18 +198,44 @@ test "every picnic has its own order, and no sum comes twice in a row" {
     }
 }
 
+test "a picnic can be only puzzles or only numbers" {
+    let dice = engine.dice(4)
+    let s = Skill {}
+    for level in 0u32..HARDEST + 1 {
+        for kind in 0..KINDS { s.level[kind] = level }
+        for place in 0u32..ASKS {
+            let puzzle = s.choose(place, PUZZLES, mut dice)
+            assert puzzle < COUNT || puzzle == PATTERN || puzzle > STEPS
+            let number = s.choose(place, NUMBERS, mut dice)
+            assert number == COUNT || number >= PILE && number <= STEPS
+        }
+    }
+    for side in [(-ASIDE, PUZZLES), (ASIDE, NUMBERS)] {
+        let g = new_game(6)
+        point_for(mut g, 0.0, 0.0, false, 0.2)
+        tap(mut g, BUTTON_X + side.0, BUTTON_Y)
+        assert g.screen == EATING && g.mode == side.1
+        point_for(mut g, 0.0, 0.0, false, 1.0)
+        finish_picnic(mut g)
+        point_for(mut g, 0.0, 0.0, false, 3.2)
+        // The party offers all three again.
+        tap(mut g, BUTTON_X, BUTTON_Y)
+        assert g.screen == EATING && g.mode == BOTH
+    }
+}
+
 test "a picnic is mostly puzzles, and sums wait until numbers go well" {
     let s = Skill {}
     let dice = engine.dice(3)
     for _ in 0u32..50 {
-        assert s.choose(0, mut dice) < COUNT && s.choose(1, mut dice) == COUNT && s.choose(2, mut dice) == PATTERN
-        assert s.choose(4, mut dice) == PILE && s.choose(5, mut dice) == MEMORY
+        assert s.choose(0, BOTH, mut dice) < COUNT && s.choose(1, BOTH, mut dice) == COUNT && s.choose(2, BOTH, mut dice) == PATTERN
+        assert s.choose(4, BOTH, mut dice) == PILE && s.choose(5, BOTH, mut dice) == MEMORY
     }
     s.level[PILE] = 3
     s.level[PATTERN] = 2
     let nots: u32 = 0
     for _ in 0u32..200 {
-        let kind = s.choose(3, mut dice)
+        let kind = s.choose(3, BOTH, mut dice)
         assert kind == NOT || kind == COLOR
         if kind == NOT { nots += 1 }
     }
@@ -217,10 +243,10 @@ test "a picnic is mostly puzzles, and sums wait until numbers go well" {
     let added = false
     let grids = false
     for _ in 0u32..50 {
-        let sum = s.choose(4, mut dice)
+        let sum = s.choose(4, BOTH, mut dice)
         assert sum == PILE || sum == ADD
         if sum == ADD { added = true }
-        if s.choose(5, mut dice) == GRID { grids = true }
+        if s.choose(5, BOTH, mut dice) == GRID { grids = true }
     }
     assert added && grids
 }

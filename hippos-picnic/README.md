@@ -20,6 +20,12 @@ It is written in [Blood](https://github.com/anomalyco/blood) and runs in the bro
 
 Drag food to the hippo's mouth, or just tap it.
 
+Three buttons start a picnic, on the title and after every party:
+
+- the puzzle piece: only puzzles
+- the big arrow: puzzles and numbers
+- 123: only counting and sums
+
 A picnic has six questions. It opens with an easy one, and the rest come in a new order each time.
 
 | The hippo thinks of | What it trains | Easiest | Hardest |
@@ -33,7 +39,7 @@ A picnic has six questions. It opens with an easy one, and the rest come in a ne
 | a number, or a little sum | numbers | how many is 2? | sums to 10 |
 
 - The game makes up every question as it goes, and never gives the same sum of a kind twice in a row.
-- Adding joins in once "how many" goes well, and later taking away, number rows and missing numbers.
+- With the big arrow, adding joins in once "how many" goes well, and later taking away, number rows and missing numbers.
 - Sums stay at five or less, with food to count, for a long time.
 - After a sum the hippo counts up to the answer, one note for each number.
 - A wrong answer is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
