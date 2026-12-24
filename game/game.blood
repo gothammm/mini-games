@@ -362,12 +362,12 @@ priv fn paint_item(g: Game, i: u64, mut c: crayon.Canvas) {
     if it.state == GONE || it.wait > 0.0 || it.size < 0.05 {
         return
     }
-    let sway = if hints(g) && it.state == RESTING && g.ask.wants(it.food) { std.f32.sin(g.age * 9.0) * 0.28 } else { 0.0 }
-    let lift = if sway != 0.0 { std.f32.abs(std.f32.sin(g.age * 9.0)) * 7.0 } else { 0.0 }
+    let sway = if hints(g) && it.state == RESTING && g.ask.wants(it.food) { std.f32.sin(stepped(g.age) * 9.0) * 5.0 } else { 0.0 }
+    let lift = if sway != 0.0 { std.f32.abs(std.f32.sin(stepped(g.age) * 9.0)) * 7.0 } else { 0.0 }
     // Food gets smaller as it goes in.
     let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
     let size = it.size * 0.52 * if it.state == FLYING { std.f32.clamp(away / 90.0, 0.35, 1.0) } else { 1.0 }
-    paint_food(mut c, crayon.Spot { x: it.x, y: it.y - lift, wide: size, tall: size, turn: sway }, it.food)
+    paint_food(mut c, c.snap(crayon.spot(it.x + sway, it.y - lift, size)), it.food)
 }
 
 /// The thought: a food, a splash of colour, or a food and as many dots as it wants.
@@ -516,7 +516,7 @@ priv fn paint_confetti(g: Game, mut c: crayon.Canvas) {
         let x = c.left + std.f32.fract(k * 0.618) * wide + std.f32.sin(g.shown * 3.0 + k) * 6.0
         let fall = g.shown * (38.0 + std.f32.fract(k * 0.37) * 40.0) - std.f32.fract(k * 0.83) * tall
         if fall > 0.0 {
-            c.box(crayon.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall), turn: g.shown * 4.0 + k }, 0.0, 0.0, 5.0, 3.5, 0.0, colors[i % 6])
+            c.box(crayon.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6])
         }
     }
     c.stamp_plain()

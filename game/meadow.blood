@@ -10,9 +10,7 @@ pub fn paint_meadow(mut c: crayon.Canvas) {
         for x in 0..c.width {
             let ux = c.left + (x.to_f32() + 0.5) / c.scale
             let uy = c.top + (y.to_f32() + 0.5) / c.scale
-            // Checkered pixels between two bands blend them.
-            let check: f32 = if (x + y) % 2 == 0 { 0.25 } else { -0.25 }
-            let band = std.f32.clamp((uy + 60.0) / 28.0 + check, 0.0, 7.0).to_u64()
+            let band = std.f32.clamp((uy + 60.0) / 28.0, 0.0, 7.0).to_u64()
             let far = 168.0 + 14.0 * std.f32.sin(ux * 0.018 + 1.0) + 5.0 * std.f32.sin(ux * 0.05)
             let near = 192.0 + 9.0 * std.f32.sin(ux * 0.013 + 4.0)
             let color = if uy < far {

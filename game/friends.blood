@@ -5,10 +5,9 @@ pub const FRIENDS: u32 = 4
 
 /// Draws a friend standing with its feet at `x`, `y`. `cheer` makes it jump.
 pub fn paint_friend(mut c: crayon.Canvas, who: u32, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
-    let beat = age * if cheer { 8.0 } else { 2.4 } + who.to_f32() * 1.7
+    let beat = stepped(age) * if cheer { 8.0 } else { 2.4 } + who.to_f32() * 1.7
     let hop = if cheer { std.f32.abs(std.f32.sin(beat)) } else { 0.0 }
-    let breath = std.f32.sin(beat) * 0.02
-    let s = crayon.Spot { x, y: y - hop * 30.0 * size, wide: size * (1.0 - breath), tall: size * (1.0 + breath) }
+    let s = c.snap(crayon.spot(x, y - hop * 30.0 * size, size))
     let coat: u32 = match who { 0 => 0xffd84a, 1 => 0xf6ece6, 2 => 0xb87848, _ => 0x74c850 }
     let foot: u32 = match who { 0 => 0xf98a24, _ => coat }
     for side in [-1.0f32, 1.0] {

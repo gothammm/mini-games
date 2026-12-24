@@ -96,6 +96,14 @@ pub fn Canvas.under(c: Canvas, across: f32, down: f32) -> (f32, f32) {
     (c.left + across * c.width.to_f32() / c.scale, c.top + down * c.height.to_f32() / c.scale)
 }
 
+/// The spot moved onto whole pixels, so that a still sprite does not shimmer.
+pub fn Canvas.snap(c: Canvas, s: Spot) -> Spot {
+    let out = s
+    out.x = std.f32.round((s.x - c.left) * c.scale) / c.scale + c.left
+    out.y = std.f32.round((s.y - c.top) * c.scale) / c.scale + c.top
+    out
+}
+
 /// Starts a new picture with the scenery.
 pub fn Canvas.begin(mut c: Canvas) {
     for i in 0..(c.width * c.height).to_u64() { c.pixels[i] = c.scenery[i] }
@@ -129,11 +137,11 @@ priv fn tones(color: u32, flat: bool) -> Tones {
 }
 
 /// Picks the tone at a point of a ball, `u` across and `v` down from -1 to 1. Light comes from
-/// the top left. A checkered edge blends one tone into the next.
-priv fn Tones.at(t: Tones, u: f32, v: f32, x: i32, y: i32) -> u32 {
+/// the top left. The edges between tones are hard, as on an old console.
+priv fn Tones.at(t: Tones, u: f32, v: f32) -> u32 {
     let near = std.f32.sqrt(std.f32.max(1.0 - u * u - v * v, 0.0))
-    let light = near * 0.62 - u * 0.42 - v * 0.66 + if (x + y) % 2 == 0 { 0.03 } else { -0.03 }
-    if light > 0.88 { t.lit } else if light < 0.10 { t.shaded } else { t.plain }
+    let light = near * 0.62 - u * 0.42 - v * 0.66
+    if light > 0.90 { t.lit } else if light < 0.06 { t.shaded } else { t.plain }
 }
 
 /// The pixels of the layer that a shape may touch, `rx` and `ry` pixels around a point.
@@ -171,7 +179,7 @@ pub fn Canvas.oval(mut c: Canvas, s: Spot, x: f32, y: f32, rx: f32, ry: f32, col
             let u = (dx * cos + dy * sin) / a
             let v = (dy * cos - dx * sin) / b
             if u * u + v * v <= 1.0 {
-                c.layer[(py * c.width + px).to_u64()] = t.at(u * cos - v * sin, u * sin + v * cos, px, py)
+                c.layer[(py * c.width + px).to_u64()] = t.at(u * cos - v * sin, u * sin + v * cos)
             }
         }
     }
@@ -198,7 +206,7 @@ pub fn Canvas.stick(mut c: Canvas, s: Spot, x0: f32, y0: f32, x1: f32, y1: f32, 
             let u = (dx - along.0 * k) / r
             let v = (dy - along.1 * k) / r
             if u * u + v * v <= 1.0 {
-                c.layer[(py * c.width + px).to_u64()] = t.at(u, v, px, py)
+                c.layer[(py * c.width + px).to_u64()] = t.at(u, v)
             }
         }
     }

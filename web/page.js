@@ -20,7 +20,7 @@ try {
   // Every pixel of the game covers the same whole number of real ones, so that all stay square.
   function fit() {
     const real = devicePixelRatio || 1, wide = Math.round(innerWidth * real), tall = Math.round(innerHeight * real);
-    let block = Math.max(1, Math.round(Math.min(wide, tall) / 330));
+    let block = Math.max(1, Math.round(Math.min(wide, tall) / 180));
     while (Math.ceil(wide / block) * Math.ceil(tall / block) > 320000 || wide / block > 2000) block++;
     canvas.width = Math.max(60, Math.ceil(wide / block));
     canvas.height = Math.max(60, Math.ceil(tall / block));
