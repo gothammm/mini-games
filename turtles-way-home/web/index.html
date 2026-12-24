@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Turtle's Way Home</title>
+<meta name="description" content="A gentle planning game: turn the arrows and lead the turtle home.">
+<meta name="theme-color" content="#50b4e4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="site.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #50b4e4; overflow: hidden; overscroll-behavior: none; }
+  * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; left: 0; top: 0; image-rendering: pixelated; }
+  #problem { position: fixed; inset: auto 1rem 1rem; font: 1rem sans-serif; text-align: center; }
+</style>
+<canvas id="screen" aria-label="Turtle's Way Home. Tap the arrows to turn them, then press the green button."></canvas>
+<p id="problem" role="alert" hidden></p>
+<script type="module" src="page.js"></script>
+</html>

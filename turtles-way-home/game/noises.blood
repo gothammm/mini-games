@@ -1,0 +1,74 @@
+/// The noises things make.
+namespace turtle
+
+priv fn note(mut b: engine.Band, n: i32, length: f32, loud: f32, wait: f32 = 0.0) {
+    b.play(engine.PLUCK, engine.pitch(n), engine.pitch(n), length, loud, wait)
+}
+
+/// A wooden click, with a note of its own for each of the six ways.
+pub fn say_turn(mut b: engine.Band, way: u32) {
+    let scale: [i32; 6] = [72, 74, 76, 79, 81, 84]
+    b.play(engine.HISS, 3200.0, 1200.0, 0.03, 0.30)
+    note(mut b, scale[way.to_u64()], 0.35, 0.20)
+}
+
+pub fn say_pop(mut b: engine.Band) {
+    b.play(engine.ROUND, 380.0, 820.0, 0.09, 0.22)
+}
+
+pub fn say_step(mut b: engine.Band, n: u32) {
+    let high = if n % 2 == 0 { 210.0 } else { 250.0f32 }
+    b.play(engine.ROUND, high, high * 0.7, 0.07, 0.22)
+}
+
+pub fn say_go(mut b: engine.Band) {
+    note(mut b, 67, 0.4, 0.2)
+    note(mut b, 72, 0.4, 0.2, 0.1)
+    note(mut b, 79, 0.6, 0.2, 0.2)
+}
+
+pub fn say_splash(mut b: engine.Band) {
+    b.play(engine.HISS, 1800.0, 300.0, 0.45, 0.42)
+    for k in 0u32..4 {
+        let high = 300.0 + 90.0 * k.to_f32()
+        b.play(engine.ROUND, high, high * 1.7, 0.08, 0.18, 0.35 + k.to_f32() * 0.13)
+    }
+}
+
+pub fn say_bump(mut b: engine.Band) {
+    b.play(engine.ROUND, 190.0, 80.0, 0.16, 0.40)
+    b.play(engine.ROUND, 640.0, 520.0, 0.25, 0.10, 0.12)
+}
+
+pub fn say_dizzy(mut b: engine.Band) {
+    for k in 0u32..5 {
+        let high = 620.0 - 60.0 * k.to_f32()
+        b.play(engine.ROUND, high, high * 0.75, 0.18, 0.18, k.to_f32() * 0.19)
+    }
+}
+
+pub fn say_berry(mut b: engine.Band, n: u32) {
+    let up = (n * 2).to_i32()
+    note(mut b, 79 + up, 0.5, 0.22)
+    note(mut b, 84 + up, 0.6, 0.20, 0.08)
+}
+
+pub fn say_key(mut b: engine.Band) {
+    for k in 0i32..4 { note(mut b, 84 + k * 4, 0.5, 0.14, k.to_f32() * 0.06) }
+}
+
+/// "Hm?", with an empty tummy.
+pub fn say_hungry(mut b: engine.Band) {
+    b.play(engine.BUZZ, 60.0, 92.0, 0.4, 0.18)
+    b.play(engine.ROUND, 300.0, 420.0, 0.22, 0.18, 0.45)
+}
+
+pub fn say_home(mut b: engine.Band) {
+    let tune: [i32; 5] = [72, 76, 79, 84, 88]
+    for k in 0u64..5 { note(mut b, tune[k], 0.8, 0.17, k.to_f32() * 0.12) }
+}
+
+pub fn say_fanfare(mut b: engine.Band) {
+    let tune: [i32; 9] = [67, 72, 76, 79, 76, 79, 84, 83, 84]
+    for k in 0u64..9 { note(mut b, tune[k], 0.9, 0.17, 0.3 + k.to_f32() * 0.16) }
+}

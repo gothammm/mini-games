@@ -253,6 +253,43 @@ pub fn Canvas.box(mut c: Canvas, s: Spot, x: f32, y: f32, w: f32, h: f32, round:
     }
 }
 
+/// A hexagon that stands on a point, `wide` across its flat sides. It does not turn, but it can be squashed.
+pub fn Canvas.hexagon(mut c: Canvas, s: Spot, x: f32, y: f32, wide: f32, color: u32) {
+    let m = c.pixel(s.at(x, y))
+    let a = std.f32.max(wide * 0.5 * std.f32.abs(s.wide) * c.scale, 0.6)
+    // From the middle to a point, which is further than to a side.
+    let b = std.f32.max(wide * 0.57735 * std.f32.abs(s.tall) * c.scale, 0.6)
+    let area = c.reach(m.0, m.1, a, b)
+    let plain = stored(color)
+    for py in area.1..area.3 {
+        for px in area.0..area.2 {
+            let u = std.f32.abs(px.to_f32() + 0.5 - m.0) / a
+            let v = std.f32.abs(py.to_f32() + 0.5 - m.1) / b
+            if u <= 1.0 && v + u * 0.5 <= 1.0 { c.layer[(py * c.width + px).to_u64()] = plain }
+        }
+    }
+}
+
+/// The two front sides of a thick hexagon, which reach `deep` down from its lower edges. Light comes from the left.
+pub fn Canvas.prism(mut c: Canvas, s: Spot, x: f32, y: f32, wide: f32, deep: f32, color: u32) {
+    let m = c.pixel(s.at(x, y))
+    let a = std.f32.max(wide * 0.5 * std.f32.abs(s.wide) * c.scale, 0.6)
+    let b = std.f32.max(wide * 0.57735 * std.f32.abs(s.tall) * c.scale, 0.6)
+    let down = deep * c.scale
+    let area = c.reach(m.0, m.1 + down, a, b)
+    let lit = stored(color)
+    let shaded = stored(tint(color, 0.76))
+    for py in area.1..area.3 {
+        for px in area.0..area.2 {
+            let dx = px.to_f32() + 0.5 - m.0
+            let u = std.f32.abs(dx) / a
+            let edge = m.1 + (1.0 - u * 0.5) * b
+            let at = py.to_f32() + 0.5
+            if u <= 1.0 && at >= edge - 1.0 && at <= edge + down { c.layer[(py * c.width + px).to_u64()] = if dx < 0.0 { lit } else { shaded } }
+        }
+    }
+}
+
 /// Darkens an oval of the picture, for a shadow on whatever is there.
 pub fn Canvas.shadow(mut c: Canvas, x: f32, y: f32, rx: f32, ry: f32) {
     let m = c.pixel((x, y))

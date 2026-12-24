@@ -1,0 +1,68 @@
+/// Everything the page can call. The page keeps one `World` in memory for us.
+namespace turtle
+
+@repr(C)
+pub struct World {
+    pub game: Game = Game {}
+    pub canvas: engine.Canvas = engine.Canvas {}
+    /// Where the finger was last.
+    pub x: f32 = 150.0
+    pub y: f32 = 200.0
+    pub down: bool = false
+    /// The scene whose scenery is ready.
+    pub ready: u32 = 0
+}
+
+@export("game_size")
+pub fn game_size() -> u32 {
+    std.mem.size_of<World>().to_u32()
+}
+
+@export("game_start")
+pub fn game_start(mut world: [World], luck: u32) {
+    world[0].game = new_game(luck)
+    world[0].x = 150.0
+    world[0].y = 200.0
+    world[0].ready = 0
+}
+
+/// Makes a picture of this many pixels.
+@export("game_fit")
+pub fn game_fit(mut world: [World], width: i32, height: i32) {
+    world[0].canvas.fit(width, height)
+    world[0].ready = 0
+}
+
+/// Where the finger is, across and down the picture from 0 to 1, and 1 while it touches.
+@export("game_point")
+pub fn game_point(mut world: [World], across: f32, down: f32, touching: u32) {
+    let at = world[0].canvas.under(across, down)
+    world[0].x = at.0
+    world[0].y = at.1
+    world[0].down = touching == 1
+}
+
+@export("game_step")
+pub fn game_step(mut world: [World], dt: f32) {
+    let x = world[0].x
+    let y = world[0].y
+    let down = world[0].down
+    let view = view_of(world[0].canvas)
+    step(mut world[0].game, x, y, down, view, dt)
+}
+
+@export("game_draw")
+pub fn game_draw(mut world: [World], mut out: [u32]) {
+    if world[0].ready != world[0].game.scene {
+        paint_scenery(world[0].game, mut world[0].canvas)
+        world[0].ready = world[0].game.scene
+    }
+    paint(world[0].game, mut world[0].canvas)
+    for i in 0..out.len() { out[i] = world[0].canvas.pixels[i] }
+}
+
+/// Fills `out` with the next sound samples.
+@export("game_sound")
+pub fn game_sound(mut world: [World], mut out: [f32], rate: f32) {
+    sing(mut world[0].game, mut out, rate)
+}

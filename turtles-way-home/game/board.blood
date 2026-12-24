@@ -1,0 +1,425 @@
+/// The board: hexagons in rows, where every second row is half a tile further right. The rules of
+/// walking on it are here too, and how boards are made up.
+namespace turtle
+
+/// The most tiles across, and down.
+pub const MOST: u32 = 5
+pub const CELLS: u64 = 25
+pub const NOWHERE: u64 = 99
+/// Steps of difficulty, counted from 0.
+pub const HARDEST: u32 = 18
+/// Where each of the six stages begins: arrows, berries, bends, logs, keys and two turtles.
+pub const STAGES: u32 = 6
+const BEGINS: [u32; 6] = [0, 4, 7, 10, 12, 14]
+
+/// What a cell is. Water is where there is no tile.
+pub const WATER: u32 = 0
+pub const PLAIN: u32 = 1
+pub const ARROW: u32 = 2
+pub const ROCK: u32 = 3
+pub const HOME: u32 = 4
+/// A piece of path that joins two sides of its tile.
+pub const BEND: u32 = 5
+/// Two places in the water that share one floating log.
+pub const LOG: u32 = 6
+
+/// What lies on it.
+pub const BERRY: u32 = 1
+pub const KEY: u32 = 2
+pub const GATE: u32 = 3
+
+/// The six ways to go are counted clockwise from 0, which is right.
+@repr(C)
+@derive(Copy)
+pub struct Board {
+    pub cols: u32 = 3
+    pub rows: u32 = 3
+    pub kind: [u32; 25] = [0; 25]
+    pub thing: [u32; 25] = [0; 25]
+    /// Where each arrow points, where it can point as bits, and where it should. A bend joins the
+    /// side `way` to the one `bend` further round. At a log, 1 says that it floats here. At a home
+    /// `way` says whose it is.
+    pub way: [u32; 25] = [0; 25]
+    pub ways: [u32; 25] = [0; 25]
+    pub right: [u32; 25] = [0; 25]
+    pub bend: [u32; 25] = [0; 25]
+    /// The other place of a log.
+    pub pair: [u64; 25] = [0; 25]
+    pub turtles: u32 = 1
+    pub start: [u64; 2] = [0; 2]
+    pub heading: [u32; 2] = [0; 2]
+    pub berries: u32 = 0
+}
+
+/// How hard a board is.
+@derive(Copy)
+pub struct Plan {
+    pub cols: u32
+    pub rows: u32
+    /// Arrows on the way, ways each can point, arrows that lead astray, berries, and whether there is a gate.
+    pub arrows: u32
+    pub choices: u32
+    pub astray: u32 = 0
+    pub berries: u32 = 0
+    pub gate: bool = false
+    pub logs: u32 = 0
+    /// Path pieces instead of arrows, and how many of them are straight.
+    pub bends: bool = false
+    pub straight: u32 = 0
+    pub turtles: u32 = 1
+}
+
+/// The stage a level belongs to.
+pub fn stage_of(level: u32) -> u32 {
+    let stage: u32 = 0
+    for i in 0..STAGES {
+        if level >= BEGINS[i.to_u64()] { stage = i }
+    }
+    stage
+}
+
+pub fn begin_of(stage: u32) -> u32 {
+    BEGINS[stage.to_u64()]
+}
+
+pub fn plan_of(level: u32) -> Plan {
+    match level {
+        0 => Plan { cols: 3, rows: 3, arrows: 1, choices: 2 }
+        1 => Plan { cols: 3, rows: 3, arrows: 1, choices: 3 }
+        2 => Plan { cols: 3, rows: 3, arrows: 2, choices: 2 }
+        3 => Plan { cols: 4, rows: 3, arrows: 2, choices: 3 }
+        4 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, berries: 1 }
+        5 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, berries: 1 }
+        6 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, berries: 2, astray: 1 }
+        7 => Plan { cols: 3, rows: 3, arrows: 1, choices: 6, bends: true }
+        8 => Plan { cols: 4, rows: 4, arrows: 2, choices: 6, bends: true, straight: 1 }
+        9 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, bends: true, straight: 1, berries: 1 }
+        10 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, logs: 1 }
+        11 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, logs: 1, berries: 1 }
+        12 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, gate: true }
+        13 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, gate: true, berries: 1, astray: 1 }
+        14 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, turtles: 2 }
+        15 => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, turtles: 2 }
+        16 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, logs: 1, berries: 2, astray: 1 }
+        17 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, logs: 1 }
+        _ => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, bends: true, turtles: 2, astray: 1 }
+    }
+}
+
+/// The row and column one step away.
+pub fn beside(row: i32, col: i32, way: u32) -> (i32, i32) {
+    let odd = row & 1
+    match way {
+        0 => (row, col + 1)
+        1 => (row + 1, col + odd)
+        2 => (row + 1, col + odd - 1)
+        3 => (row, col - 1)
+        4 => (row - 1, col + odd - 1)
+        _ => (row - 1, col + odd)
+    }
+}
+
+pub fn row_of(cell: u64) -> i32 {
+    (cell / MOST.to_u64()).to_i32()
+}
+
+pub fn col_of(cell: u64) -> i32 {
+    (cell % MOST.to_u64()).to_i32()
+}
+
+/// The cell one step away, or NOWHERE past the edge.
+pub fn Board.next(b: Board, cell: u64, way: u32) -> u64 {
+    let p = beside(row_of(cell), col_of(cell), way)
+    if p.0 < 0 || p.1 < 0 || p.0 >= b.rows.to_i32() || p.1 >= b.cols.to_i32() { NOWHERE } else { (p.0 * MOST.to_i32() + p.1).to_u64() }
+}
+
+/// Whether a tap changes something here.
+pub fn Board.turns(b: Board, cell: u64) -> bool {
+    b.kind[cell] == ARROW || b.kind[cell] == BEND || b.kind[cell] == LOG
+}
+
+/// Turns an arrow or a bend to the next way it can point, or floats a log to its other place.
+pub fn Board.turn(mut b: Board, cell: u64) {
+    if b.kind[cell] == LOG {
+        b.way[cell] = 1 - b.way[cell]
+        b.way[b.pair[cell]] = 1 - b.way[cell]
+        return
+    }
+    for _ in 0u32..6 {
+        b.way[cell] = (b.way[cell] + 1) % 6
+        if b.ways[cell] >> b.way[cell] & 1 == 1 { return }
+    }
+}
+
+/// Whether a cell is set as it should be.
+priv fn Board.is_right(b: Board, cell: u64) -> bool {
+    // A straight piece is the same the other way round.
+    let same: u32 = if b.kind[cell] == BEND && b.bend[cell] == 3 { 3 } else { 6 }
+    !b.turns(cell) || b.way[cell] % same == b.right[cell] % same
+}
+
+/// Which way somebody leaves a bend who comes in with this heading. 9 when the path does not join.
+pub fn Board.through(b: Board, cell: u64, heading: u32) -> u32 {
+    let from = (heading + 3) % 6
+    let one = b.way[cell]
+    let two = (one + b.bend[cell]) % 6
+    if from == one { two } else if from == two { one } else { 9 }
+}
+
+// ── Walking ──
+
+/// The turtle on its way.
+@repr(C)
+@derive(Copy)
+pub struct Walker {
+    pub who: u32 = 0
+    pub cell: u64 = 0
+    pub heading: u32 = 0
+    /// The cells it has taken something from, as bits.
+    pub taken: u32 = 0
+    pub berries: u32 = 0
+    pub key: bool = false
+    pub steps: u32 = 0
+}
+
+/// What the next step brings.
+pub const FINE: u32 = 0
+pub const SPLASH: u32 = 1
+pub const BUMP: u32 = 2
+/// At home, and at home without all the berries.
+pub const ARRIVED: u32 = 3
+pub const HUNGRY: u32 = 4
+/// It goes round and round.
+pub const DIZZY: u32 = 5
+
+pub fn Board.walker(b: Board, who: u32) -> Walker {
+    Walker { who, cell: b.start[who.to_u64()], heading: b.heading[who.to_u64()] }
+}
+
+/// What will happen when it takes a step from here.
+pub fn Board.ahead(b: Board, w: Walker) -> u32 {
+    let to = b.next(w.cell, w.heading)
+    if to == NOWHERE || b.kind[to] == WATER || b.kind[to] == LOG && b.way[to] == 0 { return SPLASH }
+    if b.kind[to] == ROCK || b.thing[to] == GATE && !w.key { return BUMP }
+    if b.kind[to] == BEND && b.through(to, w.heading) == 9 { return BUMP }
+    // Somebody else's door stays shut.
+    if b.kind[to] == HOME && b.way[to] != w.who { return BUMP }
+    if b.kind[to] == HOME { return if w.berries < b.berries { HUNGRY } else { ARRIVED } }
+    if w.steps > 40 { DIZZY } else { FINE }
+}
+
+/// Takes the step, picks up what lies there, and turns if an arrow says so.
+pub fn Board.advance(b: Board, mut w: Walker) {
+    let to = b.next(w.cell, w.heading)
+    if to == NOWHERE { return }
+    w.cell = to
+    w.steps += 1
+    if w.taken >> to.to_u32() & 1 == 0 {
+        if b.thing[to] == BERRY { w.berries += 1 }
+        if b.thing[to] == KEY { w.key = true }
+        if b.thing[to] != 0 { w.taken = w.taken | 1 << to.to_u32() }
+    }
+    if b.kind[to] == ARROW { w.heading = b.way[to] }
+    if b.kind[to] == BEND { w.heading = b.through(to, w.heading) }
+}
+
+/// How one turtle's walk ends with the board as it is.
+pub fn Board.walk(b: Board, who: u32) -> u32 {
+    let w = b.walker(who)
+    for _ in 0u32..60 {
+        let what = b.ahead(w)
+        if what != FINE { return what }
+        b.advance(mut w)
+    }
+    DIZZY
+}
+
+/// ARRIVED when all get home, or else what goes wrong first.
+pub fn Board.outcome(b: Board) -> u32 {
+    for who in 0..b.turtles {
+        let what = b.walk(who)
+        if what != ARRIVED { return what }
+    }
+    ARRIVED
+}
+
+/// The same board with everything as it should be.
+pub fn Board.solved(b: Board) -> Board {
+    let out = b
+    for i in 0..CELLS {
+        if b.turns(i) { out.way[i] = b.right[i] }
+    }
+    out
+}
+
+/// The first thing on the way home that is wrong, or NOWHERE.
+pub fn Board.first_wrong(b: Board) -> u64 {
+    let good = b.solved()
+    for who in 0..b.turtles {
+        let w = good.walker(who)
+        for _ in 0u32..60 {
+            if !b.is_right(w.cell) { return w.cell }
+            if good.ahead(w) != FINE { break }
+            good.advance(mut w)
+        }
+    }
+    NOWHERE
+}
+
+// ── Making boards ──
+
+/// A board that can be solved and is not solved yet. It lays the way home first and puts the rest around it.
+pub fn make_board(level: u32, mut dice: engine.Dice) -> Board {
+    // At the end anything hard can come.
+    let plan = plan_of(if level >= HARDEST { 11 + dice.roll(8).to_u32() } else { level })
+    let b = Board {}
+    for _ in 0u32..40000 {
+        if try_board(mut b, plan, mut dice) { return b }
+    }
+    b
+}
+
+/// What is known while a board is made: the cells in use, and the plain ones on the way in the
+/// order the turtle comes to them.
+struct Draft {
+    used: [bool; 25] = [false; 25]
+    free: [u64; 25] = [0; 25]
+    count: u64 = 0
+}
+
+/// Lays the way home for one turtle. It can run into a corner, and then the board is no good.
+priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: engine.Dice) -> bool {
+    let cell = dice.roll(plan.rows.to_u64()) * MOST.to_u64() + dice.roll(plan.cols.to_u64())
+    let heading = dice.roll(6).to_u32()
+    if d.used[cell] { return false }
+    b.start[who.to_u64()] = cell
+    b.heading[who.to_u64()] = heading
+    b.kind[cell] = PLAIN
+    d.used[cell] = true
+    for part in 0..plan.arrows + 1 {
+        let long = 1 + dice.roll(if plan.cols > 3 { 3 } else { 2 })
+        for k in 0..long {
+            let to = b.next(cell, heading)
+            if to == NOWHERE || d.used[to] { return false }
+            cell = to
+            d.used[cell] = true
+            b.kind[cell] = PLAIN
+            if k + 1 < long {
+                // The heading is noted, in case this becomes a straight piece.
+                b.right[cell] = heading
+                d.free[d.count] = cell
+                d.count += 1
+            }
+        }
+        if part == plan.arrows {
+            b.kind[cell] = HOME
+            b.way[cell] = who
+        } else {
+            // Never straight on, and never back.
+            let bends: [u32; 4] = [1, 2, 4, 5]
+            let from = (heading + 3) % 6
+            heading = (heading + bends[dice.roll(4)]) % 6
+            if plan.bends {
+                let apart = (heading + 6 - from) % 6
+                b.kind[cell] = BEND
+                b.right[cell] = if apart < 3 { from } else { heading }
+                b.bend[cell] = if apart < 3 { apart } else { 6 - apart }
+            } else {
+                b.kind[cell] = ARROW
+                b.right[cell] = heading
+            }
+        }
+    }
+    true
+}
+
+/// A plain cell on the way with nothing on it yet, or NOWHERE.
+priv fn plain_one(b: Board, d: Draft, mut dice: engine.Dice) -> u64 {
+    if d.count == 0 { return NOWHERE }
+    for _ in 0u32..12 {
+        let at = d.free[dice.roll(d.count)]
+        if b.kind[at] == PLAIN && b.thing[at] == 0 { return at }
+    }
+    NOWHERE
+}
+
+priv fn try_board(mut b: Board, plan: Plan, mut dice: engine.Dice) -> bool {
+    b = Board { cols: plan.cols, rows: plan.rows, turtles: plan.turtles, berries: plan.berries }
+    let d = Draft {}
+    for who in 0..plan.turtles {
+        if !lay(mut b, mut d, plan, who, mut dice) { return false }
+    }
+    if plan.gate {
+        if d.count < 2 { return false }
+        // The key always comes before the gate.
+        let at = dice.roll(d.count - 1)
+        let then = at + 1 + dice.roll(d.count - 1 - at)
+        b.thing[d.free[at]] = KEY
+        b.thing[d.free[then]] = GATE
+    }
+    for _ in 0..plan.berries {
+        let at = plain_one(b, d, mut dice)
+        if at == NOWHERE { return false }
+        b.thing[at] = BERRY
+    }
+    for _ in 0..plan.straight {
+        let at = plain_one(b, d, mut dice)
+        if at == NOWHERE { return false }
+        b.kind[at] = BEND
+        b.bend[at] = 3
+    }
+    for _ in 0..plan.logs {
+        let at = plain_one(b, d, mut dice)
+        if at == NOWHERE { return false }
+        let other = b.next(at, dice.roll(6).to_u32())
+        if other == NOWHERE || d.used[other] { return false }
+        d.used[other] = true
+        b.kind[at] = LOG
+        b.kind[other] = LOG
+        b.pair[at] = other
+        b.pair[other] = at
+        b.right[at] = 1
+        b.right[other] = 0
+        // Mostly it floats in the wrong place.
+        let here: u32 = if dice.roll(4) == 0 { 1 } else { 0 }
+        b.way[at] = here
+        b.way[other] = 1 - here
+    }
+    // Everything the way does not need.
+    let astray = plan.astray
+    for _ in 0u32..60 {
+        if astray == 0 { break }
+        let at = dice.roll(plan.rows.to_u64()) * MOST.to_u64() + dice.roll(plan.cols.to_u64())
+        if b.kind[at] == WATER {
+            b.kind[at] = if plan.bends { BEND } else { ARROW }
+            b.bend[at] = 1 + dice.roll(3).to_u32()
+            astray -= 1
+        }
+    }
+    for row in 0..plan.rows.to_u64() {
+        for col in 0..plan.cols.to_u64() {
+            let at = row * MOST.to_u64() + col
+            if b.kind[at] == WATER {
+                b.kind[at] = match dice.roll(10) { 0 | 1 | 2 => ROCK, 3 | 4 | 5 => PLAIN, _ => WATER }
+            } else if b.kind[at] == ARROW || b.kind[at] == BEND {
+                let ways: u32 = 1 << b.right[at]
+                let n: u32 = 1
+                while n < plan.choices {
+                    let more = 1u32 << dice.roll(6).to_u32()
+                    if ways & more == 0 {
+                        ways = ways | more
+                        n += 1
+                    }
+                }
+                b.ways[at] = ways
+                b.way[at] = b.right[at]
+                for _ in 0..dice.roll(plan.choices.to_u64()) { b.turn(at) }
+            }
+        }
+    }
+    // Nobody may be home already, so that every turtle needs help.
+    for who in 0..plan.turtles {
+        if b.walk(who) == ARRIVED { return false }
+    }
+    true
+}

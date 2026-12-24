@@ -1,0 +1,8 @@
+/// The game: boards of hexagons, a turtle that follows the arrows, and how it all looks. `web.blood` is all the page can call.
+Package {
+    name: "turtle"
+    deps: [Dep { name: "engine", source: .Path { path: "../../engine" } }]
+    ffi: Ffi {
+        symbols: ["game_size", "game_start", "game_step", "game_point", "game_fit", "game_draw", "game_sound"]
+    }
+}

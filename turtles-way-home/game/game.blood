@@ -1,0 +1,859 @@
+/// The whole game: what is happening, what a finger does, and how it looks.
+namespace turtle
+
+pub const TITLE: u32 = 0
+pub const BOARD: u32 = 1
+pub const PARTY: u32 = 2
+
+/// What goes on at a board: planning, walking, something going wrong, and everybody home.
+pub const PLANNING: u32 = 0
+pub const WALKING: u32 = 1
+pub const TROUBLE: u32 = 2
+pub const DONE: u32 = 3
+
+/// Boards in a trip. Then there is a party, and a new country.
+pub const TRIP: u32 = 5
+/// Little ones that can be shown at once.
+pub const CROWD: u32 = 6
+/// Seconds for a step, for the picture to close or open, and to be glad at home.
+const STEP: f32 = 0.42
+const WIPE: f32 = 0.35
+const GLAD: f32 = 2.6
+const PLAY_X: f32 = 150.0
+const PLAY_Y: f32 = 224.0
+const STAGE_Y: f32 = 279.0
+
+/// The part of the world in view.
+@repr(C)
+@derive(Copy)
+pub struct View {
+    pub left: f32 = 0.0
+    pub top: f32 = 0.0
+    pub right: f32 = 300.0
+    pub bottom: f32 = 300.0
+}
+
+pub fn view_of(c: engine.Canvas) -> View {
+    View { left: c.left, top: c.top, right: c.right(), bottom: c.bottom() }
+}
+
+/// Whether the window lies on its side.
+priv fn lies(v: View) -> bool {
+    v.right - v.left > (v.bottom - v.top) * 1.45
+}
+
+/// The way back sits under the note, or beside it where the board needs the height.
+pub fn back_at(v: View) -> (f32, f32) {
+    if lies(v) { (v.left + 20.0, v.top + 52.0) } else { (v.left + 52.0, v.top + 20.0) }
+}
+
+/// Where the board and its button go: the middle of the first tile, the width of a tile, and the button.
+@derive(Copy)
+pub struct Layout {
+    pub x: f32
+    pub y: f32
+    pub wide: f32
+    pub go_x: f32
+    pub go_y: f32
+}
+
+@repr(C)
+pub struct Game {
+    pub screen: u32 = 0
+    pub phase: u32 = 0
+    pub level: u32 = 0
+    /// Boards solved easily since the last step up.
+    pub easy: u32 = 0
+    /// Boards done on this trip, trips done, and boards done in all.
+    pub done: u32 = 0
+    pub trip: u32 = 0
+    pub total: u32 = 0
+    pub board: Board = Board {}
+    pub land: Country = Country {}
+    pub finger: engine.Finger = engine.Finger {}
+    pub dice: engine.Dice = engine.Dice {}
+    /// Both turtles, what each step brings them, and what has become of them. FINE is still walking.
+    pub walkers: [Walker; 2] = [Walker {}; 2]
+    pub next: [u32; 2] = [0; 2]
+    pub ended: [u32; 2] = [0; 2]
+    /// How far the step has come, from 0 to 1.
+    pub part: f32 = 0.0
+    /// Where they went the last time, as bits, which shows as footprints.
+    pub trail: [u32; 2] = [0; 2]
+    /// How often it went wrong on this board.
+    pub misses: u32 = 0
+    /// Where each arrow seems to point while it swings round, in sixths of a turn.
+    pub swing: [f32; 25] = [0.0; 25]
+    /// The little ones who have joined, the newest last.
+    pub crowd: [Coat; 6] = [Coat {}; 6]
+    pub joined: u32 = 0
+    /// Seconds since this phase began, since the screen opened, and since anyone touched anything.
+    pub time: f32 = 0.0
+    pub shown: f32 = 0.0
+    pub idle: f32 = 0.0
+    pub age: f32 = 0.0
+    /// The picture closes, and then this screen opens. 9 is none.
+    pub coming: u32 = 9
+    pub wipe: f32 = 1.0
+    /// Changes whenever the scenery has to be painted anew.
+    pub scene: u32 = 1
+    pub quiet: bool = false
+    pub band: engine.Band = engine.Band {}
+    pub tune: Tune = Tune {}
+}
+
+pub fn new_game(luck: u32) -> Game {
+    let g = Game { dice: engine.dice(luck) }
+    // Two that were there from the start.
+    for _ in 0u32..2 { welcome(mut g) }
+    g
+}
+
+/// A new little one joins. When there are too many, the first one goes to play elsewhere.
+priv fn welcome(mut g: Game) {
+    if g.joined == CROWD {
+        for i in 1u64..6 { g.crowd[i - 1] = g.crowd[i] }
+        g.joined -= 1
+    }
+    let coat = Coat {}
+    let round = g.dice.roll(100).to_f32() / 100.0
+    coat.skin = rainbow_color(round, 0.42, 0.96)
+    coat.shell = rainbow_color(round + 0.3 + g.dice.roll(40).to_f32() / 100.0, 0.65, 0.92)
+    coat.wears = g.dice.roll(4).to_u32()
+    coat.cloth = rainbow_color(g.dice.roll(100).to_f32() / 100.0, 0.7, 0.96)
+    g.crowd[g.joined.to_u64()] = coat
+    g.joined += 1
+}
+
+/// The coat of each of the two on a board. The house has the colour of the shell.
+priv fn coat_of(who: u32) -> Coat {
+    if who == 0 { Coat {} } else { Coat { skin: 0x74c8e0, shell: 0xb070dc } }
+}
+
+pub fn layout_of(b: Board, v: View) -> Layout {
+    let wide_window = lies(v)
+    let x0 = v.left + if wide_window { 42.0 } else { 6.0 }
+    let x1 = v.right - if wide_window { 84.0 } else { 6.0 }
+    let y0 = v.top + if wide_window { 12.0 } else { 40.0 }
+    let y1 = v.bottom - if wide_window { 12.0 } else { 62.0 }
+    let across = b.cols.to_f32() + 0.5
+    let down = (b.rows - 1).to_f32() * 0.866 * SQUASH + 1.1547 * SQUASH + DEEP
+    let wide = std.f32.min(std.f32.min((x1 - x0) / across, (y1 - y0) / down), 74.0)
+    let y = (y0 + y1 - down * wide) * 0.5 + wide * 0.5774 * SQUASH
+    Layout {
+        x: (x0 + x1 - across * wide) * 0.5 + wide * 0.5,
+        y,
+        wide,
+        go_x: if wide_window { v.right - 44.0 } else { 150.0 },
+        // Within reach of the board in a tall window.
+        go_y: if wide_window { v.bottom - 52.0 } else { std.f32.min(v.bottom - 32.0, y + down * wide + 24.0) },
+    }
+}
+
+/// The middle of a cell, which may lie past the edge.
+pub fn Layout.at(l: Layout, row: i32, col: i32) -> (f32, f32) {
+    (l.x + (col.to_f32() + if row & 1 == 1 { 0.5 } else { 0.0f32 }) * l.wide, l.y + row.to_f32() * l.wide * 0.866 * SQUASH)
+}
+
+pub fn Layout.cell(l: Layout, cell: u64) -> (f32, f32) {
+    l.at(row_of(cell), col_of(cell))
+}
+
+// ── What happens ──
+
+/// Closes the picture and opens another screen.
+priv fn leave(mut g: Game, screen: u32) {
+    g.coming = screen
+    g.wipe = 1.0
+}
+
+priv fn open(mut g: Game, screen: u32) {
+    g.screen = screen
+    g.shown = 0.0
+    g.idle = 0.0
+    g.scene += 1
+    if screen == BOARD { set_board(mut g) }
+    if screen == PARTY {
+        welcome(mut g)
+        say_fanfare(mut g.band)
+    }
+}
+
+priv fn set_board(mut g: Game) {
+    let old = g.board
+    g.board = make_board(g.level, mut g.dice)
+    // Never the same start twice in a row.
+    if g.board.start[0] == old.start[0] && g.board.heading[0] == old.heading[0] { g.board = make_board(g.level, mut g.dice) }
+    for i in 0..CELLS { g.swing[i] = g.board.way[i].to_f32() }
+    g.trail = [0; 2]
+    g.misses = 0
+    ready(mut g)
+}
+
+/// Everybody at the start again. The arrows stay as they are.
+priv fn ready(mut g: Game) {
+    g.phase = PLANNING
+    g.time = 0.0
+    g.idle = 0.0
+    g.part = 0.0
+    g.ended = [FINE; 2]
+    for who in 0u32..2 { g.walkers[who.to_u64()] = g.board.walker(who) }
+}
+
+priv fn go(mut g: Game) {
+    g.phase = WALKING
+    g.time = 0.0
+    g.part = 0.0
+    g.trail = [0; 2]
+    say_go(mut g.band)
+    for who in 0..g.board.turtles.to_u64() { g.next[who] = g.board.ahead(g.walkers[who]) }
+}
+
+/// Lets `dt` seconds pass, with the finger at `x`, `y`.
+pub fn step(mut g: Game, x: f32, y: f32, down: bool, v: View, dt: f32) {
+    g.finger.update(x, y, down)
+    g.age += dt
+    g.shown += dt
+    g.time += dt
+    g.idle += dt
+    let f = g.finger
+    if f.down { g.idle = 0.0 }
+    for i in 0..CELLS {
+        // The short way round, always clockwise.
+        let gap = std.f32.rem_euclid(g.board.way[i].to_f32() - g.swing[i], 6.0)
+        g.swing[i] = if gap < 0.03 || gap > 5.97 { g.board.way[i].to_f32() } else { g.swing[i] + gap * std.f32.min(dt * 16.0, 1.0) }
+    }
+    if f.pressed && f.near(v.left + 20.0, v.top + 20.0, 18.0) {
+        g.quiet = !g.quiet
+        say_pop(mut g.band)
+        return
+    }
+    if g.coming != 9 {
+        g.wipe -= dt / WIPE
+        if g.wipe <= 0.0 {
+            open(mut g, g.coming)
+            g.coming = 9
+            g.wipe = 0.0
+        }
+        return
+    }
+    g.wipe = std.f32.min(g.wipe + dt / WIPE, 1.0)
+    if g.screen == TITLE {
+        at_title(mut g)
+    } else if g.screen == PARTY {
+        if f.pressed && g.shown > 2.0 && f.near(PLAY_X, PLAY_Y + 34.0, 38.0) {
+            g.trip += 1
+            g.done = 0
+            g.land = next_country(g.trip, g.land.kind, mut g.dice)
+            say_go(mut g.band)
+            leave(mut g, BOARD)
+        }
+    } else {
+        let back = back_at(v)
+        if f.pressed && f.near(back.0, back.1, 15.0) {
+            say_pop(mut g.band)
+            leave(mut g, TITLE)
+        } else {
+            at_board(mut g, v, dt)
+        }
+    }
+}
+
+/// The big button goes on where the last game was. A small one goes to its stage.
+priv fn at_title(mut g: Game) {
+    let f = g.finger
+    if !f.pressed { return }
+    if f.near(PLAY_X, PLAY_Y, 34.0) {
+        say_go(mut g.band)
+        leave(mut g, BOARD)
+        return
+    }
+    for i in 0..STAGES {
+        if f.near(stage_x(i), STAGE_Y, 22.0) {
+            if stage_of(g.level) != i {
+                g.level = begin_of(i)
+                g.easy = 0
+            }
+            say_turn(mut g.band, i)
+            leave(mut g, BOARD)
+        }
+    }
+}
+
+priv fn stage_x(stage: u32) -> f32 {
+    150.0 + (stage.to_f32() - 2.5) * 47.0
+}
+
+priv fn at_board(mut g: Game, v: View, dt: f32) {
+    let l = layout_of(g.board, v)
+    let f = g.finger
+    if g.phase == PLANNING {
+        if !f.pressed { return }
+        if f.near(l.go_x, l.go_y, 32.0) {
+            go(mut g)
+            return
+        }
+        // The nearest one counts, measured as the board lies.
+        let best = NOWHERE
+        let least = l.wide * 0.62
+        for i in 0..CELLS {
+            let p = l.cell(i)
+            let far = std.f32.hypot(f.x - p.0, (f.y - p.1) / SQUASH)
+            if g.board.turns(i) && far < least {
+                best = i
+                least = far
+            }
+        }
+        if best != NOWHERE {
+            g.board.turn(best)
+            if g.board.kind[best] == LOG { say_pop(mut g.band) } else { say_turn(mut g.band, g.board.way[best]) }
+        }
+    } else if g.phase == WALKING {
+        g.part += dt / STEP
+        if g.part >= 1.0 {
+            g.part -= 1.0
+            take_step(mut g)
+        }
+    } else if g.phase == TROUBLE {
+        if g.time > 1.5 { ready(mut g) }
+    } else if g.time > GLAD {
+        g.done += 1
+        g.total += 1
+        learn(mut g)
+        leave(mut g, if g.done == TRIP { PARTY } else { BOARD })
+    }
+}
+
+/// Two boards that went well make it a little harder. One that went badly makes it easier.
+priv fn learn(mut g: Game) {
+    if g.misses <= 2 {
+        g.easy += 1
+        if g.easy == 2 {
+            g.easy = 0
+            g.level = std.num.min(g.level + 1, HARDEST)
+        }
+    } else if g.misses >= 5 {
+        g.easy = 0
+        // But it stays in the stage that was chosen.
+        if g.level > begin_of(stage_of(g.level)) { g.level -= 1 }
+    }
+}
+
+/// Everybody who still walks has come to the next tile, or to the end.
+priv fn take_step(mut g: Game) {
+    let still = false
+    let trouble = false
+    for who in 0..g.board.turtles.to_u64() {
+        if g.ended[who] != FINE { continue }
+        g.trail[who] = g.trail[who] | 1 << g.walkers[who].cell.to_u32()
+        let what = g.next[who]
+        if what != FINE {
+            g.ended[who] = what
+            if what == ARRIVED { say_home(mut g.band) } else { trouble = true }
+            if what == SPLASH { say_splash(mut g.band) }
+            if what == BUMP { say_bump(mut g.band) }
+            if what == DIZZY { say_dizzy(mut g.band) }
+            if what == HUNGRY { say_hungry(mut g.band) }
+            continue
+        }
+        let before = g.walkers[who]
+        g.board.advance(mut g.walkers[who])
+        let now = g.walkers[who]
+        if now.berries > before.berries { say_berry(mut g.band, now.berries) }
+        if now.key && !before.key { say_key(mut g.band) }
+        say_step(mut g.band, now.steps)
+        g.next[who] = g.board.ahead(now)
+        still = true
+    }
+    if trouble {
+        g.phase = TROUBLE
+        g.time = 0.0
+        g.misses += 1
+    } else if !still {
+        g.phase = DONE
+        g.time = 0.0
+    }
+}
+
+/// What the hand points at: a thing to turn, CELLS for the button, or NOWHERE. It shows how the
+/// first board works, and helps when it went wrong three times or nothing has happened for long.
+pub fn hint(g: Game) -> u64 {
+    if g.screen != BOARD || g.phase != PLANNING || g.coming != 9 { return NOWHERE }
+    if g.total > 0 && g.misses < 3 && g.idle < 25.0 || g.time < 1.0 { return NOWHERE }
+    let wrong = g.board.first_wrong()
+    if wrong == NOWHERE { CELLS } else { wrong }
+}
+
+/// Fills `out` with the next sound samples.
+pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
+    let dt = 1.0 / rate
+    let keys: [i32; 7] = [0, 4, 7, 2, 5, -3, 9]
+    let up = keys[g.land.kind.to_u64()]
+    let lively = g.screen == PARTY
+    for i in 0..out.len() { out[i] = engine.soften(g.band.next(dt) + g.tune.next(up, !g.quiet, lively, dt)) }
+}
+
+// ── Pictures ──
+
+/// Everything that stands still.
+pub fn paint_scenery(g: Game, mut c: engine.Canvas) {
+    let b = g.board
+    if g.screen == BOARD {
+        paint_water(mut c, g.land)
+        let l = layout_of(b, view_of(c))
+        for row in 0..b.rows.to_i32() {
+            for col in 0..b.cols.to_i32() {
+                let at = (row * MOST.to_i32() + col).to_u64()
+                if b.kind[at] == WATER || b.kind[at] == LOG { continue }
+                let p = l.at(row, col)
+                paint_tile(mut c, p.0, p.1, l.wide, engine.tint(g.land.tile, shade_of(row, col)), g.land.side)
+            }
+        }
+    } else {
+        paint_field(g, mut c)
+    }
+    for i in 0..(c.width * c.height).to_u64() { c.scenery[i] = c.pixels[i] }
+}
+
+/// Tiles all over the window, with water behind and a few things that grow.
+priv fn paint_field(g: Game, mut c: engine.Canvas) {
+    paint_water(mut c, g.land)
+    let wide: f32 = 56.0
+    let l = Layout { x: 150.0, y: 128.0, wide, go_x: 0.0, go_y: 0.0 }
+    let across = ((c.right() - 150.0) / wide).to_i32() + 2
+    let below = ((c.bottom() - 128.0) / (wide * 0.866 * SQUASH)).to_i32() + 2
+    for row in 0..below {
+        for col in -across..across + 1 {
+            let luck = (row * 37 + col * 101 + row * col * 13 + 9000) % 17
+            // The far edge is ragged.
+            if row == 0 && luck % 3 != 0 || row == 1 && luck % 5 == 0 && std.f32.abs(l.at(row, col).0 - 150.0) > 200.0 { continue }
+            let p = l.at(row, col)
+            paint_tile(mut c, p.0, p.1, wide, engine.tint(g.land.tile, shade_of(row, col)), g.land.side)
+            if std.f32.abs(p.0 - 150.0) > 142.0 && luck % 4 == 1 { paint_block(mut c, g.land, p.0, p.1 + 5.0, 0.72) }
+        }
+    }
+}
+
+pub fn paint(g: Game, mut c: engine.Canvas) {
+    c.begin()
+    if g.screen == TITLE {
+        paint_title(g, mut c)
+    } else if g.screen == PARTY {
+        paint_party(g, mut c)
+    } else {
+        paint_board(g, mut c)
+        paint_back(mut c)
+        paint_pips(g, mut c)
+    }
+    paint_note(g, mut c)
+    if g.wipe < 1.0 { paint_wipe(g, mut c) }
+}
+
+/// A circle that closes and opens.
+priv fn paint_wipe(g: Game, mut c: engine.Canvas) {
+    let far = std.f32.hypot(c.width.to_f32(), c.height.to_f32()) * 0.5 * std.f32.max(g.wipe, 0.0)
+    let dark = engine.stored(INK)
+    for y in 0..c.height {
+        for x in 0..c.width {
+            if std.f32.hypot((x - c.width / 2).to_f32(), (y - c.height / 2).to_f32()) > far { c.pixels[(y * c.width + x).to_u64()] = dark }
+        }
+    }
+}
+
+priv fn paint_title(g: Game, mut c: engine.Canvas) {
+    paint_crowd(g, mut c, 170.0, false)
+    c.shadow(150.0, 187.0, 44.0, 7.0)
+    paint_turtle(mut c, coat_of(0), 150.0, 188.0, 0.60, g.age, false)
+    for line in 0u32..2 {
+        let text = if line == 0 { "TURTLE'S" } else { "WAY HOME" }
+        let color: u32 = if line == 0 { 0x6cd458 } else { 0xfccf36 }
+        c.write(150.0 - engine.written_width(text, 0.42, 7.0) * 0.5, 7.0 + line.to_f32() * 35.0, 0.42, text, 7.0, color)
+    }
+    c.stamp(INK)
+    paint_go(mut c, PLAY_X, PLAY_Y, g.age, 1.0, false)
+    for i in 0..STAGES { paint_stage(mut c, i, stage_of(g.level) == i, g.age) }
+}
+
+priv fn paint_party(g: Game, mut c: engine.Canvas) {
+    paint_crowd(g, mut c, 176.0, true)
+    c.shadow(150.0, 209.0, 50.0, 8.0)
+    paint_turtle(mut c, coat_of(0), 150.0, 210.0, 0.78, g.age, true)
+    paint_confetti(g, mut c)
+    if g.shown > 2.0 { paint_go(mut c, PLAY_X, PLAY_Y + 34.0, g.age, 1.0, false) }
+}
+
+/// The little ones to both sides. At a party the newest hops in.
+priv fn paint_crowd(g: Game, mut c: engine.Canvas, y: f32, party: bool) {
+    for i in 0..g.joined {
+        let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let far = (i / 2).to_f32()
+        // Narrow windows have less room, so the later ones stand in front of the first.
+        let gap = if c.left < -60.0 { 58.0 } else { 23.0 }
+        let x = 150.0 + side * (82.0 + far * gap)
+        let feet = y + if c.left < -60.0 { 6.0 * far } else { 25.0 * far }
+        if party && i + 1 == g.joined && g.shown < 1.6 { x += side * (1.6 - g.shown) * 130.0 }
+        c.shadow(x, feet, 19.0, 4.0)
+        paint_turtle(mut c, g.crowd[i.to_u64()], x, feet, 0.30, g.age + i.to_f32() * 0.37, party)
+    }
+}
+
+priv fn paint_board(g: Game, mut c: engine.Canvas) {
+    let b = g.board
+    let l = layout_of(b, view_of(c))
+    let size = l.wide / 90.0
+    let point = hint(g)
+    for i in 0..CELLS {
+        let p = l.cell(i)
+        if b.kind[i] == LOG { paint_log(g, l, i, mut c) }
+        if b.kind[i] == ARROW { paint_arrow(g, i, p.0, p.1, l.wide, mut c) }
+        if b.kind[i] == BEND { paint_bend(g, i, p.0, p.1, l.wide, mut c) }
+    }
+    if g.phase == PLANNING { paint_trail(g, l, mut c) }
+    // From the far row to the near one, so that things stand in front of each other.
+    for row in 0..b.rows.to_i32() {
+        for col in 0..b.cols.to_i32() {
+            let at = (row * MOST.to_i32() + col).to_u64()
+            let p = l.at(row, col)
+            let taken = g.walkers[0].taken >> at.to_u32() & 1 == 1
+            if b.kind[at] == ROCK {
+                c.shadow(p.0, p.1 + 6.0 * size, 26.0 * size, 11.0 * size)
+                paint_block(mut c, g.land, p.0, p.1 + 10.0 * size, size * 0.86)
+            }
+            if b.kind[at] == HOME {
+                let who = b.way[at]
+                paint_house(mut c, p.0, p.1 + 18.0 * size, size * 0.74, coat_of(who).shell, g.ended[who.to_u64()] == ARRIVED, g.age)
+            }
+            if taken { continue }
+            let float = std.f32.sin(stepped(g.age) * 3.0 + at.to_f32()) * 2.5 * size
+            if b.thing[at] == BERRY {
+                c.shadow(p.0, p.1 + 13.0 * size, 12.0 * size, 5.0 * size)
+                paint_berry(mut c, p.0, p.1 - 6.0 * size + float, size * 0.95)
+            }
+            if b.thing[at] == KEY {
+                c.shadow(p.0, p.1 + 13.0 * size, 15.0 * size, 5.0 * size)
+                paint_key(mut c, p.0, p.1 - 6.0 * size + float, size)
+            }
+            if b.thing[at] == GATE && !(g.walkers[0].key) { paint_gate(mut c, p.0, p.1 + 8.0 * size, size * 0.92) }
+        }
+    }
+    for who in 0..b.turtles { paint_walker(g, l, who, mut c) }
+    let ready = g.phase == PLANNING
+    paint_go(mut c, l.go_x, l.go_y, if point == CELLS { g.age * 2.0 } else { g.age }, 0.86, !ready)
+    if point != NOWHERE {
+        let p = if point == CELLS { (l.go_x, l.go_y) } else { l.cell(point) }
+        // It dips to tap.
+        let dip = std.f32.max(std.f32.sin(stepped(g.age) * 4.5), 0.0) * 9.0
+        paint_hand(mut c, p.0 + 8.0 + dip * 0.4, p.1 + 6.0 + dip)
+    }
+    if g.phase == DONE { paint_hearts(g, l, mut c) }
+}
+
+/// A point `far` from the middle of a tile, on the way there, as the board lies.
+priv fn along(x: f32, y: f32, way: f32, far: f32) -> (f32, f32) {
+    let turn = way * std.f32.TAU / 6.0
+    (x + std.f32.cos(turn) * far, y + std.f32.sin(turn) * far * SQUASH)
+}
+
+/// The plate under everything that turns, in one colour, so that it is clear what can be tapped.
+priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
+    let s = engine.Spot { x, y, wide: 1.0, tall: SQUASH }
+    let live = g.phase == PLANNING
+    // It stands out of its tile like a button.
+    c.prism(s, 0.0, -wide * 0.05, wide * 0.80, wide * 0.09, 0xe08828)
+    c.hexagon(s, 0.0, -wide * 0.05, wide * 0.80, 0xffe890)
+    c.hexagon(s, 0.0, -wide * 0.03, wide * 0.74, if live { 0xffc040 } else { 0xf4b448 })
+    c.stamp(0x8a4818)
+    // Dots at the ways it can point, when it cannot point everywhere.
+    if g.board.ways[cell] != 63 {
+        let plain = engine.spot(0.0, 0.0, 1.0)
+        for way in 0u32..6 {
+            if g.board.ways[cell] >> way & 1 == 1 {
+                let p = along(x, y, way.to_f32(), wide * 0.33)
+                c.oval(plain, p.0, p.1, wide * 0.035, wide * 0.03, 0xd07c20, true)
+            }
+        }
+        c.stamp_plain()
+    }
+}
+
+priv fn paint_arrow(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
+    paint_plate(g, cell, x, y, wide, mut c)
+    let way = g.swing[cell]
+    let plain = engine.spot(0.0, 0.0, 1.0)
+    let tail = along(x, y, way + 3.0, wide * 0.20)
+    let neck = along(x, y, way, wide * 0.08)
+    let tip = along(x, y, way, wide * 0.27)
+    c.stick(plain, tail.0, tail.1, neck.0, neck.1, wide * 0.055, wide * 0.055, 0xffffff, true)
+    // The head is filled with lines from its back to its tip.
+    for k in -4i32..5 {
+        let side = way + if k < 0 { -1.5 } else { 1.5f32 }
+        let off = along(neck.0, neck.1, side, std.f32.abs(k.to_f32()) * wide * 0.04)
+        c.stick(plain, off.0, off.1, tip.0, tip.1, wide * 0.025, wide * 0.02, 0xffffff, true)
+    }
+    c.stamp(0x8a4818)
+}
+
+/// The path of a bend, between the middles of two sides.
+priv fn paint_bend(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
+    paint_plate(g, cell, x, y, wide, mut c)
+    let a = along(x, y - wide * 0.03, g.swing[cell], wide * 0.41)
+    let b = along(x, y, g.swing[cell] + g.board.bend[cell].to_f32(), wide * 0.41)
+    let plain = engine.spot(0.0, 0.0, 1.0)
+    c.curve(plain, a.0, a.1, x, y - wide * 0.03, b.0, b.1, wide * 0.09, 0xb07040)
+    c.stamp(0x8a4818)
+    c.curve(plain, a.0, a.1, x, y - wide * 0.03, b.0, b.1, wide * 0.058, 0xfff0cc)
+    c.stamp_plain()
+}
+
+/// A log, and a ring in the water where it could float instead.
+priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: engine.Canvas) {
+    let p = l.cell(cell)
+    let size = l.wide / 90.0
+    if g.board.way[cell] == 0 {
+        let plain = engine.spot(p.0, p.1, size)
+        for k in 0u64..12 {
+            let turn = k.to_f32() * std.f32.TAU / 12.0 + stepped(g.age) * 0.3
+            c.oval(plain, std.f32.cos(turn) * 31.0, std.f32.sin(turn) * 22.0, 3.2, 2.4, 0xffffff, true)
+        }
+        c.stamp_plain()
+        return
+    }
+    // It glides over from its other place.
+    let from = l.cell(g.board.pair[cell])
+    let t = std.f32.clamp(g.swing[cell], 0.0, 1.0)
+    let x = from.0 + (p.0 - from.0) * t
+    let y = from.1 + (p.1 - from.1) * t + std.f32.sin(stepped(g.age) * 2.0) * size
+    let s = engine.spot(x, y, size)
+    c.oval(s, 0.0, 10.0, 43.0, 24.0, g.land.foam, true)
+    c.stamp_plain()
+    for k in [-1.0f32, 0.0, 1.0] {
+        c.stick(s, -25.0, k * 13.0, 25.0, k * 13.0, 8.5, 8.5, 0xb87848)
+        c.oval(s, 29.0, k * 13.0, 5.0, 7.0, 0xf0cc94, true)
+    }
+    for x1 in [-14.0f32, 12.0] { c.stick(s, x1, -19.0, x1, 19.0, 2.4, 2.4, 0xf8e4b0, true) }
+    c.stamp(INK)
+}
+
+/// Footprints where they went the last time, so that one can see what went wrong.
+priv fn paint_trail(g: Game, l: Layout, mut c: engine.Canvas) {
+    let plain = engine.spot(0.0, 0.0, 1.0)
+    let size = l.wide / 90.0
+    for who in 0..g.board.turtles {
+        if g.trail[who.to_u64()] == 0 { continue }
+        let color = engine.tint(coat_of(who).shell, 0.8)
+        let w = g.board.walker(who)
+        for _ in 0u32..60 {
+            if g.trail[who.to_u64()] >> w.cell.to_u32() & 1 == 0 { break }
+            let p = l.cell(w.cell)
+            let what = g.board.ahead(w)
+            for k in 0u32..3 {
+                let q = along(p.0, p.1, w.heading.to_f32(), l.wide * (0.36 + k.to_f32() * 0.14))
+                let side = along(0.0, 0.0, w.heading.to_f32() + 1.5, if k % 2 == 0 { 5.0 * size } else { -5.0 * size })
+                c.oval(plain, q.0 + side.0, q.1 + side.1, 5.0 * size, 4.0 * size, color, true)
+            }
+            if what != FINE { break }
+            g.board.advance(mut w)
+        }
+        c.stamp(0xffffff)
+    }
+}
+
+/// Where a turtle is now, and how it feels.
+priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: engine.Canvas) {
+    let i = who.to_u64()
+    let w = g.walkers[i]
+    let size = l.wide / 90.0
+    let here = l.cell(w.cell)
+    let ahead = beside(row_of(w.cell), col_of(w.cell), w.heading)
+    let there = l.at(ahead.0, ahead.1)
+    let ended = g.ended[i]
+    // At home it is inside.
+    if ended == ARRIVED { return }
+    let way = std.f32.atan2(there.1 - here.1, there.0 - here.0)
+    let t: f32 = 0.0
+    let big = 0.68
+    if g.phase == WALKING && ended == FINE { t = g.part }
+    if ended == SPLASH || ended == HUNGRY { t = 1.0 }
+    let what = if ended == FINE { g.next[i] } else { ended }
+    // It only gets halfway to something hard.
+    if what == BUMP && g.phase != PLANNING { t = if ended == BUMP { std.f32.max(0.42 - g.time * 1.4, 0.0) } else { t * 0.42 } }
+    if what == HUNGRY && g.phase != PLANNING { t = t * 0.55 }
+    let x = here.0 + (there.0 - here.0) * t
+    let y = here.1 + (there.1 - here.1) * t
+    if ended == SPLASH {
+        paint_splash(g, x, y, size, mut c)
+        return
+    }
+    if g.phase == PLANNING && g.time < 0.35 { big *= 0.4 + g.time / 0.35 * 0.6 }
+    let turn = way
+    if g.phase == PLANNING {
+        // It looks about while it waits.
+        turn += std.f32.sin(stepped(g.age) * 1.8) * 0.06
+    }
+    if ended == DIZZY { turn += g.time * 9.0 }
+    if g.phase == WALKING && what == ARRIVED && t > 0.5 { big *= 1.6 - t * 1.2 }
+    c.shadow(x, y + 7.0 * size, 35.0 * size * big, 22.0 * size * big)
+    let moving = g.phase == WALKING && ended == FINE
+    paint_walking(mut c, coat_of(who), x, y - 4.0 * size, size * big, turn, if moving { g.part * std.f32.TAU * 1.5 } else { 0.0 }, g.phase == DONE)
+    if g.walkers[i].key { paint_key(mut c, x, y - 44.0 * size, size * 0.5) }
+    if ended == BUMP || ended == DIZZY { paint_stars(g, x, y - 34.0 * size, size, mut c) }
+    if ended == HUNGRY { paint_wish(g, x, y - 62.0 * size, size, mut c) }
+}
+
+priv fn paint_splash(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
+    let s = engine.spot(x, y, size)
+    let t = g.time
+    if t < 0.7 {
+        for k in 0i32..7 {
+            let side = (k - 3).to_f32()
+            c.oval(s, side * (8.0 + t * 26.0), -t * 150.0 + t * t * 210.0 - (3.0 - std.f32.abs(side)) * 12.0 * t, 6.0, 7.0, 0xffffff, true)
+        }
+    }
+    c.oval(s, 0.0, 4.0, 22.0 + t * 26.0, 11.0 + t * 13.0, 0xffffff, true)
+    c.oval(s, 0.0, 4.0, 18.0 + t * 26.0, 8.0 + t * 13.0, g.land.foam, true)
+    c.stamp_plain()
+    // Only bubbles, and then two eyes.
+    if t > 0.6 {
+        c.oval(s, 0.0, 0.0, 21.0, 14.0, 0x8cd468)
+        c.stamp(INK)
+        for side in [-1.0f32, 1.0] { c.oval(s, side * 9.0, -4.0, 4.4, 5.4, 0x2c1a38, true) }
+        for side in [-1.0f32, 1.0] { c.oval(s, side * 9.0 - 1.2, -6.0, 1.7, 1.7, 0xffffff, true) }
+        c.stamp_plain()
+    }
+}
+
+/// Little stars that circle over a head.
+priv fn paint_stars(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
+    for k in 0u32..3 {
+        let turn = g.time * 6.0 + k.to_f32() * std.f32.TAU / 3.0
+        let s = engine.spot(x + std.f32.cos(turn) * 26.0 * size, y + std.f32.sin(turn) * 9.0 * size, size * 1.1)
+        for i in 0u64..5 {
+            let a = i.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
+            c.stick(s, 0.0, 0.0, std.f32.cos(a) * 9.0, std.f32.sin(a) * 9.0, 4.4, 1.2, 0xffd83c, true)
+        }
+    }
+    c.stamp(INK)
+}
+
+/// It thinks of the berries it has not found.
+priv fn paint_wish(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
+    let s = engine.spot(x, y, size)
+    c.oval(s, 0.0, 0.0, 34.0, 27.0, 0xffffff, true)
+    c.oval(s, -12.0, 32.0, 6.0, 5.0, 0xffffff, true)
+    c.stamp(INK)
+    paint_berry(mut c, x, y + std.f32.sin(stepped(g.age) * 8.0) * 2.0 * size, size * 1.05)
+}
+
+priv fn paint_hearts(g: Game, l: Layout, mut c: engine.Canvas) {
+    for i in 0..CELLS {
+        if g.board.kind[i] != HOME { continue }
+        let p = l.cell(i)
+        for k in 0u32..5 {
+            let t = g.time * 0.6 - k.to_f32() * 0.14
+            if t < 0.0 || t > 1.0 { continue }
+            let s = engine.spot(p.0 + (k.to_f32() - 2.0) * 15.0 + std.f32.sin(t * 8.0 + k.to_f32()) * 4.0, p.1 - 30.0 - t * 55.0, 0.9)
+            for side in [-1.0f32, 1.0] { c.stick(s, side * 3.6, -2.6, 0.0, 5.0, 4.6, 1.2, 0xf4587c, true) }
+        }
+    }
+    c.stamp(INK)
+}
+
+/// The button with an arrow, which means go to someone who cannot read. Grey while they walk.
+priv fn paint_go(mut c: engine.Canvas, x: f32, y: f32, age: f32, size: f32, busy: bool) {
+    let s = engine.spot(x, y, size * if busy { 0.94 } else { 1.0 + 0.05 * std.f32.sin(age * 4.0) })
+    c.oval(s, 0.0, 3.0, 31.0, 31.0, if busy { 0x5c8068 } else { 0x2c8c44 }, true)
+    c.oval(s, 0.0, 0.0, 31.0, 30.0, if busy { 0x88b090 } else { 0x54c85c })
+    c.stamp(INK)
+    for k in 0i32..13 {
+        let up = k.to_f32() - 6.0
+        c.stick(s, -8.0, up * 1.9, 12.0 - std.f32.abs(up) * 3.1, up * 1.9, 2.4, 2.4, 0xffffff, true)
+    }
+    c.stamp_plain()
+}
+
+/// A small tile for each stage, with the new thing it brings. The one being played stands out.
+priv fn paint_stage(mut c: engine.Canvas, stage: u32, chosen: bool, age: f32) {
+    let x = stage_x(stage)
+    let y = STAGE_Y - if chosen { 2.0 + std.f32.abs(std.f32.sin(stepped(age) * 3.0)) * 3.0 } else { 0.0 }
+    let s = engine.spot(x, y, 1.0)
+    c.hexagon(s, 0.0, 3.0, 40.0, if chosen { 0xc8701c } else { 0x7c94b4 })
+    c.hexagon(s, 0.0, 0.0, 40.0, if chosen { 0xffc040 } else { 0xe4f0fc })
+    c.stamp(INK)
+    match stage {
+        0 => {
+            c.stick(s, -9.0, 0.0, 3.0, 0.0, 3.0, 3.0, 0x3c8cc8, true)
+            for k in 0i32..8 { c.stick(s, 2.0 + k.to_f32() * 1.2, -8.0 + k.to_f32() * 1.1, 2.0 + k.to_f32() * 1.2, 8.0 - k.to_f32() * 1.1, 0.9, 0.9, 0x3c8cc8, true) }
+            c.stamp_plain()
+        }
+        1 => { paint_berry(mut c, x, y + 1.0, 0.55) }
+        2 => {
+            c.curve(s, -12.0, 0.0, 0.0, 0.0, 7.0, -12.0, 5.0, 0xb07040)
+            c.curve(s, -12.0, 0.0, 0.0, 0.0, 7.0, -12.0, 3.0, 0xfff0cc)
+            c.stamp_plain()
+        }
+        3 => {
+            for k in [-1.0f32, 0.0, 1.0] {
+                c.stick(s, -9.0, k * 6.0, 9.0, k * 6.0, 3.6, 3.6, 0xb87848)
+                c.oval(s, 10.0, k * 6.0, 2.2, 3.0, 0xf0cc94, true)
+            }
+            c.stamp(INK)
+        }
+        4 => { paint_key(mut c, x, y, 0.52) }
+        _ => {
+            paint_walking(mut c, coat_of(0), x - 5.0, y - 6.0, 0.24, 0.0, 0.0, false)
+            paint_walking(mut c, coat_of(1), x + 4.0, y + 8.0, 0.24, 0.0, 0.0, false)
+        }
+    }
+}
+
+/// One small tile for each board of the trip. The done ones are green.
+priv fn paint_pips(g: Game, mut c: engine.Canvas) {
+    let stand = lies(view_of(c))
+    for i in 0..TRIP {
+        let k = i.to_f32()
+        let s = if stand { engine.spot(c.left + 20.0, c.top + 84.0 + k * 17.0, 1.0) } else { engine.spot(c.left + 82.0 + k * 17.0, c.top + 20.0, 1.0) }
+        let full = i < g.done || i == g.done && g.phase == DONE
+        let now = i == g.done && !full
+        c.hexagon(s, 0.0, 0.0, if now { 15.0 } else { 12.0 }, if full { 0x54c85c } else if now { 0xffc040 } else { 0xfff6ec })
+        c.stamp(INK)
+    }
+}
+
+/// The way back to the title.
+priv fn paint_back(mut c: engine.Canvas) {
+    let at = back_at(view_of(c))
+    let s = engine.spot(at.0, at.1, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    for x in [-4.6f32, 4.6] {
+        for y in [-4.6f32, 4.6] { c.box(s, x, y, 6.4, 6.4, 1.6, 0x3c8cc8) }
+    }
+    c.stamp_plain()
+}
+
+priv fn paint_note(g: Game, mut c: engine.Canvas) {
+    let s = engine.spot(c.left + 20.0, c.top + 20.0, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    let color: u32 = if g.quiet { 0xc0b4bc } else { 0x6d5290 }
+    c.stick(s, -3.5, -6.0, 5.5, -7.5, 1.4, 1.4, color, true)
+    for p in [(-3.5f32, 5.0f32, -6.0f32), (5.5, 3.5, -7.5)] {
+        c.stick(s, p.0, p.1, p.0, p.2, 0.9, 0.9, color, true)
+        c.oval(s, p.0 - 2.0, p.1, 3.0, 2.4, color, true)
+    }
+    if g.quiet { c.stick(s, -8.0, -8.0, 8.0, 8.0, 1.2, 1.2, 0xe8443c, true) }
+    c.stamp_plain()
+}
+
+priv fn paint_confetti(g: Game, mut c: engine.Canvas) {
+    let colors: [u32; 6] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc, 0x58b8f0]
+    let wide = c.right() - c.left
+    let tall = c.bottom() - c.top
+    for i in 0u64..70 {
+        let k = i.to_f32()
+        let x = c.left + std.f32.fract(k * 0.7549) * wide + std.f32.sin(g.shown * 3.0 + k) * 6.0
+        let fall = g.shown * (38.0 + std.f32.fract(k * 0.37) * 40.0) - std.f32.fract(k * 0.83) * tall
+        if fall > 0.0 { c.box(engine.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6]) }
+    }
+    c.stamp_plain()
+}

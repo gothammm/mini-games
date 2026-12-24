@@ -1,0 +1,237 @@
+/// The turtle from the front and from above, its little ones, and the things it meets.
+namespace turtle
+
+pub const INK: u32 = 0x3c2a48
+const EYE: u32 = 0x2c1a38
+const CHEEK: u32 = 0xf49ab8
+const WHITE: u32 = 0xffffff
+
+/// How a turtle looks.
+@repr(C)
+@derive(Copy)
+pub struct Coat {
+    pub skin: u32 = 0x8cd468
+    pub shell: u32 = 0xe08848
+    /// Nothing, a bow, a party hat or a flower.
+    pub wears: u32 = 0
+    pub cloth: u32 = 0xf4587c
+}
+
+/// Sprites change ten times a second, as they did on old consoles.
+pub fn stepped(age: f32) -> f32 {
+    std.f32.floor(age * 10.0) / 10.0
+}
+
+/// A colour from around the rainbow.
+pub fn rainbow_color(round: f32, strong: f32, bright: f32) -> u32 {
+    let out: u32 = 0
+    for part in [0.0f32, 1.0, 2.0] {
+        let c = bright * (1.0 - strong * (0.5 - 0.5 * std.f32.cos((round - part / 3.0) * std.f32.TAU)))
+        out = out << 8 | (std.f32.clamp(c, 0.0, 1.0) * 255.0).to_u32()
+    }
+    out
+}
+
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let x = (a >> shift & 0xff).to_f32()
+        let y = (b >> shift & 0xff).to_f32()
+        out = out | (x + (y - x) * t).to_u32() << shift
+    }
+    out
+}
+
+/// From the front, standing with its feet at `x`, `y`. About 180 tall before `size`.
+pub fn paint_turtle(mut c: engine.Canvas, coat: Coat, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
+    let beat = stepped(age) * if cheer { 8.0 } else { 2.2 }
+    let hop = if cheer { std.f32.abs(std.f32.sin(beat)) * 26.0 } else { 0.0 }
+    let s = c.snap(engine.spot(x, y - hop * size, size))
+    let nod = if cheer { 0.0 } else { std.f32.sin(beat) * 2.0 }
+    c.oval(s, 0.0, -62.0, 68.0, 60.0, coat.shell)
+    c.stamp(INK)
+    for side in [-1.0f32, 1.0] {
+        c.oval(s, side * 28.0, -9.0, 23.0, 13.0, coat.skin)
+        let hand: (f32, f32) = if cheer { (side * 72.0, -98.0) } else { (side * 62.0, -36.0) }
+        c.stick(s, side * 40.0, -62.0, hand.0, hand.1, 13.0, 12.0, coat.skin)
+    }
+    c.oval(s, 0.0, -52.0, 43.0, 44.0, 0xfcecb0)
+    let line = 0xe4cc84
+    c.stick(s, -36.0, -48.0, 36.0, -48.0, 1.8, 1.8, line, true)
+    c.stick(s, -28.0, -28.0, 28.0, -28.0, 1.8, 1.8, line, true)
+    let head = engine.Spot { x: s.x, y: s.y + nod * size, wide: size, tall: size }
+    c.oval(head, 0.0, -124.0, 62.0, 52.0, coat.skin)
+    let blink = std.f32.fract(age * 0.29 + coat.shell.to_f32() * 0.0137) < 0.04
+    for side in [-1.0f32, 1.0] {
+        let ex = side * 27.0
+        if cheer || blink {
+            c.curve(head, ex - 10.0, -126.0, ex, -141.0, ex + 10.0, -126.0, 4.0, EYE)
+        } else {
+            c.oval(head, ex, -130.0, 10.0, 13.0, EYE, true)
+            c.oval(head, ex - 3.5, -135.0, 4.0, 4.5, WHITE, true)
+            c.oval(head, ex + 3.5, -124.0, 2.0, 2.0, WHITE, true)
+        }
+        c.oval(head, side * 43.0, -108.0, 11.0, 7.0, CHEEK, true)
+        c.oval(head, side * 5.0, -116.0, 1.8, 1.8, engine.tint(coat.skin, 0.5), true)
+    }
+    if cheer {
+        c.oval(head, 0.0, -98.0, 13.0, 11.0, 0xa83c50, true)
+        c.oval(head, 0.0, -92.0, 8.0, 4.5, 0xf08098, true)
+        c.box(head, 0.0, -107.0, 30.0, 8.0, 0.0, coat.skin)
+        c.stick(head, -13.0, -103.0, 13.0, -103.0, 2.0, 2.0, engine.tint(coat.skin, 0.45), true)
+    } else {
+        c.curve(head, -17.0, -105.0, 0.0, -91.0, 17.0, -105.0, 3.2, engine.tint(coat.skin, 0.45))
+    }
+    c.stamp(INK)
+    match coat.wears {
+        1 => {
+            for side in [-1.0f32, 1.0] { c.stick(head, side * 5.0, -170.0, side * 22.0, -172.0, 4.0, 12.0, coat.cloth) }
+            c.oval(head, 0.0, -170.0, 7.0, 7.0, engine.tint(coat.cloth, 0.7), true)
+        }
+        2 => {
+            c.stick(head, 0.0, -176.0, 0.0, -216.0, 22.0, 3.0, coat.cloth)
+            c.stick(head, -14.0, -182.0, 14.0, -189.0, 3.0, 3.0, WHITE, true)
+            c.oval(head, 0.0, -220.0, 8.0, 8.0, WHITE)
+        }
+        3 => {
+            for k in 0u64..5 {
+                let turn = k.to_f32() * std.f32.TAU / 5.0
+                c.oval(head, 40.0 + std.f32.cos(turn) * 11.0, -162.0 + std.f32.sin(turn) * 11.0, 9.0, 9.0, coat.cloth, true)
+            }
+            c.oval(head, 40.0, -162.0, 7.0, 7.0, 0xfff0a0, true)
+        }
+        _ => ()
+    }
+    c.stamp(INK)
+}
+
+/// A point of a body that faces `turn`, seen at a slant: so far ahead, to its right side and up.
+priv fn seen(turn: f32, ahead: f32, side: f32, up: f32) -> (f32, f32) {
+    let cos = std.f32.cos(turn)
+    let sin = std.f32.sin(turn)
+    (ahead * cos - side * sin, (ahead * sin + side * cos) * SQUASH - up)
+}
+
+/// On all fours and facing `turn`, seen from above at a slant like the board. About 90 long before
+/// `size`. `pace` swings its legs.
+pub fn paint_walking(mut c: engine.Canvas, coat: Coat, x: f32, y: f32, size: f32, turn: f32, pace: f32, happy: bool) {
+    let s = engine.spot(x, y, size)
+    let swing = std.f32.sin(pace) * 7.0
+    for side in [-1.0f32, 1.0] {
+        let front = seen(turn, 20.0 + swing * side, side * 24.0, 5.0)
+        let back = seen(turn, -20.0 - swing * side, side * 23.0, 5.0)
+        c.oval(s, front.0, front.1, 11.5, 10.0, coat.skin)
+        c.oval(s, back.0, back.1, 10.5, 9.0, coat.skin)
+    }
+    let tail = seen(turn, -42.0, 0.0, 7.0)
+    let hip = seen(turn, -26.0, 0.0, 8.0)
+    c.stick(s, hip.0, hip.1, tail.0, tail.1, 6.0, 2.5, coat.skin)
+    c.stamp(INK)
+    // Whatever is further away comes first.
+    let away = std.f32.sin(turn) < -0.1
+    if away { paint_head(mut c, coat, s, turn, happy) }
+    c.oval(s, 0.0, -11.0, 34.0, 25.0, engine.tint(coat.shell, 0.72))
+    c.oval(s, 0.0, -19.0, 32.0, 26.0, coat.shell)
+    let dark = engine.tint(coat.shell, 0.78)
+    let top = seen(turn, 0.0, 0.0, 30.0)
+    c.oval(s, top.0, top.1, 9.5, 7.5, dark, true)
+    for k in 0u64..6 {
+        let a = k.to_f32() * std.f32.TAU / 6.0
+        let p = seen(turn, std.f32.cos(a) * 21.0, std.f32.sin(a) * 21.0, 23.0)
+        c.oval(s, p.0, p.1, 5.0, 4.0, dark, true)
+    }
+    c.stamp(INK)
+    if !away { paint_head(mut c, coat, s, turn, happy) }
+}
+
+priv fn paint_head(mut c: engine.Canvas, coat: Coat, s: engine.Spot, turn: f32, happy: bool) {
+    let neck = seen(turn, 24.0, 0.0, 14.0)
+    let head = seen(turn, 40.0, 0.0, 24.0)
+    c.stick(s, neck.0, neck.1, head.0, head.1, 11.0, 13.0, coat.skin)
+    c.oval(s, head.0, head.1, 20.0, 18.5, coat.skin)
+    c.stamp(INK)
+    for side in [-1.0f32, 1.0] {
+        // An eye shows only from its own side.
+        if std.f32.sin(turn) * 0.85 + std.f32.cos(turn) * side * 0.6 < -0.12 { continue }
+        let eye = seen(turn, 51.0, side * 10.0, 27.0)
+        if happy {
+            c.curve(s, eye.0 - 5.0, eye.1 + 2.0, eye.0, eye.1 - 7.0, eye.0 + 5.0, eye.1 + 2.0, 2.2, EYE)
+        } else {
+            c.oval(s, eye.0, eye.1, 5.0, 6.6, EYE, true)
+            c.oval(s, eye.0 - 1.6, eye.1 - 2.6, 2.1, 2.3, WHITE, true)
+        }
+        let cheek = seen(turn, 47.0, side * 16.0, 17.0)
+        c.oval(s, cheek.0, cheek.1, 4.2, 2.8, CHEEK, true)
+    }
+    c.stamp_plain()
+}
+
+/// The house, with its doorstep at `x`, `y`. About 90 wide. `lit` when somebody is at home.
+pub fn paint_house(mut c: engine.Canvas, x: f32, y: f32, size: f32, roof: u32, lit: bool, age: f32) {
+    let s = engine.spot(x, y, size)
+    if lit {
+        for k in 0u32..3 {
+            let t = std.f32.fract(age * 0.5 + k.to_f32() / 3.0)
+            c.oval(s, 24.0 + t * 12.0 + std.f32.sin(t * 9.0) * 3.0, -84.0 - t * 34.0, 5.0 + t * 6.0, 5.0 + t * 6.0, WHITE, true)
+        }
+        c.stamp(0xb0a8c0)
+    }
+    c.box(s, 23.0, -72.0, 12.0, 26.0, 2.0, 0xc87858)
+    c.box(s, 0.0, -20.0, 66.0, 40.0, 8.0, 0xfff0d4)
+    c.stamp(INK)
+    // The roof is a shell.
+    c.oval(s, 0.0, -46.0, 45.0, 28.0, roof)
+    let dark = engine.tint(roof, 0.76)
+    for p in [(0.0f32, -54.0f32, 11.0f32), (-24.0, -48.0, 8.0), (24.0, -48.0, 8.0), (0.0, -31.0, 7.0)] { c.oval(s, p.0, p.1, p.2, p.2 * 0.8, dark, true) }
+    c.stamp(INK)
+    c.oval(s, -9.0, -13.0, 10.0, 12.0, 0x9a5c3c)
+    c.box(s, -9.0, -6.0, 20.0, 13.0, 0.0, 0x9a5c3c)
+    c.oval(s, -4.0, -9.0, 1.8, 1.8, 0xfcd850, true)
+    c.stamp(INK)
+    c.oval(s, 18.0, -14.0, 7.5, 7.5, if lit { 0xffe45c } else { 0x7cc4e8 }, true)
+    c.stamp(INK)
+}
+
+/// Lies on a tile with its middle at `x`, `y`.
+pub fn paint_berry(mut c: engine.Canvas, x: f32, y: f32, size: f32) {
+    let s = c.snap(engine.spot(x, y, size))
+    c.stick(s, 0.0, -5.0, 0.0, 13.0, 19.0, 6.0, 0xf0404c)
+    for p in [(-9.0f32, -8.0f32), (8.0, -9.0), (0.0, 1.0), (-7.0, 8.0), (8.0, 7.0)] { c.oval(s, p.0, p.1, 1.8, 2.4, 0xffe08c, true) }
+    for k in [-1.0f32, 0.0, 1.0] { c.stick(s, 0.0, -20.0, k * 13.0, -17.0 - (1.0 - std.f32.abs(k)) * 7.0, 4.0, 3.0, 0x54b848) }
+    c.stamp(INK)
+}
+
+pub fn paint_key(mut c: engine.Canvas, x: f32, y: f32, size: f32) {
+    let s = c.snap(engine.Spot { x, y, wide: size, tall: size, turn: -0.5 })
+    c.oval(s, -13.0, 0.0, 12.0, 12.0, 0xfcd040)
+    c.oval(s, -13.0, 0.0, 4.5, 4.5, 0xa87820, true)
+    c.stick(s, -2.0, 0.0, 22.0, 0.0, 4.0, 4.0, 0xfcd040)
+    c.stick(s, 12.0, 2.0, 12.0, 10.0, 3.4, 3.4, 0xfcd040)
+    c.stick(s, 21.0, 2.0, 21.0, 11.0, 3.4, 3.4, 0xfcd040)
+    c.stamp(INK)
+}
+
+/// A fence with a lock.
+pub fn paint_gate(mut c: engine.Canvas, x: f32, y: f32, size: f32) {
+    let s = c.snap(engine.spot(x, y, size))
+    c.stick(s, -34.0, -22.0, 34.0, -22.0, 4.5, 4.5, 0xb87848)
+    c.stick(s, -34.0, -2.0, 34.0, -2.0, 4.5, 4.5, 0xb87848)
+    for k in 0i32..5 { c.stick(s, -32.0 + k.to_f32() * 16.0, -34.0, -32.0 + k.to_f32() * 16.0, 10.0, 6.0, 6.0, 0xd8985c) }
+    c.stamp(INK)
+    c.curve(s, -8.0, -14.0, 0.0, -34.0, 8.0, -14.0, 2.6, 0xc8ccd8)
+    c.box(s, 0.0, -6.0, 24.0, 20.0, 4.0, 0xfcd040)
+    c.oval(s, 0.0, -7.0, 3.0, 3.0, INK, true)
+    c.stick(s, 0.0, -7.0, 0.0, -1.0, 1.4, 1.4, INK, true)
+    c.stamp(INK)
+}
+
+/// A hand that points at `x`, `y`.
+pub fn paint_hand(mut c: engine.Canvas, x: f32, y: f32) {
+    let s = engine.Spot { x, y, turn: -0.35 }
+    c.stick(s, 0.0, 3.0, 0.0, 20.0, 4.2, 4.8, 0xffffff)
+    c.box(s, 6.0, 27.0, 23.0, 18.0, 7.0, 0xffffff)
+    c.stick(s, -4.0, 26.0, -9.0, 19.0, 4.0, 3.4, 0xffffff)
+    for x1 in [5.0f32, 11.0] { c.stick(s, x1, 19.0, x1, 24.0, 0.6, 0.6, 0xb0a0b8, true) }
+    c.box(s, 6.0, 39.0, 20.0, 8.0, 2.0, 0xf4587c)
+    c.stamp(INK)
+}

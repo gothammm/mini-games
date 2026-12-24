@@ -1,0 +1,280 @@
+namespace turtle
+
+const TICK: f32 = 1.0 / 60.0
+
+priv fn wait(mut g: Game, seconds: f32) {
+    for _ in 0..(seconds * 60.0).to_u64() + 1 { step(mut g, -500.0, -500.0, false, View {}, TICK) }
+}
+
+priv fn tap(mut g: Game, x: f32, y: f32) {
+    step(mut g, x, y, true, View {}, TICK)
+    step(mut g, x, y, false, View {}, TICK)
+}
+
+/// A game at its first board of a level.
+priv fn begun(luck: u32, level: u32) -> Game {
+    let g = new_game(luck)
+    g.level = level
+    wait(mut g, 0.5)
+    tap(mut g, PLAY_X, PLAY_Y)
+    wait(mut g, 1.0)
+    assert g.screen == BOARD && g.phase == PLANNING
+    g
+}
+
+priv fn press_go(mut g: Game) {
+    let l = layout_of(g.board, View {})
+    tap(mut g, l.go_x, l.go_y)
+}
+
+/// Taps things right one after the other, as the hand would show, and sends them home.
+priv fn solve(mut g: Game) {
+    let l = layout_of(g.board, View {})
+    for _ in 0u32..80 {
+        let wrong = g.board.first_wrong()
+        if wrong == NOWHERE { break }
+        let p = l.cell(wrong)
+        tap(mut g, p.0, p.1)
+    }
+    assert g.board.first_wrong() == NOWHERE
+    press_go(mut g)
+    for _ in 0u32..60 {
+        if g.phase != WALKING { break }
+        wait(mut g, 0.3)
+    }
+    assert g.phase == DONE
+}
+
+test "two steps that cancel out lead back, in even and odd rows" {
+    for row in 0i32..4 {
+        for col in 0i32..4 {
+            for way in 0u32..6 {
+                let there = beside(row, col, way)
+                let back = beside(there.0, there.1, (way + 3) % 6)
+                assert back.0 == row && back.1 == col
+                // And all six together make a ring.
+                let next = beside(there.0, there.1, (way + 2) % 6)
+                let ring = beside(row, col, (way + 1) % 6)
+                assert next.0 == ring.0 && next.1 == ring.1
+            }
+        }
+    }
+}
+
+test "every board can be solved, is not solved yet, and has what its level promises" {
+    let dice = engine.dice(5)
+    for round in 0u32..1900 {
+        let level = round % (HARDEST + 1)
+        let b = make_board(level, mut dice)
+        let good = b.solved()
+        for who in 0..b.turtles {
+            assert good.walk(who) == ARRIVED
+            assert b.walk(who) != ARRIVED
+        }
+        assert good.first_wrong() == NOWHERE && b.first_wrong() != NOWHERE
+        let turns: u32 = 0
+        let berries: u32 = 0
+        let logs: u32 = 0
+        for i in 0..CELLS {
+            if b.kind[i] == ARROW || b.kind[i] == BEND { turns += 1 }
+            if b.kind[i] == LOG {
+                logs += 1
+                assert b.way[i] + b.way[b.pair[i]] == 1 && b.pair[b.pair[i]] == i
+            }
+            if b.thing[i] == BERRY { berries += 1 }
+            if b.kind[i] == ARROW || b.kind[i] == BEND { assert b.ways[i] >> b.way[i] & 1 == 1 && b.ways[i] >> b.right[i] & 1 == 1 }
+        }
+        assert berries == b.berries
+        if level < HARDEST {
+            let plan = plan_of(level)
+            assert turns >= plan.arrows * plan.turtles + plan.straight && logs == plan.logs * 2 && b.turtles == plan.turtles
+        }
+    }
+}
+
+test "the hand's advice always ends at home" {
+    let dice = engine.dice(77)
+    for round in 0u32..380 {
+        let b = make_board(round % (HARDEST + 1), mut dice)
+        let taps: u32 = 0
+        while b.first_wrong() != NOWHERE {
+            b.turn(b.first_wrong())
+            taps += 1
+            assert taps < 60
+        }
+        assert b.outcome() == ARRIVED
+    }
+}
+
+test "a bend joins two sides and no others" {
+    let b = Board {}
+    b.kind[6] = BEND
+    b.way[6] = 1
+    b.bend[6] = 2
+    // Its sides are 1 and 3, so one comes in with heading 4 or 0.
+    assert b.through(6, 4) == 3 && b.through(6, 0) == 1
+    for heading in [1u32, 2, 3, 5] { assert b.through(6, heading) == 9 }
+}
+
+test "water, rocks, gates, hunger and circles all stop a walk" {
+    let b = Board { cols: 5, rows: 1 }
+    for i in 0u64..5 { b.kind[i] = PLAIN }
+    b.kind[4] = HOME
+    assert b.outcome() == ARRIVED
+    b.way[4] = 1
+    assert b.outcome() == BUMP
+    b.way[4] = 0
+    b.kind[2] = WATER
+    assert b.outcome() == SPLASH
+    b.kind[2] = ROCK
+    assert b.outcome() == BUMP
+    b.kind[2] = PLAIN
+    b.thing[2] = GATE
+    assert b.outcome() == BUMP
+    b.thing[1] = KEY
+    assert b.outcome() == ARRIVED
+    b.berries = 1
+    assert b.outcome() == HUNGRY
+    b.thing[3] = BERRY
+    assert b.outcome() == ARRIVED
+    // Two arrows that point at each other.
+    b.kind[1] = ARROW
+    b.kind[2] = ARROW
+    b.thing[2] = 0
+    b.way[2] = 3
+    assert b.outcome() == DIZZY
+}
+
+test "a trip has five boards and a party with one more little one, and then goes somewhere else" {
+    let g = begun(3, 0)
+    let before = g.joined
+    for k in 0..TRIP {
+        assert g.screen == BOARD && g.done == k
+        solve(mut g)
+        wait(mut g, GLAD + 1.5)
+    }
+    assert g.screen == PARTY && g.joined == before + 1 && g.total == TRIP
+    // Two good boards for a step.
+    assert g.level == 2
+    let land = g.land.kind
+    wait(mut g, 2.0)
+    tap(mut g, PLAY_X, PLAY_Y + 34.0)
+    wait(mut g, 1.0)
+    assert g.screen == BOARD && g.done == 0 && g.land.kind != land
+}
+
+test "a wrong plan changes nothing on the board, and enough of them bring help" {
+    for level in 0..HARDEST + 1 {
+        let g = begun(level + 40, level)
+        g.total = 1
+        let was = g.board
+        for k in 1u32..4 {
+            press_go(mut g)
+            assert g.phase == WALKING
+            for _ in 0u32..100 {
+                if g.phase == PLANNING { break }
+                wait(mut g, 0.3)
+            }
+            assert g.phase == PLANNING && g.misses == k && g.trail[0] != 0
+        }
+        for i in 0..CELLS { assert g.board.way[i] == was.way[i] }
+        wait(mut g, 1.2)
+        assert hint(g) == g.board.first_wrong()
+        solve(mut g)
+    }
+}
+
+test "it gets easier after a hard time, but stays in its stage" {
+    let g = begun(8, 5)
+    g.misses = 5
+    learn(mut g)
+    learn(mut g)
+    learn(mut g)
+    assert g.level == 4 && stage_of(4) == 1
+    g.misses = 0
+    for _ in 0u32..60 { learn(mut g) }
+    assert g.level == HARDEST
+}
+
+test "the title goes to each stage, and the back button returns" {
+    let g = new_game(9)
+    for i in 0..STAGES {
+        wait(mut g, 0.5)
+        tap(mut g, stage_x(i), STAGE_Y)
+        wait(mut g, 1.0)
+        assert g.screen == BOARD && stage_of(g.level) == i && g.level == begin_of(i)
+        tap(mut g, 52.0, 20.0)
+        wait(mut g, 1.0)
+        assert g.screen == TITLE
+    }
+}
+
+test "tiles are big enough for a finger and nothing overlaps, in every shape of window" {
+    for size in [(844i32, 390i32), (390, 844), (768, 1024), (1024, 768), (300, 300), (1600, 700)] {
+        let scale = std.num.min(size.0, size.1).to_f32() / 300.0
+        let w = size.0.to_f32() / scale
+        let h = size.1.to_f32() / scale
+        let v = View { left: (300.0 - w) * 0.5, top: (300.0 - h) * 0.6, right: (300.0 + w) * 0.5, bottom: (300.0 - h) * 0.6 + h }
+        for level in 0..HARDEST {
+            let p = plan_of(level)
+            let b = Board { cols: p.cols, rows: p.rows }
+            let l = layout_of(b, v)
+            assert l.wide >= 40.0
+            for row in 0..b.rows.to_i32() {
+                for col in 0..b.cols.to_i32() {
+                    let at = l.at(row, col)
+                    assert at.0 - l.wide * 0.5 >= v.left && at.0 + l.wide * 0.5 <= v.right + 0.01
+                    assert std.f32.hypot(at.0 - l.go_x, at.1 - l.go_y) > 32.0 + l.wide * 0.4
+                    let back = back_at(v)
+                    assert std.f32.hypot(at.0 - back.0, at.1 - back.1) > 15.0 + l.wide * 0.35
+                }
+            }
+            assert l.go_y + 27.0 <= v.bottom && l.go_x + 27.0 <= v.right
+        }
+    }
+}
+
+test "every screen can be painted in every shape of window, and leaves nothing behind" {
+    let c = [engine.Canvas {}]
+    for size in [(422i32, 195i32), (168, 362), (263, 183), (60, 60)] {
+        c[0].fit(size.0, size.1)
+        for kind in 0..COUNTRIES {
+            let g = begun(kind + 2, kind * 3)
+            g.land = Country {}
+            let dice = engine.dice(4)
+            while g.land.kind != kind { g.land = next_country(1, 0, mut dice) }
+            for _ in 0u32..6 { welcome(mut g) }
+            for screen in [TITLE, PARTY, BOARD] {
+                open(mut g, screen)
+                g.coming = 9
+                paint_scenery(g, mut c[0])
+                paint(g, mut c[0])
+                wait(mut g, 3.0)
+                paint(g, mut c[0])
+            }
+            press_go(mut g)
+            for _ in 0u32..12 {
+                wait(mut g, 0.35)
+                paint(g, mut c[0])
+            }
+        }
+        for i in 0..(size.0 * size.1).to_u64() { assert c[0].layer[i] == 0 && c[0].pixels[i] >> 24 == 255 }
+    }
+}
+
+test "no noise is loud enough to hurt" {
+    let g = begun(6, 6)
+    say_fanfare(mut g.band)
+    say_splash(mut g.band)
+    say_bump(mut g.band)
+    let out: [f32; 512] = [0.0; 512]
+    let most: f32 = 0.0
+    for _ in 0u32..120 {
+        sing(mut g, mut out, 24000.0)
+        for v in out {
+            assert v >= -1.0 && v <= 1.0
+            most = std.f32.max(most, std.f32.abs(v))
+        }
+    }
+    assert most > 0.05
+}

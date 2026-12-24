@@ -4,10 +4,10 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 
 **[Play them](https://gothammm.github.io/mini-games/)**
 
-| [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) |
-|---|---|
-| [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) |
-| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out |
+| [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) | [Turtle's Way Home](turtles-way-home/) |
+|---|---|---|
+| [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) | [![The title screen of Turtle's Way Home](turtles-way-home/docs/title.png)](https://gothammm.github.io/mini-games/turtles-way-home/) |
+| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out | Turn the arrows on a board of hexagons, press go, and see whether the turtle gets home |
 
 ## Build
 
@@ -30,7 +30,7 @@ Then open http://127.0.0.1:8080. To build one game, run its own `build.sh`.
 | Files | What they give a game |
 |---|---|
 | `screen`, `mesh`, `math`, `text` | a 3D world in 256 colours: camera, models, sprites, text |
-| `canvas`, `letters` | shaded 2D shapes that become outlined characters, at any size and tilt |
+| `canvas`, `letters` | shaded 2D shapes that become outlined characters, at any size and tilt, and thick hexagons for boards |
 | `sound`, `music`, `band` | waves, noise, beeps, tunes, and many notes at once |
 | `input`, `finger` | buttons, tap areas, and one finger that drags |
 | `web/sound.js` | plays a game's samples in the page, and starts afresh after a trip to another app |

@@ -1,0 +1,143 @@
+/// Countries, their tiles, and what stands in the way there.
+namespace turtle
+
+/// Grass, sand, snow, sweets, clouds, mushrooms and the moon.
+pub const COUNTRIES: u32 = 7
+/// How much things that lie flat are squashed, because we look down on the board at a slant.
+pub const SQUASH: f32 = 0.66
+/// How thick a tile is, for one that is 1 wide.
+pub const DEEP: f32 = 0.24
+
+@repr(C)
+@derive(Copy)
+pub struct Country {
+    pub kind: u32 = 0
+    pub water: u32 = 0x50b4e4
+    pub foam: u32 = 0x8cd4f4
+    pub tile: u32 = 0x90d860
+    pub side: u32 = 0xa87848
+    /// What stands in the way.
+    pub leaf: u32 = 0x3ca04c
+}
+
+/// The first country is the green one. Later ones are any but the last, in colours that are new each time.
+pub fn next_country(trip: u32, last: u32, mut dice: engine.Dice) -> Country {
+    if trip == 0 { return Country {} }
+    let kind = (last + 1 + dice.roll((COUNTRIES - 1).to_u64()).to_u32()) % COUNTRIES
+    let c = match kind {
+        0 => Country {}
+        1 => Country { kind, water: 0x3cc4d4, foam: 0x9cecec, tile: 0xfce0a0, side: 0xd8a868, leaf: 0xf47c6c }
+        2 => Country { kind, water: 0x5c88cc, foam: 0x9cbcec, tile: 0xf4f8ff, side: 0x9cb8dc, leaf: 0x3c8c74 }
+        3 => Country { kind, water: 0xa86848, foam: 0xc88c64, tile: 0xffc8dc, side: 0xf088b0, leaf: 0xf0508c }
+        4 => Country { kind, water: 0x74bcf4, foam: 0xa0d4fc, tile: 0xffffff, side: 0xc0d4f0, leaf: 0x7c88a8 }
+        5 => Country { kind, water: 0x4c9ca8, foam: 0x80c4c4, tile: 0xf0b060, side: 0xa86838, leaf: 0xe04c40 }
+        _ => Country { kind, water: 0x2c2458, foam: 0xf0e4a0, tile: 0xb8b0dc, side: 0x6c60a0, leaf: 0x70e0e0 }
+    }
+    let hue = rainbow_color(dice.roll(100).to_f32() / 100.0, 0.6, 0.96)
+    c.tile = mix(c.tile, hue, 0.12)
+    c.water = mix(c.water, hue, 0.08)
+    if kind != 2 { c.leaf = rainbow_color(dice.roll(100).to_f32() / 100.0, 0.7, 0.9) }
+    c
+}
+
+/// How bright a tile is, a little different from its neighbours.
+pub fn shade_of(row: i32, col: i32) -> f32 {
+    let k = (col + row * 2 - (row >> 1)) % 3
+    [1.0f32, 0.955, 0.98][((k + 3) % 3).to_u64()]
+}
+
+/// Paints one tile, `wide` across, with its middle at `x`, `y`.
+pub fn paint_tile(mut c: engine.Canvas, x: f32, y: f32, wide: f32, color: u32, side: u32) {
+    let s = engine.Spot { x, y, wide: 1.0, tall: SQUASH }
+    c.prism(s, 0.0, 0.0, wide * 0.97, wide * DEEP, side)
+    // A layer of what grows on top hangs over the edge.
+    c.prism(s, 0.0, 0.0, wide * 0.97, wide * 0.07, engine.tint(color, 0.86))
+    c.hexagon(s, 0.0, 0.0, wide * 0.97, mix(color, 0xffffff, 0.45))
+    c.hexagon(s, 0.0, wide * 0.02, wide * 0.90, color)
+    c.stamp(engine.tint(side, 0.55))
+}
+
+/// Water, or whatever is around the tiles.
+pub fn paint_water(mut c: engine.Canvas, land: Country) {
+    for y in 0..c.height {
+        for x in 0..c.width {
+            let ux = c.left + x.to_f32() / c.scale
+            let uy = c.top + y.to_f32() / c.scale
+            let row = std.f32.floor(uy / 15.0)
+            let wave = land.kind != 6 && std.f32.rem_euclid(uy, 15.0) < 1.8 && std.f32.sin(ux * 0.085 + row * 2.4) > 0.75
+            c.pixels[(y * c.width + x).to_u64()] = engine.stored(if wave { land.foam } else { land.water })
+        }
+    }
+    let plain = engine.spot(0.0, 0.0, 1.0)
+    let wide = c.right() - c.left
+    let tall = c.bottom() - c.top
+    // Stars, drifting clouds, or lily pads.
+    let many: u64 = match land.kind { 6 => 110, 4 => 9, 0 | 5 => 12, _ => 0 }
+    for i in 0..many {
+        let k = i.to_f32() + 1.0
+        let x = c.left + std.f32.fract(k * 0.7549) * wide
+        let y = c.top + std.f32.fract(k * 0.5698) * tall
+        if land.kind == 6 {
+            let r = if i % 6 == 0 { 2.6 } else { 1.5 }
+            c.box(plain, x, y, r, r, 0.0, if i % 3 == 0 { land.foam } else { 0xffffff })
+        } else if land.kind == 4 {
+            for p in [(-16.0f32, 2.0f32, 14.0f32), (0.0, -4.0, 17.0), (17.0, 2.0, 13.0)] { c.oval(plain, x + p.0, y + p.1, p.2, p.2 * 0.6, land.foam, true) }
+        } else {
+            c.oval(plain, x, y, 8.0, 5.5, 0x4cac58, true)
+            c.stick(plain, x, y, x + 8.0, y - 3.0, 0.8, 1.8, land.water, true)
+            if i % 3 == 0 { c.oval(plain, x - 3.0, y - 2.0, 3.0, 2.4, 0xffb0d0, true) }
+        }
+    }
+    c.stamp_plain()
+}
+
+/// What stands in the way: a bush, coral, a pine, a lollipop, a thundercloud, a mushroom or a crystal.
+pub fn paint_block(mut c: engine.Canvas, land: Country, x: f32, y: f32, size: f32) {
+    let s = engine.spot(x, y, size)
+    let ink = engine.tint(land.leaf, 0.42)
+    match land.kind {
+        0 => {
+            for p in [(-20.0f32, -12.0f32, 18.0f32), (20.0, -12.0, 18.0), (0.0, -24.0, 24.0), (0.0, -8.0, 20.0)] { c.oval(s, p.0, p.1, p.2, p.2 * 0.92, land.leaf) }
+            for p in [(-14.0f32, -20.0f32), (12.0, -32.0), (20.0, -10.0), (-2.0, -8.0)] { c.oval(s, p.0, p.1, 4.0, 4.0, 0xffe8f4, true) }
+        }
+        1 => {
+            for p in [(0.0f32, -50.0f32, 0.0f32), (-24.0, -36.0, -10.0), (22.0, -40.0, 10.0)] {
+                c.curve(s, p.2 * 0.6, 2.0, p.2, -16.0, p.0, p.1, 7.5, land.leaf, false)
+                c.oval(s, p.0, p.1, 9.0, 9.0, land.leaf)
+            }
+        }
+        2 => {
+            c.stick(s, 0.0, -8.0, 0.0, 2.0, 6.0, 6.0, 0x8a5a3c)
+            for k in 0i32..3 {
+                for i in 0i32..8 {
+                    let w = (27.0 - k.to_f32() * 6.0) * (1.0 - i.to_f32() / 8.0)
+                    let up = -10.0 - k.to_f32() * 17.0 - i.to_f32() * 3.0
+                    c.stick(s, -w, up, w, up, 2.2, 2.2, if i > 4 { 0xffffff } else { land.leaf }, true)
+                }
+            }
+        }
+        3 => {
+            c.stick(s, 0.0, -30.0, 0.0, 2.0, 3.6, 3.6, 0xfffaf0)
+            for k in 0i32..4 { c.oval(s, 0.0, -42.0, 24.0 - k.to_f32() * 6.0, 24.0 - k.to_f32() * 6.0, if k % 2 == 0 { land.leaf } else { 0xffffff }, k > 0) }
+        }
+        4 => {
+            for p in [(-20.0f32, -22.0f32, 16.0f32), (20.0, -22.0, 16.0), (0.0, -32.0, 21.0), (0.0, -18.0, 17.0)] { c.oval(s, p.0, p.1, p.2, p.2 * 0.85, 0x7c88a8) }
+            c.stick(s, 5.0, -10.0, -5.0, 0.0, 3.0, 3.0, 0xffe048, true)
+            c.stick(s, -5.0, 0.0, 6.0, 0.0, 2.6, 2.6, 0xffe048, true)
+            c.stick(s, 6.0, 0.0, -3.0, 12.0, 3.0, 1.4, 0xffe048, true)
+        }
+        5 => {
+            c.stick(s, 0.0, -26.0, 0.0, -2.0, 10.0, 12.0, 0xfff0d8)
+            c.oval(s, 0.0, -38.0, 32.0, 21.0, land.leaf)
+            for p in [(-15.0f32, -38.0f32, 5.0f32), (3.0, -48.0, 6.0), (17.0, -34.0, 4.5)] { c.oval(s, p.0, p.1, p.2, p.2, 0xffffff, true) }
+        }
+        _ => {
+            for p in [(-17.0f32, -22.0f32, 8.0f32), (18.0, -28.0, 9.0), (0.0, -48.0, 11.0)] {
+                c.stick(s, p.0 * 0.7, 0.0, p.0, p.1, p.2, p.2 * 0.8, land.leaf)
+                c.stick(s, p.0, p.1, p.0 * 1.1, p.1 - 10.0, p.2 * 0.8, 1.5, land.leaf)
+                c.stick(s, p.0 * 0.7 - 3.0, -4.0, p.0 - 3.0, p.1, 1.8, 1.8, 0xffffff, true)
+            }
+        }
+    }
+    c.stamp(ink)
+}
