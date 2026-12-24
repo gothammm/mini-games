@@ -50,17 +50,17 @@ priv fn finish_picnic(mut g: Game) {
 test "each ask has one answer, and nothing on the menu is there twice" {
     let dice = engine.dice(5)
     let last: u64 = 0
-    for round in 0u32..11700 {
+    for round in 0u32..15600 {
         let kind = round.to_u64() % KINDS
-        let level = round / 9 % 13
+        let level = round / 12 % 13
         let a = think_of(kind, level, last, mut dice)
         assert a.food != last
         last = a.food
         let right: u64 = 0
         for i in 0..a.plates {
             if a.wants(a.menu[i], a.many[i]) { right += 1 }
-            assert a.many[i] >= 1 && a.many[i] <= if a.cookies { BIGGEST } else { HEAP }
-            if kind != COUNT {
+            assert a.many[i] >= 1 && a.many[i] <= if a.cookies { MOST } else { HEAP }
+            if kind != COUNT && kind != ODD {
                 for k in 0..i { assert a.menu[i] != a.menu[k] || a.many[i] != a.many[k] }
             }
         }
@@ -68,7 +68,8 @@ test "each ask has one answer, and nothing on the menu is there twice" {
             assert a.need >= 2 && a.need <= MOST
             assert right >= 3 || right == a.need.to_u64()
         } else {
-            assert right == 1 && a.plates >= 2 && a.need == 1
+            assert right == 1 && a.plates >= 2
+            assert kind == MEMORY || a.need == 1
         }
     }
 }
@@ -81,8 +82,8 @@ test "sums are right, stay small, and start with things to count" {
         assert add.first >= 1 && add.second >= 1 && add.answer == add.first + add.second
         let take = think_of(TAKE, level, 0, mut dice)
         assert take.second >= 1 && take.answer >= 1 && take.answer == take.first - take.second
-        assert add.answer <= BIGGEST && take.first <= BIGGEST
-        if level < 4 { assert !add.cookies && !add.written && add.answer <= HEAP }
+        assert add.answer <= MOST && take.first <= MOST
+        if level < 8 { assert !add.cookies && !add.written && add.answer <= HEAP }
         // Drawn groups must fit.
         if !add.written { assert add.first <= HEAP && add.second <= HEAP && take.first <= 6 }
         if add.written { assert add.cookies }
@@ -91,35 +92,78 @@ test "sums are right, stay small, and start with things to count" {
         let steps = think_of(STEPS, level, 0, mut dice)
         // Three even steps lead from the first number to the answer.
         assert steps.answer + steps.first * 2 == steps.second * 3
-        assert steps.answer >= 1 && steps.answer <= BIGGEST && steps.cookies
+        assert steps.answer >= 1 && steps.answer <= MOST && steps.cookies
         // Nothing can be ruled out for being far off.
         for i in 0..add.plates { assert add.many[i] + 3 >= add.answer && add.many[i] <= add.answer + 5 }
     }
 }
 
-test "a row goes on the way it began" {
+test "a row repeats, and the gap takes the food it wants" {
     let dice = engine.dice(13)
     for round in 0u32..1300 {
         let level = round % 13
         let a = think_of(PATTERN, level, 0, mut dice)
-        let long: u64 = if level < 3 { 2 } else { 3 }
+        let long: u64 = if level < 4 { 2 } else { 3 }
         for i in long..a.shown { assert a.row[i] == a.row[i - long] }
-        // What comes next is what stood there one round earlier or, for the first time, at the end of a part.
-        if long == 2 { assert a.food == a.row[2] } else { assert a.food == a.row[2] && a.shown == 5 }
-        let different = false
-        for i in 0..a.shown {
-            if a.row[i] != a.food { different = true }
-        }
-        assert different
+        assert a.gap < a.shown && a.row[a.gap] == a.food
+        if level < 2 { assert a.gap == a.shown - 1 }
+        assert a.row[0] != a.row[1] || a.row[1] != a.row[2]
     }
 }
 
-test "it gets harder after two easy ones, and easier after a hard one" {
+test "only one plate is the odd one out, in food or in number" {
+    let dice = engine.dice(14)
+    for round in 0u32..2600 {
+        let level = round % 13
+        let a = think_of(ODD, level, 0, mut dice)
+        let odd: u64 = NOBODY
+        for i in 0..a.plates {
+            if a.wants(a.menu[i], a.many[i]) { odd = i }
+        }
+        let rest = if odd == 0 { 1 } else { 0u64 }
+        for i in 0..a.plates {
+            if i == odd { continue }
+            if level < 4 { assert a.menu[i] == a.menu[rest] && a.menu[i] != a.food }
+            assert a.many[i] == a.many[rest]
+            if a.heaps { assert a.many[i] != a.answer }
+            if level > 9 { assert leafy(a.menu[i]) != leafy(a.food) }
+        }
+    }
+}
+
+priv fn leafy(food: u64) -> bool {
+    food == CARROT || food == BROCCOLI || food == AUBERGINE
+}
+
+test "foods to remember are all on the menu, and must come in order" {
+    let dice = engine.dice(15)
+    for round in 0u32..1300 {
+        let a = think_of(MEMORY, round % 13, 0, mut dice)
+        assert a.row[0] == a.food && a.plates.to_u32() > a.need
+        for k in 0..a.need {
+            a.eaten = k
+            let right: u64 = 0
+            for i in 0..a.plates {
+                if a.wants(a.menu[i], 1) { right += 1 }
+            }
+            assert right == 1
+        }
+    }
+    let g = begun(41)
+    g.done = 1
+    asked(mut g, MEMORY, 9)
+    // Nothing to take while it shows them.
+    assert find(g, true) == NOBODY
+    point_for(mut g, 0.0, 0.0, false, g.ask.shows())
+    for k in 0u32..3 {
+        assert g.ask.eaten == k && g.done == 1
+        feed(mut g, true)
+    }
+    assert g.done == 2
+}
+
+test "it gets harder after an easy one, and easier after a hard one" {
     let s = Skill {}
-    s.learn(COUNT, 0)
-    assert s.level[COUNT] == 0
-    // One slip in between is nothing.
-    s.learn(COUNT, 1)
     s.learn(COUNT, 0)
     assert s.level[COUNT] == 1 && s.level[MATCH] == 0
     // One slip is nothing.
@@ -132,17 +176,53 @@ test "it gets harder after two easy ones, and easier after a hard one" {
     assert s.level[COLOR] == HARDEST
 }
 
-test "the first picnic opens with something easy, and taking away waits until adding begins to go well" {
+test "every picnic has its own order, and no sum comes twice in a row" {
+    let g = begun(19)
+    let orders: u32 = 0
+    let before = g.order
+    for _ in 0u32..30 {
+        start_picnic(mut g)
+        assert g.order[0] == 0
+        let all: u32 = 0
+        let same = true
+        for i in 0u64..6 {
+            all += 1 << g.order[i]
+            if g.order[i] != before[i] { same = false }
+        }
+        assert all == 63
+        if !same { orders += 1 }
+        before = g.order
+    }
+    assert orders > 20
+    for kind in PILE..ODD {
+        for round in 0u32..130 {
+            let first = g.ask.first
+            let answer = g.ask.answer
+            g.skill.level[kind] = round / 10
+            ask_for(mut g, kind)
+            if round > 0 { assert g.ask.first != first || g.ask.answer != answer }
+        }
+    }
+}
+
+test "a picnic is mostly puzzles, and sums wait until numbers go well" {
     let s = Skill {}
     let dice = engine.dice(3)
-    assert s.choose(0, true, mut dice) < COUNT
-    for done in 0u32..ASKS { assert s.choose(done, false, mut dice) >= COUNT }
-    assert s.choose(3, true, mut dice) == ADD && s.choose(4, true, mut dice) == PILE
-    assert s.choose(5, false, mut dice) == STEPS
-    s.level[ADD] = 1
-    assert s.choose(3, false, mut dice) == ADD && s.choose(4, false, mut dice) == TAKE
-    s.level[ADD] = 3
-    assert s.choose(5, false, mut dice) == MISSING
+    for _ in 0u32..50 {
+        assert s.choose(0, mut dice) < COUNT && s.choose(1, mut dice) == COUNT && s.choose(2, mut dice) == PATTERN
+        assert s.choose(3, mut dice) == ODD && s.choose(4, mut dice) == PILE && s.choose(5, mut dice) == MEMORY
+    }
+    s.level[PILE] = 3
+    s.level[PATTERN] = 2
+    let added = false
+    let grids = false
+    for _ in 0u32..50 {
+        let sum = s.choose(4, mut dice)
+        assert sum == PILE || sum == ADD
+        if sum == ADD { added = true }
+        if s.choose(5, mut dice) == GRID { grids = true }
+    }
+    assert added && grids
 }
 
 /// Gives a game one kind of ask at a level.
@@ -152,16 +232,22 @@ priv fn asked(mut g: Game, kind: u64, level: u32) {
     point_for(mut g, 0.0, 0.0, false, 1.0)
 }
 
+/// The same, and waits until everything to remember is hidden.
+priv fn asked_and_hidden(mut g: Game, kind: u64, level: u32) {
+    asked(mut g, kind, level)
+    if kind == MEMORY { point_for(mut g, 0.0, 0.0, false, g.ask.shows()) }
+}
+
 test "every kind can be answered wrong and then right, at every level" {
     let g = begun(17)
     for kind in PATTERN..KINDS {
         for level in 0u32..HARDEST + 1 {
             g.done = 1
-            asked(mut g, kind, level)
+            asked_and_hidden(mut g, kind, level)
             feed(mut g, false)
             assert g.ask.misses == 1 && g.done == 1
             point_for(mut g, 0.0, 0.0, false, 1.0)
-            feed(mut g, true)
+            for _ in 0..g.ask.need { feed(mut g, true) }
             assert g.done == 2 && g.pause > 0.0
         }
     }
@@ -204,7 +290,7 @@ test "it eats exactly as many as it asked for, at every level" {
         g.done = 2
         asked(mut g, COUNT, level)
         let need = g.ask.need
-        assert need == 2 + std.num.min(level, 8)
+        assert need == 2 + std.num.min(level * 2 / 3, 8)
         for bite in 0..need {
             assert g.ask.eaten == bite && g.done == 2
             feed(mut g, true)
@@ -239,30 +325,6 @@ test "each picnic ends in a party with one more friend, up to four" {
         assert g.screen == EATING && g.done == 0
         point_for(mut g, 0.0, 0.0, false, 1.0)
     }
-}
-
-test "it remembers how far a child has come, and ignores what it cannot read" {
-    let g = begun(30)
-    finish_picnic(mut g)
-    g.quiet = true
-    let kept: [u32; 12] = [0; 12]
-    keep(g, mut kept)
-    let next = new_game(31)
-    recall(mut next, kept)
-    assert next.friends == 1 && next.quiet && next.screen == TITLE
-    for i in 0..KINDS { assert next.skill.level[i] == g.skill.level[i] && next.skill.won[i] == g.skill.won[i] }
-    assert next.skill.won[ADD] == 1
-    // Numbers from elsewhere cannot break it.
-    let wild: [u32; 12] = [4000000000; 12]
-    recall(mut next, wild)
-    assert next.friends == 1
-    wild[0] = 1
-    wild[3 + TAKE] = 77
-    recall(mut next, wild)
-    assert next.friends == FRIENDS && next.skill.level[TAKE] == HARDEST && next.skill.won[TAKE] < CLIMB
-    let short: [u32; 3] = [1, 0, 0]
-    recall(mut next, short)
-    assert next.friends == FRIENDS
 }
 
 test "left alone it asks again and then helps, and a tickle makes it laugh" {
@@ -304,7 +366,7 @@ test "no noise is loud enough to hurt" {
     say_fanfare(mut g.band, 0.0)
     say_crunch(mut g.band)
     say_number(mut g.band, 10)
-    say_count(mut g.band, BIGGEST, beat(BIGGEST))
+    say_count(mut g.band, MOST, beat(MOST))
     say_rumble(mut g.band)
     assert loudest(mut g, 1.5) < 0.95
 }
@@ -320,6 +382,8 @@ test "every screen can be painted in every shape of window, and leaves nothing b
             for level in [0u32, 4, 8, 12] {
                 g.done = 1
                 asked(mut g, kind, level)
+                paint(g, mut c[0])
+                asked_and_hidden(mut g, kind, level)
                 paint(g, mut c[0])
                 feed(mut g, true)
                 paint(g, mut c[0])

@@ -1,13 +1,13 @@
 # Mini Games
 
-Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and send nothing anywhere.
+Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and store nothing.
 
 **[Play them](https://gothammm.github.io/mini-games/)**
 
 | [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) |
 |---|---|
 | [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) |
-| Grand Prix racing on three circuits, in the style of the late 80s | A gentle maths game for children of about four and five: counting, patterns, adding and taking away |
+| Grand Prix racing on three circuits, in the style of the late 80s | A gentle thinking game for children of about four: patterns, memory, the odd one out and first numbers |
 
 ## Build
 

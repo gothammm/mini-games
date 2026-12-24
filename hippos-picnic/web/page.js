@@ -1,5 +1,5 @@
 // Connects the browser to the game, which is written in Blood. This only passes the finger in,
-// finished pixels and sound samples out, and keeps the child's progress, because WebAssembly cannot reach the browser by itself.
+// finished pixels and sound samples out, because WebAssembly cannot reach the browser by itself.
 import { CHUNK, playSound, startSound } from "./sound.js";
 
 const canvas = document.getElementById("screen"), context = canvas.getContext("2d", { alpha: false });
@@ -18,26 +18,8 @@ try {
   let image;
   blood.game_start(world, 1, Date.now() >>> 0);
 
-  // ── Progress: a few numbers that stay on this device ──
-  const NAME = "hippos-picnic", count = blood.game_kept(), notes = reserve(count * 4);
-  let saved = "";
-  try {
-    saved = localStorage.getItem(NAME) ?? "";
-    const numbers = saved.split(",").map(Number);
-    if (numbers.length === count) {
-      new Uint32Array(blood.memory.buffer, notes, count).set(numbers);
-      blood.game_recall(world, 1, notes, count);
-    }
-  } catch { /* Storage can be switched off. Then each visit starts afresh. */ }
-  function save() {
-    blood.game_keep(world, 1, notes, count);
-    const now = new Uint32Array(blood.memory.buffer, notes, count).join();
-    if (now === saved) return;
-    saved = now;
-    try { localStorage.setItem(NAME, now); } catch { /* As above. */ }
-  }
-  setInterval(save, 1000);
-  addEventListener("pagehide", save);
+  // An earlier version kept notes on the device. Nothing is kept any more.
+  try { localStorage.removeItem("hippos-picnic"); } catch { /* Storage is switched off. */ }
 
   // Every pixel of the game covers the same whole number of real ones, so that all stay square.
   function fit() {
@@ -81,8 +63,6 @@ try {
     if (e.pointerType !== "touch" || "standalone" in navigator || document.fullscreenElement) return;
     document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
   }
-
-  document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 
   let last = performance.now();
   function frame(now) {

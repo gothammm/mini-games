@@ -44,6 +44,10 @@ pub struct Game {
     pub ask: Ask = Ask {}
     pub items: [Item; 4] = [Item {}; 4]
     pub skill: Skill = Skill {}
+    /// The order of this picnic, and the last sum of each kind, so that none comes twice in a row.
+    pub order: [u32; 6] = [0; 6]
+    pub first: [u32; 12] = [0; 12]
+    pub answer: [u32; 12] = [0; 12]
     /// Asks done in this picnic, and friends who have joined.
     pub done: u32 = 0
     pub friends: u32 = 0
@@ -72,33 +76,6 @@ pub fn new_game(luck: u32) -> Game {
     Game { dice: engine.dice(luck) }
 }
 
-/// How many numbers `keep` writes.
-pub const KEPT: u64 = 12
-/// Comes first in them. A new meaning for the rest needs a new one here.
-const KEPT_AS: u32 = 1
-
-/// Writes down what is worth remembering until another day: how hard each kind of ask has become,
-/// the friends, and whether the music is off.
-pub fn keep(g: Game, mut out: [u32]) {
-    if out.len() < KEPT { return }
-    out[0] = KEPT_AS
-    out[1] = g.friends
-    out[2] = if g.quiet { 1 } else { 0 }
-    // The steps towards the next level go in the hundreds.
-    for i in 0..KINDS { out[3 + i] = g.skill.level[i] + g.skill.won[i] * 100 }
-}
-
-/// Remembers what `keep` wrote. Anything else changes nothing.
-pub fn recall(mut g: Game, from: [u32]) {
-    if from.len() < KEPT || from[0] != KEPT_AS { return }
-    g.friends = std.num.min(from[1], FRIENDS)
-    g.quiet = from[2] == 1
-    for i in 0..KINDS {
-        g.skill.level[i] = std.num.min(from[3 + i] % 100, HARDEST)
-        g.skill.won[i] = std.num.min(from[3 + i] / 100, CLIMB - 1)
-    }
-}
-
 priv fn plate_x(plates: u64, i: u64) -> f32 {
     150.0 + (i.to_f32() - (plates - 1).to_f32() * 0.5) * if plates > 3 { 68.0 } else { 78.0 }
 }
@@ -115,16 +92,30 @@ pub fn start_picnic(mut g: Game) {
     show(mut g, EATING)
     g.done = 0
     g.hippo.full = 0.0
+    // Something easy first, and the rest in a new order each time.
+    for i in 0..ASKS { g.order[i.to_u64()] = i }
+    for i in 1u64..5 {
+        let swap = i + g.dice.roll(6 - i)
+        let held = g.order[i]
+        g.order[i] = g.order[swap]
+        g.order[swap] = held
+    }
     ask_next(mut g)
 }
 
 priv fn ask_next(mut g: Game) {
-    let kind = g.skill.choose(g.done, g.friends == 0, mut g.dice)
+    let kind = g.skill.choose(g.order[g.done.to_u64()], mut g.dice)
     ask_for(mut g, kind)
 }
 
 priv fn ask_for(mut g: Game, kind: u64) {
     g.ask = think_of(kind, g.skill.level[kind], g.ask.food, mut g.dice)
+    for _ in 0u32..20 {
+        if !g.ask.sums() || g.ask.first != g.first[kind] || g.ask.answer != g.answer[kind] { break }
+        g.ask = think_of(kind, g.skill.level[kind], g.ask.food, mut g.dice)
+    }
+    g.first[kind] = g.ask.first
+    g.answer[kind] = g.ask.answer
     g.held = NOBODY
     g.idle = 0.0
     g.pause = 0.0
@@ -132,7 +123,9 @@ priv fn ask_for(mut g: Game, kind: u64) {
     for i in 0u64..4 {
         g.items[i] = Item {}
         if i < g.ask.plates {
-            g.items[i] = Item { state: RESTING, food: g.ask.menu[i], many: g.ask.many[i], x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.35 + i.to_f32() * 0.12 }
+            // What is to be remembered goes before the plates fill.
+            let late: f32 = if kind == MEMORY { g.ask.shows() } else { 0.0 }
+            g.items[i] = Item { state: RESTING, food: g.ask.menu[i], many: g.ask.many[i], x: plate_x(g.ask.plates, i), y: PLATE_Y, wait: 0.35 + late + i.to_f32() * 0.12 }
         }
     }
     say_pop(mut g.band)
@@ -291,6 +284,8 @@ priv fn offer(mut g: Game, i: u64) {
         g.ask.misses += 1
         g.items[i].state = RETURNING
         g.hippo.shake = 0.8
+        // Another look at what it had to remember.
+        if g.ask.kind == MEMORY { g.asked = std.f32.max(g.ask.shows() - 2.0, 0.3) }
         say_no(mut g.band)
         return
     }
@@ -302,7 +297,7 @@ priv fn offer(mut g: Game, i: u64) {
     g.hippo.full += 1.0 / (ASKS * 2).to_f32()
     g.hippo.full = std.f32.min(g.hippo.full, 1.5)
     say_crunch(mut g.band)
-    if g.ask.kind == COUNT { say_number(mut g.band, g.ask.eaten) }
+    if g.ask.kind == COUNT || g.ask.kind == MEMORY { say_number(mut g.band, g.ask.eaten) }
     if g.ask.eaten >= g.ask.need {
         g.skill.learn(g.ask.kind, g.ask.misses)
         g.done += 1
@@ -314,6 +309,7 @@ priv fn offer(mut g: Game, i: u64) {
         say_yay(mut g.band, 0.5 + counting)
         return
     }
+    if g.ask.kind != COUNT { return }
     // Fills the plate again if the others do not hold enough.
     let left: u32 = 0
     for k in 0u64..4 {
@@ -410,7 +406,7 @@ priv fn paint_item(g: Game, i: u64, mut c: engine.Canvas) {
     let size = it.size * 0.52 * if it.state == FLYING { std.f32.clamp(away / 90.0, 0.35, 1.0) } else { 1.0 }
     if g.ask.cookies {
         paint_cookie(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size * 1.9)), it.many)
-    } else if g.ask.sums() {
+    } else if g.ask.heaps {
         paint_heap(mut c, it.x + sway, it.y - lift, size * if it.many > 3 { 0.50 } else { 0.60 }, it.food, it.many)
     } else {
         paint_food(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size)), it.food)
@@ -480,6 +476,9 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
         0 => paint_food(mut c, engine.spot(x, y, 0.44 * k), a.food)
         1 => paint_splat(mut c, s, paint_of(color_of(a.food)))
         3 => paint_row(mut c, s, a)
+        9 => paint_odd(mut c, s)
+        10 => paint_grid(mut c, s, a)
+        11 => paint_memory(mut c, s, a, g.asked < a.shows())
         2 => {
             paint_food(mut c, engine.spot(x - 12.0 * k, y - 11.0 * k, 0.28 * k), a.food)
             write_middle(mut c, x + 14.0 * k, y - 11.0 * k, 0.36 * k, "${a.need}", INK)
@@ -523,21 +522,70 @@ priv fn paint_dots(mut c: engine.Canvas, s: engine.Spot, y: f32, many: u32, full
     }
 }
 
-/// A row that repeats, and an empty place at its end.
+/// A row that repeats, with an empty place in it.
 priv fn paint_row(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
-    let wide: f32 = if a.shown > 4 { 16.0 } else { 19.0 }
-    let from = -wide * a.shown.to_f32() * 0.5
+    let wide: f32 = if a.shown > 5 { 16.0 } else { 19.0 }
     for i in 0..a.shown {
-        paint_food(mut c, engine.spot(s.x + (from + wide * i.to_f32()) * s.wide, s.y, wide / 92.0 * s.wide), a.row[i])
+        let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
+        if i == a.gap {
+            paint_gap(mut c, s, x, 0.0, wide * 0.46)
+        } else {
+            paint_food(mut c, engine.spot(s.x + x * s.wide, s.y, wide / 92.0 * s.wide), a.row[i])
+        }
     }
-    paint_gap(mut c, s, from + wide * a.shown.to_f32(), wide * 0.46)
+}
+
+/// Three that are alike and one that is not: the sign for the odd one out.
+priv fn paint_odd(mut c: engine.Canvas, s: engine.Spot) {
+    for i in 0u64..4 {
+        let x = i.to_f32() * 22.0 - 33.0
+        if i == 2 {
+            // A star, all lit up.
+            for k in 0u64..5 {
+                let turn = k.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
+                c.stick(s, x, 0.0, x + std.f32.cos(turn) * 12.0, std.f32.sin(turn) * 12.0, 6.0, 1.6, 0xfccf36, true)
+            }
+        } else {
+            c.oval(s, x, 0.0, 7.0, 7.0, 0xc8bcd4, true)
+        }
+        c.stamp(INK)
+    }
+}
+
+/// Above, what became of one food. Below, another food and an empty place.
+priv fn paint_grid(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+    let k = s.wide
+    let size = k * if std.num.max(a.first, a.second) > 2 { 0.135 } else { 0.17 }
+    for row in 0u64..2 {
+        let y = row.to_f32() * 27.0 - 13.5
+        let food = if row == 0 { a.row[0] } else { a.food }
+        paint_heap(mut c, s.x - 24.0 * k, s.y + y * k, size, food, a.first)
+        c.stick(s, -5.0, y, 4.0, y, 1.4, 1.4, 0xd8483c, true)
+        c.stick(s, 1.0, y - 4.0, 5.0, y, 1.4, 1.4, 0xd8483c, true)
+        c.stick(s, 1.0, y + 4.0, 5.0, y, 1.4, 1.4, 0xd8483c, true)
+        c.stamp_plain()
+        if row == 0 { paint_heap(mut c, s.x + 24.0 * k, s.y + y * k, size, food, a.second) } else { paint_gap(mut c, s, 24.0, y, 10.0) }
+    }
+}
+
+/// Foods to remember. Once they are hidden, only the ones it has had are there.
+priv fn paint_memory(mut c: engine.Canvas, s: engine.Spot, a: Ask, open: bool) {
+    let wide: f32 = if a.shown > 1 { 33.0 } else { 40.0 }
+    for i in 0..a.shown {
+        let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
+        if open || i < a.eaten.to_u64() {
+            paint_food(mut c, engine.spot(s.x + x * s.wide, s.y, wide / 112.0 * s.wide), a.row[i])
+        } else {
+            paint_gap(mut c, s, x, 0.0, 12.0)
+        }
+    }
 }
 
 /// An empty place, for what is to be found.
-priv fn paint_gap(mut c: engine.Canvas, s: engine.Spot, x: f32, r: f32) {
-    c.oval(s, x, 0.0, r, r, 0xe4dce8, true)
+priv fn paint_gap(mut c: engine.Canvas, s: engine.Spot, x: f32, y: f32, r: f32) {
+    c.oval(s, x, y, r, r, 0xe4dce8, true)
     c.stamp(0xa898b8)
-    write_middle(mut c, s.x + x * s.wide, s.y, 0.020 * r * s.wide, "?", 0x6d5290)
+    write_middle(mut c, s.x + x * s.wide, s.y + y * s.wide, 0.020 * r * s.wide, "?", 0x6d5290)
     c.stamp_plain()
 }
 
@@ -548,14 +596,14 @@ priv fn paint_sum(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
         let numbers: [u32; 3] = [a.first, a.second, a.second * 2 - a.first]
         for i in 0u64..3 { write_middle(mut c, s.x + (i.to_f32() * 25.0 - 38.0) * k, s.y, if numbers[i] > 9 { 0.22 } else { 0.32 } * k, "${numbers[i]}", INK) }
         c.stamp_plain()
-        paint_gap(mut c, s, 39.0, 11.0)
+        paint_gap(mut c, s, 39.0, 0.0, 11.0)
     } else if a.kind == MISSING {
         write_middle(mut c, s.x - 42.0 * k, s.y, if a.first > 9 { 0.21 } else { 0.30 } * k, "${a.first}", INK)
         write_middle(mut c, s.x - 22.0 * k, s.y, 0.24 * k, "+", 0xd8483c)
         write_middle(mut c, s.x + 20.0 * k, s.y, 0.24 * k, "=", 0xd8483c)
         write_middle(mut c, s.x + 41.0 * k, s.y, if a.second > 9 { 0.21 } else { 0.30 } * k, "${a.second}", INK)
         c.stamp_plain()
-        paint_gap(mut c, s, -1.0, 11.0)
+        paint_gap(mut c, s, -1.0, 0.0, 11.0)
     } else if a.written {
         write_middle(mut c, s.x - 28.0 * k, s.y, if a.first > 9 { 0.36 } else { 0.48 } * k, "${a.first}", INK)
         write_middle(mut c, s.x, s.y, 0.34 * k, if a.kind == ADD { "+" } else { "-" }, 0xd8483c)

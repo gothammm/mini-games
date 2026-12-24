@@ -3,6 +3,6 @@ Package {
     name: "picnic"
     deps: [Dep { name: "engine", source: .Path { path: "../../engine" } }]
     ffi: Ffi {
-        symbols: ["game_size", "game_start", "game_kept", "game_keep", "game_recall", "game_step", "game_point", "game_fit", "game_draw", "game_sound"]
+        symbols: ["game_size", "game_start", "game_step", "game_point", "game_fit", "game_draw", "game_sound"]
     }
 }

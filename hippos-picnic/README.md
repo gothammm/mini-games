@@ -4,40 +4,40 @@
 
 ![The title: a purple hippo on a picnic blanket, with a big green button](docs/title.png)
 
-A gentle maths game for children of about four and five. The hippo thinks of something to work out, and the child feeds it the answer. There are no words to read, no timer and no way to lose.
+A gentle thinking game for children of about four. The hippo thinks of a little puzzle, and the child feeds it the answer. There are no words to read, no timer and no way to lose.
 
-It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Progress is kept on the device, and nothing is sent anywhere.
+It is written in [Blood](https://github.com/anomalyco/blood) and runs in the browser on phones, tablets and computers, either way up. Nothing is stored or sent anywhere, so every visit starts afresh.
 
-| Adding | Taking away |
+| What is missing? | Which is the odd one out? |
 |---|---|
-| ![Two groups of food with a plus between them, and plates with different piles](docs/adding.png) | ![Some foods are crossed out](docs/taking.png) |
+| ![A row of foods that repeats, with a gap](docs/pattern.png) | ![Four plates, of which one has a different number of foods](docs/odd.png) |
 
-| A missing number | A party after every picnic |
+| This is to that as... | A party after every picnic |
 |---|---|
-| ![A sum with a gap, and cookies with numbers on](docs/missing.png) | ![The hippo dances with its friends](docs/party.png) |
+| ![One food becomes three, so what does the other become?](docs/puzzle.png) | ![The hippo dances with its friends](docs/party.png) |
 
 ## How it plays
 
 Drag food to the hippo's mouth, or just tap it.
 
-| The hippo thinks of | What it teaches | Hardest |
-|---|---|---|
-| a food and a number | counting, with a higher note for each bite | 10 |
-| a number, or some dots | how many a number is | 10 |
-| a row that repeats, with a gap | patterns | three foods |
-| two groups with a plus | adding | sums to 20 |
-| a group with some crossed out | taking away | from 20 |
-| 3 + ? = 5 | the missing number | sums to 20 |
-| 2, 4, 6, ? | counting on, back, and in twos, threes and fives | 20 |
+A picnic has six questions. It opens with an easy one, and the rest come in a new order each time.
 
-The first picnic opens with a food or a splash of paint to match, to learn how to feed it.
+| The hippo thinks of | What it trains | Easiest | Hardest |
+|---|---|---|---|
+| a food, or a splash of paint | matching and colours | | |
+| a food and a number | counting | 2 | 10 |
+| a row that repeats, with a gap | patterns | two foods in turn | three foods, with a gap in the middle |
+| three dots and a star | the odd one out | a different food | a different number, or a vegetable among fruit |
+| foods that then disappear | memory | one food | three, in the right order |
+| 1 apple → 2 apples, 1 pear → ? | reasoning | 1 becomes 2 | 4 becomes 1, or 3 becomes 4 |
+| a number, or a little sum | numbers | how many is 2? | sums to 10 |
 
-- Sums begin as food to count. Later they are written in numbers, and the answers are cookies with numbers on.
-- After a right answer the hippo counts up to it, one note for each number.
+- The game makes up every question as it goes, and never gives the same sum of a kind twice in a row.
+- Adding joins in once "how many" goes well, and later taking away, number rows and missing numbers.
+- Sums stay at five or less, with food to count, for a long time.
+- After a sum the hippo counts up to the answer, one note for each number.
 - A wrong answer is handed back with a shake of the head. After two of them, or a long wait, the right one wiggles.
-- Each kind of question has 13 small steps. It gets harder after two right first tries, and easier after two wrong answers to one question. A single slip costs nothing.
-- Taking away joins in once adding begins to go well, and the missing number later.
-- It remembers how hard each kind of question has become, the friends, and the music. To start afresh, clear the site's data in the browser.
+- Each kind of question has 13 small steps. It gets a little harder after a right first try, and easier after two wrong ones. A single slip changes nothing.
 - Six answers fill the hippo up. It burps, dances, and a new friend joins the picnic.
 - Tickling the hippo works too. The note in the corner turns the music off.
 
