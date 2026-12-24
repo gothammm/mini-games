@@ -1,0 +1,276 @@
+/// Everything drawn by hand: roadside pixel art, and the car, which is built from blocks.
+namespace slip
+
+/// Turns a letter of the pixel art into a colour.
+pub fn ink(letter: u8) -> u8 {
+    match letter {
+        'k' => BLACK
+        'w' => engine.shade(WHITE, 3)
+        'g' => engine.shade(LEAF, 1)
+        'G' => engine.shade(LEAF, 2)
+        'h' => engine.shade(LEAF, 3)
+        't' => engine.shade(WOOD, 1)
+        'T' => engine.shade(WOOD, 3)
+        'r' => engine.shade(RED, 3)
+        'R' => engine.shade(RED, 1)
+        'y' => engine.shade(YELLOW, 3)
+        'b' => engine.shade(BLUE, 2)
+        'm' => engine.shade(METAL, 1)
+        'M' => engine.shade(METAL, 3)
+        'd' => engine.shade(CARBON, 0)
+        'D' => engine.shade(CARBON, 1)
+        'l' => LIT
+        'p' => PINK
+        'c' => CYAN
+        _ => NOTHING
+    }
+}
+
+pub const PINE: [str; 18] = [
+    "......h......",
+    ".....hG......",
+    ".....hGg.....",
+    "....hGGg.....",
+    "....hGggg....",
+    "...hhGGgg....",
+    ".....GGg.....",
+    "...hhGGGg....",
+    "..hhGGGggg...",
+    "..hGGGGgggg..",
+    "....hGGgg....",
+    "..hhGGGGggg..",
+    ".hhGGGGGgggg.",
+    "hhGGGGGGggggg",
+    "...gGGGggg...",
+    "......Tt.....",
+    "......Tt.....",
+    "......Tt.....",
+]
+
+pub const PALM: [str; 18] = [
+    "...hh.....hh...",
+    ".hhGGh..hhGGh..",
+    "hGg.gGhhGg.gGh.",
+    "Gg...hGGh...gG.",
+    "g..hhGGGGhh..g.",
+    "..hGGggTgGGh...",
+    ".hGg..Tt..gGh..",
+    ".Gg...Tt...gG..",
+    ".g....Tt....g..",
+    "......Tt.......",
+    ".....Tt........",
+    ".....Tt........",
+    ".....Tt........",
+    "....Ttt........",
+    "....Tt.........",
+    "....Tt.........",
+    "...TTt.........",
+    "..hTTthG.......",
+]
+
+pub const BUSH: [str; 6] = [
+    "...hhG....",
+    ".hhGGGhg..",
+    "hGGGGGGGg.",
+    "hGGgGGGggg",
+    "GGggGGgggg",
+    ".gggggggg.",
+]
+
+pub const TOWER: [str; 24] = [
+    ".......cc.......",
+    ".......DD.......",
+    "..DDDDDDDDDDDD..",
+    "..DlDDlDlDDDlD..",
+    "..DDDDDDDDDDDD..",
+    "..DDlDlDDlDDlD..",
+    "..DDDDDDDDDDDD..",
+    "ppppppppppppDD..",
+    "pwpwwpwpwwwpDD..",
+    "ppppppppppppDD..",
+    "..DDDDDDDDDDDD..",
+    "..DlDDDlDlDDDD..",
+    "..DDDDDDDDDDDD..",
+    "..DDDlDDDDlDlD..",
+    "..DDDDDDDDDDDD..",
+    "DDDDDDDDDDDDDDDD",
+    "DdDlDdDlDdDlDdDl",
+    "DDDDDDDDDDDDDDDD",
+    "DlDdDdDlDlDdDlDd",
+    "DDDDDDDDDDDDDDDD",
+    "DdDlDlDdDdDlDdDl",
+    "DDDDDDDDDDDDDDDD",
+    "DcccccDDDDcccccD",
+    "DcccccDDDDcccccD",
+]
+
+pub const BLOCK: [str; 16] = [
+    "DDDDDDDDDDDDDDDDDD",
+    "DlDdDlDlDdDlDdDlDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DdDlDdDlDlDdDlDdDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DlDlDdDdDlDdDdDlDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "DdDlDlDdDdDlDlDdDD",
+    "DDDDDDDDDDDDDDDDDD",
+    "cccccccccccccccccc",
+    "ckwwkwkwwkwwkwkkkc",
+    "cccccccccccccccccc",
+    "DDDDDDDDDDDDDDDDDD",
+    "DlllDDlllDDlllDDDD",
+    "DlllDDlllDDlllDkkD",
+    "DDDDDDDDDDDDDDDkkD",
+]
+
+pub const LAMP: [str; 18] = [
+    "llll.....",
+    "lllMMMM..",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    "......Mm.",
+    ".....MMmm",
+]
+
+pub const STAND: [str; 16] = [
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+    "mmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "mkkkkkkkkkkkkkkkkkkkkkkkkkkm",
+    "mkTkwkykTkrkwkTkbkykwkTkrkkm",
+    "mkrkbkwkrkykbkrkwkrkbkykwkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkwkTkrkykwkTkbkrkTkwkrkTkkm",
+    "mkykrkbkwkrkykwkbkykrkwkbkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkTkykwkbkTkrkykTkwkbkTkykkm",
+    "mkwkbkrkykwkbkrkykrkTkwkrkkm",
+    "mDDDDDDDDDDDDDDDDDDDDDDDDDDm",
+    "mkrkwkTkrkbkwkTkrkykwkbkTkkm",
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "rrrrwwwwrrrrwwwwrrrrwwwwrrrr",
+    "rrrrwwwwrrrrwwwwrrrrwwwwrrrr",
+]
+
+pub const ARROW_RIGHT: [str; 9] = [
+    "wwwwwwwwwwww",
+    "wrrwwwrrwwww",
+    "wwrrwwwrrwww",
+    "wwwrrwwwrrww",
+    "wwrrwwwrrwww",
+    "wrrwwwrrwwww",
+    "wwwwwwwwwwww",
+    "..m......m..",
+    "..m......m..",
+]
+
+pub const ARROW_LEFT: [str; 9] = [
+    "wwwwwwwwwwww",
+    "wwwwrrwwwrrw",
+    "wwwrrwwwrrww",
+    "wwrrwwwrrwww",
+    "wwwrrwwwrrww",
+    "wwwwrrwwwrrw",
+    "wwwwwwwwwwww",
+    "..m......m..",
+    "..m......m..",
+]
+
+priv fn block(mut m: engine.Mesh, x: f32, y: f32, z: f32, long: f32, tall: f32, wide: f32, ramp: u8) {
+    m.box(engine.vec(x, y, z), engine.vec(long, tall, wide), ramp)
+}
+
+/// Both sides of a pair, mirrored across the middle.
+priv fn pair(mut m: engine.Mesh, x: f32, y: f32, z: f32, long: f32, tall: f32, wide: f32, ramp: u8) {
+    block(mut m, x, y, z, long, tall, wide, ramp)
+    block(mut m, x, y, -z, long, tall, wide, ramp)
+}
+
+priv fn hull(mut m: engine.Mesh, x0: f32, low0: f32, high0: f32, half0: f32, x1: f32, low1: f32, high1: f32, half1: f32, ramp: u8) {
+    m.beam(
+        engine.Section { x: x0, low: low0, high: high0, left: -half0, right: half0 },
+        engine.Section { x: x1, low: low1, high: high1, left: -half1, right: half1 },
+        ramp,
+    )
+}
+
+/// A mid-80s car: thin nose, wide wings, bare wheels and an open engine.
+pub fn car_mesh(car: Car, number: u8) -> engine.Mesh {
+    let body = TEAM + number
+    let trim = TRIM + number
+    let m = engine.Mesh {}
+    hull(mut m, 0.7, 0.14, 0.60, 0.36, 2.35, 0.16, 0.34, 0.15, body)
+    hull(mut m, 2.35, 0.16, 0.34, 0.15, 2.70, 0.16, 0.24, 0.10, trim)
+    hull(mut m, 0.7, 0.58, 0.615, 0.09, 2.35, 0.33, 0.355, 0.05, trim)
+    pair(mut m, 1.30, 0.40, 0.42, 0.07, 0.04, 0.50, METAL)
+    block(mut m, 2.45, 0.13, 0.0, 0.42, 0.05, 1.75, trim)
+    pair(mut m, 2.42, 0.22, 0.88, 0.55, 0.24, 0.05, body)
+    pair(mut m, 1.55, 0.34, 0.45, 0.10, 0.05, 0.60, CARBON)
+    hull(mut m, -0.45, 0.12, 0.62, 0.38, 0.7, 0.14, 0.60, 0.36, body)
+    block(mut m, -0.2, 0.10, 0.0, 3.0, 0.06, 1.30, CARBON)
+    hull(mut m, -1.25, 0.12, 0.44, 0.62, 0.35, 0.12, 0.50, 0.70, body)
+    pair(mut m, 0.36, 0.32, 0.54, 0.04, 0.26, 0.28, CARBON)
+    hull(mut m, -1.7, 0.30, 0.56, 0.12, -0.45, 0.30, 0.88, 0.24, trim)
+    block(mut m, -1.55, 0.28, 0.0, 0.7, 0.26, 0.50, METAL)
+    block(mut m, 0.05, 0.74, 0.0, 0.30, 0.28, 0.26, trim)
+    block(mut m, 0.19, 0.76, 0.0, 0.06, 0.10, 0.22, CARBON)
+    block(mut m, -1.60, 0.34, 0.0, 0.10, 0.06, 1.30, CARBON)
+    block(mut m, -2.15, 0.55, 0.0, 0.12, 0.60, 0.10, CARBON)
+    block(mut m, -2.20, 0.92, 0.0, 0.46, 0.07, 1.06, trim)
+    block(mut m, -2.36, 1.02, 0.0, 0.10, 0.13, 1.06, body)
+    pair(mut m, -2.20, 0.80, 0.55, 0.62, 0.48, 0.04, body)
+    block(mut m, -2.42, 0.42, 0.0, 0.05, 0.12, 0.16, RED)
+    wheel(mut m, -1.55, 0.84, 0.35, 0.42, 0.0, car.roll)
+    wheel(mut m, -1.55, -0.84, 0.35, 0.42, 0.0, car.roll)
+    wheel(mut m, 1.55, 0.86, 0.32, 0.32, car.steer * 0.30, car.roll)
+    wheel(mut m, 1.55, -0.86, 0.32, 0.32, car.steer * 0.30, car.roll)
+    m
+}
+
+/// An eight-sided wheel. Two light spokes on the hub show it turning.
+priv fn wheel(mut m: engine.Mesh, x: f32, z: f32, radius: f32, width: f32, steer: f32, roll: f32) {
+    let cos = std.f32.cos(steer)
+    let sin = std.f32.sin(steer)
+    for i in 0u64..8 {
+        let a = -(i.to_f32() * std.f32.TAU / 8.0 + roll)
+        let b = a - std.f32.TAU / 8.0
+        let ax = std.f32.cos(a) * radius
+        let ay = std.f32.sin(a) * radius + radius
+        let bx = std.f32.cos(b) * radius
+        let by = std.f32.sin(b) * radius + radius
+        let half = width * 0.5
+        let near_a = engine.vec(x + ax * cos + half * sin, ay, z + ax * sin - half * cos)
+        let near_b = engine.vec(x + bx * cos + half * sin, by, z + bx * sin - half * cos)
+        let far_a = engine.vec(x + ax * cos - half * sin, ay, z + ax * sin + half * cos)
+        let far_b = engine.vec(x + bx * cos - half * sin, by, z + bx * sin + half * cos)
+        let hub_near = engine.vec(x + half * sin, radius, z - half * cos)
+        let hub_far = engine.vec(x - half * sin, radius, z + half * cos)
+        m.quad(near_a, near_b, far_b, far_a, TYRE)
+        let side = if i % 4 == 0 { METAL } else { TYRE }
+        m.quad(hub_near, near_a, near_b, near_b, side)
+        m.quad(hub_far, far_a, far_b, far_b, side)
+    }
+}
+
+/// The bridge over the start line, with its five lamps.
+pub fn gantry_mesh(lights: u32) -> engine.Mesh {
+    let m = engine.Mesh {}
+    pair(mut m, 0.0, 3.2, 9.6, 0.5, 6.4, 0.5, METAL)
+    block(mut m, 0.0, 6.1, 0.0, 0.6, 1.3, 19.6, CARBON)
+    for i in 0u32..5 {
+        let z = (i.to_f32() - 2.0) * 1.5
+        block(mut m, -0.36, 6.1, z, 0.1, 0.9, 0.9, if i < lights { RED } else { TYRE })
+    }
+    m
+}

@@ -1,0 +1,372 @@
+/// The rules of a race: lights, laps, places, collisions and penalties.
+namespace slip
+
+pub const PLAYER: u64 = 0
+const TICK: f32 = 1.0 / 120.0
+const PENALTY: f32 = 5.0
+/// Shorter trips off the track are forgiven.
+const OFF_LONG: f32 = 0.9
+
+/// What the player is being told.
+pub const NOTE_NONE: u32 = 0
+pub const NOTE_JUMP: u32 = 1
+pub const NOTE_LIMITS: u32 = 2
+pub const NOTE_LIMITS_PENALTY: u32 = 3
+pub const NOTE_COLLISION: u32 = 4
+pub const NOTE_FINAL_LAP: u32 = 5
+pub const NOTE_BEST_LAP: u32 = 6
+pub const NOTE_GO: u32 = 7
+
+/// Sounds for the page to play.
+pub const BEEP_NONE: u32 = 0
+pub const BEEP_LIGHT: u32 = 1
+pub const BEEP_GO: u32 = 2
+pub const BEEP_MOVE: u32 = 3
+pub const BEEP_CHOOSE: u32 = 4
+pub const BEEP_PENALTY: u32 = 5
+
+@repr(C)
+pub struct Race {
+    pub track: Track = Track {}
+    pub cars: [Car; 8] = [Car {}; 8]
+    /// Car numbers, leader first.
+    pub order: [u32; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+    /// Finishing times with penalties, filled in by `classify`.
+    pub totals: [f32; 8] = [0.0; 8]
+    pub circuit: u32 = 0
+    /// One more than the circuit `track` was built for, or 0 before there is one.
+    pub built: u32 = 0
+    pub laps: u32 = 3
+    /// Seconds since the lights went out. Negative while they are on.
+    pub clock: f32 = 0.0
+    pub lights_from: f32 = 0.0
+    /// Time passed that has not been simulated yet.
+    pub spare: f32 = 0.0
+    pub note: u32 = 0
+    pub note_left: f32 = 0.0
+    pub beep: u32 = 0
+    /// The direction the camera behind the car looks. It lags in corners.
+    pub chase: f32 = 0.0
+    /// How hard the player's view is shaking from a knock, fading to 0.
+    pub jolt: f32 = 0.0
+    pub sparks: [Spark; 64] = [Spark {}; 64]
+    /// Sparks thrown so far.
+    pub thrown: u32 = 0
+}
+
+/// Puts everyone on the grid, the player at the back. `level` is 0 to 2. `luck` varies the lights.
+pub fn begin(mut race: Race, circuit: u32, laps: u32, level: u32, luck: u64) {
+    if race.built != circuit + 1 {
+        build_track(mut race.track, circuit)
+        race.built = circuit + 1
+    }
+    race.circuit = circuit
+    race.laps = laps
+    race.lights_from = -(6.0 + engine.scatter(luck) * 1.6)
+    race.clock = race.lights_from
+    race.spare = 0.0
+    race.note = NOTE_NONE
+    race.note_left = 0.0
+    race.beep = BEEP_NONE
+    race.jolt = 0.0
+    race.sparks = [Spark {}; 64]
+    race.thrown = 0
+    let best = match level {
+        0 => 0.76
+        1 => 0.85
+        _ => 0.945
+    }
+    for i in 0..CARS {
+        let slot = if i == PLAYER { CARS - 1 } else { i - 1 }
+        let along = race.track.length - 12.0 - slot.to_f32() * 8.0
+        let s = race.track.at(along)
+        let across: f32 = if slot % 2 == 0 { -3.0 } else { 3.0 }
+        let spot = s.beside(across, 0.0)
+        race.cars[i] = Car {
+            x: spot.x, z: spot.z, heading: std.f32.atan2(s.dz, s.dx), along, across
+            index: (along / race.track.length * SAMPLES.to_f32()).to_u32() % SAMPLES.to_u32()
+            skill: best - slot.to_f32() * 0.008
+        }
+        race.order[slot] = i.to_u32()
+    }
+    race.chase = race.cars[PLAYER].heading
+}
+
+/// Red lights that are on, from 0 to 5.
+pub fn Race.lights(race: Race) -> u32 {
+    if race.clock >= 0.0 { 0 } else { std.f32.clamp(race.clock - race.lights_from, 0.0, 5.0).to_u32() }
+}
+
+/// Runs the race for `dt` seconds in small equal steps, so it plays the same at any frame rate.
+/// With no `player`, a computer drives that car too.
+pub fn advance(mut race: Race, player: Option<Controls>, dt: f32) {
+    race.spare += std.f32.min(dt, 0.1)
+    while race.spare >= TICK {
+        race.spare -= TICK
+        tick(mut race, player)
+    }
+}
+
+priv fn tick(mut race: Race, player: Option<Controls>) {
+    let lit = race.lights()
+    let waiting = race.clock < 0.0
+    race.clock += TICK
+    if race.lights() > lit {
+        race.beep = BEEP_LIGHT
+    }
+    if waiting && race.clock >= 0.0 {
+        race.beep = BEEP_GO
+        tell(mut race, NOTE_GO, 1.2)
+    }
+    race.note_left = std.f32.max(race.note_left - TICK, 0.0)
+
+    for i in 0..CARS {
+        let car = race.cars[i]
+        let mine = i == PLAYER && player.is_some() && car.finished == 0.0
+        let controls = if mine {
+            steady(car, race.track, player ?? Controls {})
+        } else if race.clock < 0.25 + engine.scatter(i) * 0.2 {
+            Controls {}
+        } else {
+            think(mut car, i, race.cars, race.track, TICK)
+        }
+        car.tow = tow(race, i)
+        let before = car.knock
+        car.knock = 0.0
+        drive(mut car, race.track, controls, TICK)
+        let wall = car.knock
+        if car.shifting == SHIFT {
+            // Unburnt fuel pops in the exhaust.
+            let cos = std.f32.cos(car.heading)
+            let sin = std.f32.sin(car.heading)
+            throw_flame(mut race, car.x - cos * 2.4, car.z - sin * 2.4, car.vx - cos * 3.0, car.vz - sin * 3.0)
+        }
+        car.knock = std.f32.max(before, wall)
+        race.cars[i] = car
+        if wall > 1.0 {
+            let s = race.track.samples[car.index.to_u64()]
+            let side = if car.across > 0.0 { 1.0 } else { -1.0 }
+            strike(mut race, i, car.x - s.dz * side, car.z + s.dx * side, wall)
+        }
+        judge(mut race, i)
+    }
+    for i in 0..CARS {
+        for j in i + 1..CARS {
+            collide(mut race, i, j)
+        }
+    }
+    rank(mut race)
+    move_sparks(mut race, TICK)
+    race.jolt = race.jolt * (1.0 - TICK * 6.0)
+    let car = race.cars[PLAYER]
+    race.chase += engine.angle_between(race.chase, car.heading) * std.f32.min(TICK * 7.0, 1.0)
+}
+
+/// Keys can only steer fully or not at all. With hands off, the car settles along the road, which
+/// is enough for a gentle bend but not for a corner.
+priv fn steady(car: Car, track: Track, keys: Controls) -> Controls {
+    if keys.steer != 0.0 || car.speed() < 8.0 {
+        return keys
+    }
+    let s = track.at(car.along + car.speed() * 0.15)
+    let turn = engine.angle_between(car.heading, std.f32.atan2(s.dz, s.dx))
+    let help = if std.f32.abs(turn) < 0.5 { std.f32.clamp(turn * 2.0, -0.25, 0.25) } else { 0.0 }
+    Controls { steer: help, ..keys }
+}
+
+priv fn tell(mut race: Race, note: u32, seconds: f32) {
+    race.note = note
+    race.note_left = seconds
+}
+
+/// Shows a knock at a point: sparks for everyone, and a jolt if it is the player's.
+priv fn strike(mut race: Race, i: u64, x: f32, z: f32, blow: f32) {
+    let car = race.cars[i]
+    throw_sparks(mut race, x, z, car.vx, car.vz, blow)
+    if i == PLAYER {
+        race.jolt = std.f32.max(race.jolt, std.f32.min(blow / 12.0, 1.0))
+    }
+}
+
+/// Driving close behind another car leaves less air to push aside.
+priv fn tow(race: Race, me: u64) -> f32 {
+    let best: f32 = 0.0
+    let car = race.cars[me]
+    for i in 0..CARS {
+        let away = gap(race.track, car, race.cars[i])
+        if i != me && away > 3.0 && away < 38.0 && std.f32.abs(race.cars[i].across - car.across) < 1.8 {
+            best = std.f32.max(best, 0.38 * (1.0 - away / 42.0))
+        }
+    }
+    best
+}
+
+/// Counts laps, and gives penalties for jumping the start and leaving the track.
+priv fn judge(mut race: Race, i: u64) {
+    let car = race.cars[i]
+    let mine = i == PLAYER
+    car.excused = std.f32.max(car.excused - TICK, 0.0)
+
+    if race.clock < 0.0 && car.speed() > 0.6 && car.penalty == 0.0 {
+        car.penalty = PENALTY
+        if mine {
+            tell(mut race, NOTE_JUMP, 3.0)
+            race.beep = BEEP_PENALTY
+        }
+    }
+
+    // Off the track means past the kerb. Coming back after a while costs a warning, and every
+    // third warning costs time.
+    if car.finished == 0.0 {
+        if std.f32.abs(car.across) > HALF_ROAD + KERB {
+            car.off += TICK
+        } else {
+            if car.off > OFF_LONG {
+                car.warnings += 1
+                let costs = car.warnings % 3 == 0
+                if costs {
+                    car.penalty += PENALTY
+                }
+                if mine {
+                    tell(mut race, if costs { NOTE_LIMITS_PENALTY } else { NOTE_LIMITS }, 3.0)
+                    race.beep = BEEP_PENALTY
+                }
+            }
+            car.off = 0.0
+        }
+    }
+
+    if car.lap > car.counted {
+        car.counted = car.lap
+        if car.lap > 1 && car.finished == 0.0 {
+            car.last_lap = race.clock - car.lap_began
+            car.lap_began = race.clock
+            let best = car.best_lap == 0.0 || car.last_lap < car.best_lap
+            if best {
+                car.best_lap = car.last_lap
+            }
+            if car.lap > race.laps.to_i32() {
+                car.finished = race.clock
+            } else if mine && car.lap == race.laps.to_i32() {
+                tell(mut race, NOTE_FINAL_LAP, 3.0)
+            } else if mine && best && car.lap > 2 {
+                tell(mut race, NOTE_BEST_LAP, 3.0)
+            }
+        }
+    }
+    race.cars[i] = car
+}
+
+const LONG: f32 = 4.5
+const WIDE: f32 = 1.9
+
+/// Pushes two overlapping cars apart along the side they touch, and shares out the blow. A driver
+/// who runs hard into the back of another gets a penalty.
+priv fn collide(mut race: Race, i: u64, j: u64) {
+    let a = race.cars[i]
+    let b = race.cars[j]
+    let dx = b.x - a.x
+    let dz = b.z - a.z
+    if dx * dx + dz * dz > LONG * LONG {
+        return
+    }
+    let cos = std.f32.cos(a.heading)
+    let sin = std.f32.sin(a.heading)
+    let ahead = dx * cos + dz * sin
+    let aside = dz * cos - dx * sin
+    let deep_long = LONG - std.f32.abs(ahead)
+    let deep_wide = WIDE - std.f32.abs(aside)
+    if deep_long <= 0.0 || deep_wide <= 0.0 {
+        return
+    }
+    let nose_to_tail = deep_long < deep_wide * 1.6
+    // The direction from a to b across the side they touch.
+    let sign = if (if nose_to_tail { ahead } else { aside }) < 0.0 { -1.0 } else { 1.0 }
+    let nx = sign * if nose_to_tail { cos } else { -sin }
+    let nz = sign * if nose_to_tail { sin } else { cos }
+    let push = 0.5 * if nose_to_tail { deep_long } else { deep_wide }
+    a.x -= nx * push
+    a.z -= nz * push
+    b.x += nx * push
+    b.z += nz * push
+    let closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
+    if closing > 0.0 {
+        let blow = closing * 0.65
+        a.vx -= nx * blow
+        a.vz -= nz * blow
+        b.vx += nx * blow
+        b.vz += nz * blow
+        a.knock = std.f32.max(a.knock, closing)
+        b.knock = std.f32.max(b.knock, closing)
+    }
+    race.cars[i] = a
+    race.cars[j] = b
+    if closing > 1.0 {
+        let half = 0.5 * if nose_to_tail { LONG } else { WIDE }
+        strike(mut race, if j == PLAYER { j } else { i }, a.x + nx * half, a.z + nz * half, closing)
+    }
+    if nose_to_tail && closing > 6.0 && race.clock > 0.0 {
+        blame(mut race, if ahead > 0.0 { i } else { j })
+    }
+}
+
+priv fn blame(mut race: Race, i: u64) {
+    if race.cars[i].excused > 0.0 || race.cars[i].finished > 0.0 {
+        return
+    }
+    race.cars[i].excused = 5.0
+    race.cars[i].penalty += PENALTY
+    if i == PLAYER {
+        tell(mut race, NOTE_COLLISION, 3.0)
+        race.beep = BEEP_PENALTY
+    }
+}
+
+/// How far a car has come. Finished cars stay ahead of the rest, in the order they finished.
+priv fn progress(race: Race, i: u64) -> f32 {
+    let car = race.cars[i]
+    if car.finished > 0.0 { 10000000.0 - car.finished } else { car.lap.to_f32() * race.track.length + car.along }
+}
+
+priv fn rank(mut race: Race) {
+    for i in 1..CARS {
+        let k = i
+        while k > 0 && progress(race, race.order[k].to_u64()) > progress(race, race.order[k - 1].to_u64()) {
+            let other = race.order[k]
+            race.order[k] = race.order[k - 1]
+            race.order[k - 1] = other
+            k -= 1
+        }
+    }
+}
+
+/// The player's place, from 1.
+pub fn Race.place(race: Race) -> u64 {
+    for i in 0..CARS {
+        if race.order[i].to_u64() == PLAYER {
+            return i + 1
+        }
+    }
+    CARS
+}
+
+/// The final order: finishing times plus penalties. Cars still running get the time they are
+/// heading for.
+pub fn classify(mut race: Race) {
+    for i in 0..CARS {
+        let car = race.cars[i]
+        let distance = race.track.length * (race.laps + 1).to_f32()
+        let so_far = std.f32.max(car.lap.to_f32() * race.track.length + car.along, race.track.length)
+        let time = if car.finished > 0.0 { car.finished } else { std.f32.max(race.clock * distance / so_far, race.clock + 0.1) }
+        race.totals[i] = time + car.penalty
+    }
+    for i in 1..CARS {
+        let k = i
+        while k > 0 && race.totals[race.order[k].to_u64()] < race.totals[race.order[k - 1].to_u64()] {
+            let other = race.order[k]
+            race.order[k] = race.order[k - 1]
+            race.order[k - 1] = other
+            k -= 1
+        }
+    }
+}

@@ -1,0 +1,58 @@
+/// Everything the page can call. The page keeps one `Game` and one `Screen` in memory for us.
+namespace slip
+
+@export("game_size")
+pub fn game_size() -> u32 {
+    std.mem.size_of<Game>().to_u32()
+}
+
+@export("screen_size")
+pub fn screen_size() -> u32 {
+    std.mem.size_of<engine.Screen>().to_u32()
+}
+
+/// `touch` is 1 on a phone or tablet.
+@export("game_start")
+pub fn game_start(mut game: [Game], touch: u32) {
+    game[0].touch = touch
+    open(mut game[0])
+}
+
+/// `keys` is the sum of the KEY numbers in `game.blood`.
+@export("game_step")
+pub fn game_step(mut game: [Game], keys: u32, dt: f32) {
+    step(mut game[0], keys, dt)
+}
+
+/// A tap or click, in pixels of the 320 x 240 screen.
+@export("game_point")
+pub fn game_point(mut game: [Game], x: i32, y: i32) {
+    point(mut game[0], x, y)
+}
+
+/// Whether a race is being driven, so the page knows which buttons to show.
+@export("game_racing")
+pub fn game_racing(game: [Game]) -> u32 {
+    if game[0].screen == RACING { 1 } else { 0 }
+}
+
+/// Paints the picture into `out`: 320 x 240 pixels, each red, green, blue and opaque.
+@export("game_draw")
+pub fn game_draw(game: [Game], mut screen: [engine.Screen], mut out: [u32]) {
+    paint(game[0], mut screen[0])
+    let colors: [u8; 768] = [0; 768]
+    paint_palette(game[0].circuit, mut colors)
+    let ready: [u32; 256] = [0; 256]
+    for i in 0u64..256 {
+        ready[i] = 0xff000000 | colors[i * 3 + 2].to_u32() << 16 | colors[i * 3 + 1].to_u32() << 8 | colors[i * 3].to_u32()
+    }
+    for i in 0..out.len() {
+        out[i] = ready[screen[0].pixels[i].to_u64()]
+    }
+}
+
+/// Fills `out` with the next sound samples.
+@export("game_sound")
+pub fn game_sound(mut game: [Game], mut out: [f32], rate: f32) {
+    sing(mut game[0], mut out, rate)
+}

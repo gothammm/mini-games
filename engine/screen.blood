@@ -1,0 +1,299 @@
+/// A 320x240 screen of palette numbers, and the ways to paint on it.
+///
+/// Colours come in ramps of four shades, dark to light: shade `s` of ramp `r` is number `r * 4 + s`.
+namespace engine
+
+pub const WIDTH: i32 = 320
+pub const HEIGHT: i32 = 240
+const NEAR: f32 = 0.35
+
+@repr(C)
+pub struct Screen {
+    pub pixels: [u8; 76800] = [0; 76800]
+    /// One over the distance of what was painted, so nearer is larger.
+    pub depth: [f32; 76800] = [0.0; 76800]
+}
+
+/// Looks level along `heading` and paints inside a rectangle of the screen.
+@derive(Copy)
+pub struct Camera {
+    pub at: Vec3
+    pub heading: f32
+    /// Pixels per metre at a distance of one metre.
+    pub focal: f32 = 200.0
+    /// The row that is level with the eye.
+    pub horizon: f32 = 100.0
+    pub left: i32 = 0
+    pub top: i32 = 0
+    pub right: i32 = 320
+    pub bottom: i32 = 240
+    /// Swaps left and right, as a mirror does.
+    pub mirror: bool = false
+}
+
+/// A point on the screen: column, row, and one over its distance.
+@derive(Copy)
+pub struct Dot {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub near: f32 = 0.0
+}
+
+pub fn shade(ramp: u8, level: u8) -> u8 {
+    ramp * 4 + level
+}
+
+/// How far ahead, how far up and how far right of the camera.
+pub fn Camera.sees(cam: Camera, p: Vec3) -> Vec3 {
+    let cos = std.f32.cos(cam.heading)
+    let sin = std.f32.sin(cam.heading)
+    turned(cam, p, cos, sin)
+}
+
+priv fn turned(cam: Camera, p: Vec3, cos: f32, sin: f32) -> Vec3 {
+    let dx = p.x - cam.at.x
+    let dz = p.z - cam.at.z
+    let right = dz * cos - dx * sin
+    vec(dx * cos + dz * sin, p.y - cam.at.y, if cam.mirror { -right } else { right })
+}
+
+priv fn Camera.dot(cam: Camera, seen: Vec3) -> Dot {
+    let near = 1.0 / seen.x
+    Dot {
+        x: (cam.left + cam.right).to_f32() * 0.5 + seen.z * cam.focal * near
+        y: cam.horizon - seen.y * cam.focal * near
+        near
+    }
+}
+
+// ── Flat painting ──
+
+pub fn Screen.put(mut s: Screen, x: i32, y: i32, color: u8) {
+    if x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT {
+        s.pixels[(y * WIDTH + x).to_u64()] = color
+    }
+}
+
+pub fn Screen.rect(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
+    let x0 = std.num.max(x, 0)
+    let x1 = std.num.min(x + w, WIDTH)
+    let y0 = std.num.max(y, 0)
+    let y1 = std.num.min(y + h, HEIGHT)
+    for row in y0..y1 {
+        for col in x0..x1 {
+            s.pixels[(row * WIDTH + col).to_u64()] = color
+        }
+    }
+}
+
+/// Paints every other pixel, which reads as half see-through.
+pub fn Screen.veil(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
+    for row in y..y + h {
+        for col in x..x + w {
+            if (row + col) % 2 == 0 {
+                s.put(col, row, color)
+            }
+        }
+    }
+}
+
+pub fn Screen.frame(mut s: Screen, x: i32, y: i32, w: i32, h: i32, color: u8) {
+    s.rect(x, y, w, 1, color)
+    s.rect(x, y + h - 1, w, 1, color)
+    s.rect(x, y, 1, h, color)
+    s.rect(x + w - 1, y, 1, h, color)
+}
+
+pub fn Screen.line(mut s: Screen, x0: f32, y0: f32, x1: f32, y1: f32, color: u8) {
+    let far = std.f32.max(std.f32.abs(x1 - x0), std.f32.abs(y1 - y0))
+    let steps = std.num.min(far.to_u64(), 400) + 1
+    for i in 0..steps + 1 {
+        let t = i.to_f32() / steps.to_f32()
+        s.put(std.f32.round(std.f32.lerp(x0, x1, t)).to_i32(), std.f32.round(std.f32.lerp(y0, y1, t)).to_i32(), color)
+    }
+}
+
+pub fn Screen.disc(mut s: Screen, x: i32, y: i32, radius: i32, color: u8) {
+    s.ring(x, y, radius, 0, color)
+}
+
+/// A disc with a hole of radius `inner`.
+pub fn Screen.ring(mut s: Screen, x: i32, y: i32, radius: i32, inner: i32, color: u8) {
+    for dy in -radius..radius + 1 {
+        for dx in -radius..radius + 1 {
+            let away = dx * dx + dy * dy
+            if away <= radius * radius + radius / 2 && (inner == 0 || away > inner * inner) {
+                s.put(x + dx, y + dy, color)
+            }
+        }
+    }
+}
+
+// ── Painting the world ──
+
+/// Forgets how far away everything was, so what comes next is painted over it.
+pub fn Screen.forget_depth(mut s: Screen, cam: Camera) {
+    for y in cam.top..cam.bottom {
+        for x in cam.left..cam.right {
+            s.depth[(y * WIDTH + x).to_u64()] = 0.0
+        }
+    }
+}
+
+/// Paints a flat shape with four corners. A `solid` one hides what is behind it and is hidden by
+/// what is in front; paint on the ground is neither.
+pub fn Screen.face(mut s: Screen, cam: Camera, corners: [Vec3; 4], color: u8, solid: bool) {
+    let cos = std.f32.cos(cam.heading)
+    let sin = std.f32.sin(cam.heading)
+    let dots: [Dot; 8] = [Dot {}; 8]
+    let count: u64 = 0
+    let before = turned(cam, corners[3], cos, sin)
+    for i in 0u64..4 {
+        let here = turned(cam, corners[i], cos, sin)
+        // Cut the shape off just in front of the eye.
+        if (here.x >= NEAR) != (before.x >= NEAR) {
+            let t = (NEAR - before.x) / (here.x - before.x)
+            dots[count] = cam.dot(vec(NEAR, std.f32.lerp(before.y, here.y, t), std.f32.lerp(before.z, here.z, t)))
+            count += 1
+        }
+        if here.x >= NEAR {
+            dots[count] = cam.dot(here)
+            count += 1
+        }
+        before = here
+    }
+    for i in 2..count {
+        s.triangle(cam, dots[0], dots[i - 1], dots[i], color, solid)
+    }
+}
+
+priv fn Screen.triangle(mut s: Screen, cam: Camera, a: Dot, b: Dot, c: Dot, color: u8, solid: bool) {
+    let top = std.f32.min(a.y, std.f32.min(b.y, c.y))
+    let low = std.f32.max(a.y, std.f32.max(b.y, c.y))
+    let first = std.f32.max(std.f32.ceil(top - 0.5), cam.top.to_f32())
+    let last = std.f32.min(std.f32.ceil(low - 0.5), cam.bottom.to_f32())
+    if first >= last {
+        return
+    }
+    let corners: [Dot; 4] = [a, b, c, a]
+    for row in first.to_i32()..last.to_i32() {
+        let y = row.to_f32() + 0.5
+        let left = Dot { x: 1000000000.0 }
+        let right = Dot { x: -1000000000.0 }
+        for i in 0u64..3 {
+            let p = corners[i]
+            let q = corners[i + 1]
+            if (p.y <= y) != (q.y <= y) {
+                let t = (y - p.y) / (q.y - p.y)
+                let x = std.f32.lerp(p.x, q.x, t)
+                let near = std.f32.lerp(p.near, q.near, t)
+                if x < left.x { left = Dot { x, y, near } }
+                if x > right.x { right = Dot { x, y, near } }
+            }
+        }
+        let start = std.f32.max(std.f32.ceil(left.x - 0.5), cam.left.to_f32())
+        let end = std.f32.min(std.f32.ceil(right.x - 0.5), cam.right.to_f32())
+        if start < end {
+            let base = (row * WIDTH).to_u64()
+            if solid {
+                let slope = (right.near - left.near) / std.f32.max(right.x - left.x, 0.0001)
+                let near = left.near + (start + 0.5 - left.x) * slope
+                for at in base + start.to_u64()..base + end.to_u64() {
+                    if near > s.depth[at] {
+                        s.depth[at] = near
+                        s.pixels[at] = color
+                    }
+                    near += slope
+                }
+            } else {
+                for at in base + start.to_u64()..base + end.to_u64() {
+                    s.pixels[at] = color
+                }
+            }
+        }
+    }
+}
+
+/// The direction light comes from.
+const SUN: Vec3 = Vec3 { x: 0.42, y: 0.80, z: -0.43 }
+
+/// Paints a model standing at `at` and facing `heading`.
+pub fn Screen.model(mut s: Screen, cam: Camera, mesh: Mesh, at: Vec3, heading: f32) {
+    let cos = std.f32.cos(heading)
+    let sin = std.f32.sin(heading)
+    for i in 0..mesh.faces.len() {
+        let f = mesh.faces[i]
+        let a = placed(f.a, at, cos, sin)
+        let b = placed(f.b, at, cos, sin)
+        let c = placed(f.c, at, cos, sin)
+        let d = placed(f.d, at, cos, sin)
+        let normal = c.minus(a).cross(d.minus(b)).unit()
+        let facing = normal.dot(cam.at.minus(a))
+        let light = normal.dot(SUN) * if facing < 0.0 { -1.0 } else { 1.0 }
+        let level: u8 = if light > 0.62 { 3 } else if light > 0.2 { 2 } else if light > -0.35 { 1 } else { 0 }
+        s.face(cam, [a, b, c, d], shade(f.ramp, level), true)
+    }
+}
+
+priv fn placed(p: Vec3, at: Vec3, cos: f32, sin: f32) -> Vec3 {
+    vec(at.x + p.x * cos - p.z * sin, at.y + p.y, at.z + p.x * sin + p.z * cos)
+}
+
+/// Paints pixel art standing on the ground and facing the camera. Each letter is one pixel, and
+/// `ink` turns it into a colour; 255 leaves a gap.
+pub fn Screen.sprite(mut s: Screen, cam: Camera, art: [str], at: Vec3, tall: f32, ink: u8 -> u8) {
+    let seen = cam.sees(at)
+    if seen.x < 1.5 {
+        return
+    }
+    let foot = cam.dot(seen)
+    let rows = art.len().to_f32()
+    let cols = art[0].len().to_f32()
+    let size = cam.focal * foot.near * tall / rows
+    let left = foot.x - cols * size * 0.5
+    let top = foot.y - rows * size
+    let x0 = std.f32.max(std.f32.ceil(left - 0.5), cam.left.to_f32())
+    let x1 = std.f32.min(std.f32.ceil(left + cols * size - 0.5), cam.right.to_f32())
+    let y0 = std.f32.max(std.f32.ceil(top - 0.5), cam.top.to_f32())
+    let y1 = std.f32.min(std.f32.ceil(foot.y - 0.5), cam.bottom.to_f32())
+    if x0 >= x1 || y0 >= y1 {
+        return
+    }
+    for y in y0.to_i32()..y1.to_i32() {
+        let row = std.num.min(((y.to_f32() + 0.5 - top) / size).to_u64(), art.len() - 1)
+        for x in x0.to_i32()..x1.to_i32() {
+            let across = std.num.min(((x.to_f32() + 0.5 - left) / size).to_u64(), art[0].len() - 1)
+            let col = if cam.mirror { art[0].len() - 1 - across } else { across }
+            let color = ink(art[row].byte(col))
+            let to = (y * WIDTH + x).to_u64()
+            if color != 255 && foot.near > s.depth[to] {
+                s.depth[to] = foot.near
+                s.pixels[to] = color
+            }
+        }
+    }
+}
+
+/// Paints a small square, at least one pixel wide, facing the camera.
+pub fn Screen.speck(mut s: Screen, cam: Camera, at: Vec3, size: f32, color: u8) {
+    let seen = cam.sees(at)
+    if seen.x < NEAR {
+        return
+    }
+    let dot = cam.dot(seen)
+    let wide = std.f32.clamp(size * cam.focal * dot.near, 1.0, 5.0).to_i32()
+    if std.f32.abs(dot.x) > 1000.0 || std.f32.abs(dot.y) > 1000.0 {
+        return
+    }
+    let left = dot.x.to_i32() - wide / 2
+    let top = dot.y.to_i32() - wide / 2
+    for y in std.num.max(top, cam.top)..std.num.min(top + wide, cam.bottom) {
+        for x in std.num.max(left, cam.left)..std.num.min(left + wide, cam.right) {
+            let to = (y * WIDTH + x).to_u64()
+            if dot.near > s.depth[to] {
+                s.depth[to] = dot.near
+                s.pixels[to] = color
+            }
+        }
+    }
+}

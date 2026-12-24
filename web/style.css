@@ -1,0 +1,47 @@
+html, body { margin: 0; height: 100%; background: #0a0a12; overflow: hidden; touch-action: none; }
+body { display: grid; place-items: center; }
+canvas {
+  width: min(100vw, 100dvh * 4 / 3);
+  aspect-ratio: 4 / 3;
+  image-rendering: pixelated;
+  outline: none;
+}
+#problem { position: fixed; inset: auto 1rem 1rem; color: #ffe282; font: 1rem monospace; text-align: center; }
+[hidden] { display: none !important; }
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+
+/* Thumb controls sit in the margins beside the picture, and over its edges where those are narrow. */
+#touch { --b: clamp(58px, calc((100vw - 100dvh * 4 / 3) / 4 - 16px), 92px); --edge: 14px; position: fixed; inset: 0; pointer-events: none; }
+#touch div { position: absolute; display: flex; gap: 8px; }
+#touch .top { top: max(var(--edge), env(safe-area-inset-top)); }
+#touch .low { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+#touch .left { left: var(--edge); }
+#touch .right { right: var(--edge); }
+#touch .low.right { flex-wrap: wrap; width: calc(var(--b) * 2 + 8px); }
+#touch button {
+  pointer-events: auto; touch-action: none; box-sizing: border-box; padding: 0; border-radius: 0;
+  width: var(--b); height: calc(var(--b) * 1.25); border: 3px solid #fcfcf8; background: #16182ca6; color: #fcfcf8;
+  font: bold 14px monospace;
+}
+#touch .low.left button { font-size: 28px; }
+#touch .top button { width: 54px; height: 44px; font-size: 13px; }
+#touch .boost { width: 100%; height: 50px; border-color: #46e0f0; }
+#touch .brake { border-color: #e82c2c; }
+#touch .go { border-color: #6cc832; }
+#touch button.down { background: #fcfcf8d9; color: #0a0a12; }
+#touch:not(.racing) .race, #touch.racing .menu { display: none; }
+
+/* Shown on phones that are upright or not yet full screen. */
+#gate {
+  position: fixed; inset: 0; background: #0a0a12; color: #fcfcf8; text-align: center; font: 16px/1.4 monospace;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px;
+}
+#gate h1 { margin: 0; font-size: 40px; color: #ffd23c; text-shadow: 3px 3px #b41820; }
+#gate p { margin: 0; max-width: 34em; }
+#gate button { min-width: 220px; min-height: 52px; border: 3px solid #fcfcf8; border-radius: 0; background: #b41820; color: #fcfcf8; font: bold 17px monospace; }
+#gate #plain:not(.only) { background: none; border-color: #6a7086; min-height: 44px; font-size: 14px; }
+#phone { width: 44px; height: 76px; border: 5px solid #fcfcf8; box-shadow: inset 0 0 0 4px #0a0a12, inset 0 0 0 40px #b41820; animation: turn 2.4s steps(6) infinite; }
+@keyframes turn { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #phone { animation: none; transform: rotate(-90deg); } }
+@media (orientation: landscape) { #phone, #gate .upright { display: none; } }
+@media (orientation: portrait) { #gate .sideways, #gate #plain { display: none; } }

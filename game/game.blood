@@ -1,0 +1,382 @@
+/// The whole game: which screen is showing, what the keys do there, and how it looks.
+namespace slip
+
+pub const TITLE: u32 = 0
+pub const CHOOSE: u32 = 1
+pub const SETUP: u32 = 2
+pub const HELP: u32 = 3
+pub const RACING: u32 = 4
+pub const PAUSED: u32 = 5
+pub const RESULTS: u32 = 6
+
+/// Keys that are down, added together.
+pub const KEY_LEFT: u32 = 1
+pub const KEY_RIGHT: u32 = 2
+pub const KEY_UP: u32 = 4
+pub const KEY_DOWN: u32 = 8
+pub const KEY_BRAKE: u32 = 16
+pub const KEY_BOOST: u32 = 32
+pub const KEY_ENTER: u32 = 64
+pub const KEY_BACK: u32 = 128
+pub const KEY_CAMERA: u32 = 256
+
+const LAP_CHOICES: [u32; 4] = [2, 3, 5, 10]
+
+@repr(C)
+pub struct Game {
+    pub race: Race = Race {}
+    pub screen: u32 = 0
+    /// The menu line that is lit.
+    pub cursor: u32 = 0
+    pub held: u32 = 0
+    pub circuit: u32 = 0
+    /// Which of LAP_CHOICES is picked.
+    pub laps: u32 = 1
+    pub level: u32 = 0
+    pub view: u32 = 0
+    /// 1 when played with fingers, so that hints name the buttons on the screen.
+    pub touch: u32 = 0
+    pub synth: Synth = Synth {}
+    /// Seconds since this screen opened.
+    pub shown: f32 = 0.0
+    /// Seconds since the game was opened.
+    pub age: f32 = 0.0
+}
+
+/// Opens the title, with a race of computer drivers behind it.
+pub fn open(mut game: Game) {
+    game.laps = 1
+    game.level = 0
+    game.view = COCKPIT
+    demo(mut game)
+    show(mut game, TITLE)
+}
+
+priv fn show(mut game: Game, screen: u32) {
+    game.screen = screen
+    game.cursor = 0
+    game.shown = 0.0
+}
+
+priv fn demo(mut game: Game) {
+    begin(mut game.race, game.circuit, 99, 2, 1)
+    // Skip the lights.
+    game.race.clock = 0.0
+}
+
+priv fn start(mut game: Game) {
+    begin(mut game.race, game.circuit, LAP_CHOICES[game.laps.to_u64()], game.level, (game.age * 1000.0).to_u64())
+    show(mut game, RACING)
+}
+
+/// Lines in the menu on this screen.
+priv fn lines(screen: u32) -> u32 {
+    match screen {
+        0 => 2
+        2 => 4
+        5 => 3
+        6 => 2
+        _ => 1
+    }
+}
+
+pub fn step(mut game: Game, keys: u32, dt: f32) {
+    let pressed = keys & (keys ^ game.held)
+    game.held = keys
+    game.age += dt
+    game.shown += dt
+    if game.screen == RACING {
+        if pressed & KEY_BACK != 0 {
+            show(mut game, PAUSED)
+            return
+        }
+        if pressed & KEY_CAMERA != 0 {
+            game.view = if game.view == COCKPIT { BEHIND } else { COCKPIT }
+        }
+        advance(mut game.race, .Some(controls(keys)), dt)
+        let done = game.race.cars[PLAYER].finished
+        if done > 0.0 && game.race.clock > done + 3.0 {
+            classify(mut game.race)
+            show(mut game, RESULTS)
+        }
+        return
+    }
+    if game.screen != PAUSED && game.screen != RESULTS {
+        advance(mut game.race, .None, dt)
+    }
+    if pressed != 0 {
+        use_menu(mut game, pressed)
+    }
+}
+
+/// A tap or click at a place on the screen. In a menu it picks the line it lands on.
+pub fn point(mut game: Game, x: i32, y: i32) {
+    let side: u32 = if x < 160 { 2 } else { 1 }
+    if game.screen == RACING {
+        return
+    }
+    if game.screen == CHOOSE {
+        // The arrows are at the sides, and the circuit is in the middle.
+        use_menu(mut game, if x < 90 { KEY_LEFT } else if x > 230 { KEY_RIGHT } else { KEY_ENTER })
+        return
+    }
+    if game.screen == HELP {
+        use_menu(mut game, KEY_ENTER)
+        return
+    }
+    let from = menu_top(game.screen) - 6
+    if y < from || y >= from + lines(game.screen).to_i32() * ROW {
+        return
+    }
+    game.cursor = ((y - from) / ROW).to_u32()
+    if game.screen == SETUP && game.cursor > 0 {
+        let _ = change(mut game, side)
+        game.race.beep = BEEP_MOVE
+    } else {
+        use_menu(mut game, KEY_ENTER)
+    }
+}
+
+/// Height of a menu line, and where the first one is on each screen.
+const ROW: i32 = 18
+
+priv fn menu_top(screen: u32) -> i32 {
+    match screen {
+        0 => 159
+        2 => 80
+        5 => 98
+        _ => 182
+    }
+}
+
+priv fn held(keys: u32, key: u32) -> f32 {
+    if keys & key != 0 { 1.0 } else { 0.0 }
+}
+
+pub fn controls(keys: u32) -> Controls {
+    Controls {
+        steer: held(keys, KEY_RIGHT) - held(keys, KEY_LEFT)
+        throttle: held(keys, KEY_UP)
+        brake: std.f32.max(held(keys, KEY_BRAKE), held(keys, KEY_DOWN))
+        boost: keys & KEY_BOOST != 0
+    }
+}
+
+priv fn use_menu(mut game: Game, pressed: u32) {
+    let count = lines(game.screen)
+    let side: u32 = if pressed & KEY_RIGHT != 0 { 1 } else if pressed & KEY_LEFT != 0 { 2 } else { 0 }
+    if count > 1 && pressed & KEY_DOWN != 0 {
+        game.cursor = (game.cursor + 1) % count
+        game.race.beep = BEEP_MOVE
+    }
+    if count > 1 && pressed & KEY_UP != 0 {
+        game.cursor = (game.cursor + count - 1) % count
+        game.race.beep = BEEP_MOVE
+    }
+    if side != 0 && change(mut game, side) {
+        game.race.beep = BEEP_MOVE
+    }
+    if pressed & KEY_BACK != 0 {
+        go_back(mut game)
+        game.race.beep = BEEP_MOVE
+    } else if pressed & (KEY_ENTER | KEY_BRAKE) != 0 {
+        choose(mut game)
+        game.race.beep = BEEP_CHOOSE
+    }
+}
+
+/// Left and right change the value on the lit line. `side` is 1 for right and 2 for left.
+priv fn change(mut game: Game, side: u32) -> bool {
+    if game.screen == CHOOSE {
+        // Adding 2 of 3 is the same as taking one away.
+        game.circuit = (game.circuit + side) % CIRCUITS
+        demo(mut game)
+        return true
+    }
+    if game.screen != SETUP || game.cursor == 0 {
+        return false
+    }
+    let step: u32 = if side == 1 { 1 } else { 11 }
+    match game.cursor {
+        1 => { game.level = (game.level + side) % 3 }
+        2 => { game.laps = (game.laps + step) % 4 }
+        _ => { game.view = (game.view + 1) % 2 }
+    }
+    true
+}
+
+priv fn choose(mut game: Game) {
+    match game.screen {
+        0 => show(mut game, if game.cursor == 0 { CHOOSE } else { HELP })
+        1 => show(mut game, SETUP)
+        2 => if game.cursor == 0 { start(mut game) } else { let _ = change(mut game, 1) }
+        3 => show(mut game, TITLE)
+        5 => match game.cursor {
+            0 => show(mut game, RACING)
+            1 => start(mut game)
+            _ => leave(mut game)
+        }
+        _ => if game.cursor == 0 { start(mut game) } else { leave(mut game) }
+    }
+}
+
+priv fn go_back(mut game: Game) {
+    match game.screen {
+        2 => show(mut game, CHOOSE)
+        5 => show(mut game, RACING)
+        6 => leave(mut game)
+        _ => show(mut game, TITLE)
+    }
+}
+
+priv fn leave(mut game: Game) {
+    demo(mut game)
+    show(mut game, TITLE)
+}
+
+// ── Pictures ──
+
+pub fn paint(game: Game, mut s: engine.Screen) {
+    let racing = game.screen == RACING || game.screen == PAUSED || game.screen == RESULTS
+    paint_race(game.race, if racing { game.view } else { BEHIND }, mut s)
+    match game.screen {
+        0 => paint_title(game, mut s)
+        1 => paint_choose(game, mut s)
+        2 => paint_setup(game, mut s)
+        3 => paint_help(game.touch == 1, mut s)
+        4 => {
+            paint_hud(game.race, game.view, mut s, game.touch == 1)
+            if game.race.cars[PLAYER].finished > 0.0 {
+                s.title(160, 92, "FINISH", engine.shade(YELLOW, 3), BLACK, 5)
+            }
+        }
+        5 => {
+            panel(mut s, 90, 70, 140, 90, "PAUSED")
+            menu(mut s, 108, menu_top(PAUSED), game.cursor, ["CONTINUE", "RESTART", "QUIT TO MENU"])
+        }
+        _ => paint_results(game, mut s)
+    }
+}
+
+priv fn panel(mut s: engine.Screen, x: i32, y: i32, w: i32, h: i32, title: str) {
+    s.veil(x + 4, y + 4, w, h, BLACK)
+    s.rect(x, y, w, h, PANEL)
+    s.frame(x, y, w, h, engine.shade(WHITE, 3))
+    s.frame(x + 2, y + 2, w - 4, h - 4, engine.shade(BLUE, 1))
+    s.rect(x + 3, y + 3, w - 6, 13, engine.shade(RED, 2))
+    s.title(x + w / 2, y + 6, title, engine.shade(WHITE, 3), BLACK, 1)
+}
+
+priv fn menu(mut s: engine.Screen, x: i32, y: i32, cursor: u32, items: Vec<str>) {
+    for i in 0..items.len() {
+        let lit = i.to_u32() == cursor
+        let row = y + i.to_i32() * ROW
+        if lit {
+            s.text(x - 9, row, ">", engine.shade(RED, 3), 1)
+        }
+        s.text(x, row, items[i], if lit { engine.shade(YELLOW, 3) } else { engine.shade(WHITE, 2) }, 1)
+    }
+}
+
+priv fn paint_title(game: Game, mut s: engine.Screen) {
+    s.veil(0, 26, 320, 62, BLACK)
+    s.rect(0, 26, 320, 2, engine.shade(RED, 3))
+    s.rect(0, 86, 320, 2, engine.shade(RED, 3))
+    let x: i32 = 160 - engine.text_width("SLIPSTREAM", 5) / 2
+    s.text(x + 3, 39, "SLIPSTREAM", BLACK, 5)
+    s.text(x + 1, 37, "SLIPSTREAM", engine.shade(RED, 2), 5)
+    s.text(x, 36, "SLIPSTREAM", engine.shade(YELLOW, 3), 5)
+    s.title(160, 75, "GRAND PRIX RACING", engine.shade(WHITE, 3), BLACK, 1)
+    s.veil(100, 150, 120, 44, BLACK)
+    s.rect(100, 150, 120, 44, PANEL)
+    s.frame(100, 150, 120, 44, engine.shade(WHITE, 3))
+    menu(mut s, 128, menu_top(TITLE), game.cursor, ["RACE", "HOW TO PLAY"])
+    if (game.age * 1.6).to_u64() % 2 == 0 {
+        s.title(160, 212, if game.touch == 1 { "TAP TO CHOOSE" } else { "PRESS ENTER" }, engine.shade(WHITE, 3), BLACK, 1)
+    }
+}
+
+priv fn paint_choose(game: Game, mut s: engine.Screen) {
+    panel(mut s, 20, 18, 280, 204, "CHOOSE A CIRCUIT")
+    s.title(160, 42, circuit_name(game.circuit), engine.shade(YELLOW, 3), BLACK, 2)
+    paint_map(game.race.track, 70, 68, 180, 104, mut s)
+    s.text(34, 112, "<", engine.shade(RED, 3), 3)
+    s.text(272, 112, ">", engine.shade(RED, 3), 3)
+    s.title(160, 184, circuit_about(game.circuit), engine.shade(WHITE, 3), BLACK, 1)
+    let meters = game.race.track.length.to_u32()
+    s.title(160, 200, "${meters / 1000}.${digits((meters % 1000).to_u64(), 3)} KM   ${game.circuit + 1} OF $CIRCUITS", engine.shade(WHITE, 2), BLACK, 1)
+}
+
+priv fn paint_setup(game: Game, mut s: engine.Screen) {
+    panel(mut s, 44, 54, 232, 130, circuit_name(game.circuit))
+    let level = match game.level { 0 => "EASY", 1 => "MEDIUM", _ => "HARD" }
+    let about = match game.level {
+        0 => "BOTS BRAKE EARLY. GOOD FOR LEARNING."
+        1 => "BOTS ARE QUICK. EXPECT A FIGHT."
+        _ => "BOTS ARE NEARLY PERFECT."
+    }
+    let view = if game.view == COCKPIT { "FIRST PERSON" } else { "THIRD PERSON" }
+    menu(mut s, 70, menu_top(SETUP), game.cursor, [
+        "START RACE",
+        "BOT LEVEL  < $level >",
+        "LAPS       < ${LAP_CHOICES[game.laps.to_u64()]} >",
+        "CAMERA     < $view >",
+    ])
+    s.title(160, 157, about, CYAN, BLACK, 1)
+    s.title(160, 170, if game.touch == 1 { "TAP < OR > TO CHANGE A LINE" } else { "ESC TO GO BACK" }, engine.shade(WHITE, 1), BLACK, 1)
+}
+
+priv fn paint_help(touch: bool, mut s: engine.Screen) {
+    panel(mut s, 20, 14, 280, 212, "HOW TO PLAY")
+    let rows: Vec<(str, str)> = if touch { [
+        ("GO", "ACCELERATE"), ("< >", "STEER"), ("BRAKE", "BRAKE, THEN REVERSE"),
+        ("BOOST", "GO FASTER. BRAKING REFILLS IT"), ("CAM", "CHANGE CAMERA"), ("II", "PAUSE"),
+    ] } else { [
+        ("W", "ACCELERATE"), ("A D", "STEER"), ("SPACE", "BRAKE"), ("S", "BRAKE, THEN REVERSE"),
+        ("SHIFT", "BOOST. BRAKING REFILLS IT"), ("C", "CHANGE CAMERA"), ("ESC", "PAUSE"),
+    ] }
+    for i in 0..rows.len() {
+        let y = 38 + i.to_i32() * 13
+        s.text(36, y, rows[i].0, engine.shade(YELLOW, 3), 1)
+        s.text(84, y, rows[i].1, engine.shade(WHITE, 3), 1)
+    }
+    s.text(36, 136, "PENALTIES", engine.shade(RED, 3), 1)
+    let rules: Vec<str> = [
+        "+5S  MOVING BEFORE THE LIGHTS GO OUT",
+        "+5S  RUNNING INTO THE CAR AHEAD",
+        "+5S  EVERY THIRD TIME OFF THE TRACK",
+    ]
+    for i in 0..rules.len() {
+        s.text(36, 150 + i.to_i32() * 12, rules[i], engine.shade(WHITE, 3), 1)
+    }
+    s.text(36, 194, "FOLLOW A CAR CLOSELY FOR A TOW.", CYAN, 1)
+    s.text(36, 208, if touch { "TAP TO GO BACK" } else { "ENTER TO GO BACK" }, engine.shade(WHITE, 1), 1)
+}
+
+const DRIVERS: [str; 8] = ["YOU", "M. ORSINI", "T. LINDQVIST", "R. ACHTERBERG", "J. OKONEDO", "K. SHIRAI", "P. DELACROIX", "S. VARGA"]
+
+priv fn paint_results(game: Game, mut s: engine.Screen) {
+    let race = game.race
+    let title = match race.place() { 1 => "YOU WIN!", 2 => "SECOND PLACE", 3 => "THIRD PLACE", _ => "RESULTS" }
+    panel(mut s, 16, 14, 288, 212, title)
+    let first = race.totals[race.order[0].to_u64()]
+    for k in 0..CARS {
+        let i = race.order[k].to_u64()
+        let car = race.cars[i]
+        let y = 36 + k.to_i32() * 15
+        if i == PLAYER {
+            s.rect(22, y - 3, 276, 13, engine.shade(BLUE, 0))
+        }
+        let color = if i == PLAYER { engine.shade(YELLOW, 3) } else { engine.shade(WHITE, 3) }
+        s.text(28, y, "${k + 1}", color, 1)
+        s.rect(42, y, 9, 7, engine.shade(TEAM + i.to_u8(), 3))
+        s.text(58, y, DRIVERS[i], color, 1)
+        let time = if k == 0 { clock_text(race.totals[i]) } else { "+${clock_text(race.totals[i] - first)}" }
+        s.text(218 - engine.text_width(time, 1), y, time, color, 1)
+        if car.penalty > 0.0 {
+            s.text(230, y, "PEN ${car.penalty.to_u32()}S", engine.shade(RED, 3), 1)
+        }
+    }
+    s.text(28, 162, "YOUR BEST LAP  ${clock_text(race.cars[PLAYER].best_lap)}", CYAN, 1)
+    menu(mut s, 124, menu_top(RESULTS), game.cursor, ["RACE AGAIN", "MAIN MENU"])
+}

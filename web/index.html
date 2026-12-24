@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slipstream</title>
+<meta name="description" content="A pixel-art Grand Prix racing game written in Blood.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 8 8%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23e82c2c%27 d=%27M0 0h8v8H0z%27/%3E%3Cpath fill=%27%23fcfcf8%27 d=%27M0 0h2v2H0zM4 0h2v2H4zM2 2h2v2H2zM6 2h2v2H6zM0 4h2v2H0zM4 4h2v2H4zM2 6h2v2H2zM6 6h2v2H6z%27/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="site.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<canvas id="screen" width="320" height="240" tabindex="0" aria-label="Slipstream, a racing game. Play with W, A, S, D, space and shift."></canvas>
+<div id="touch" hidden>
+  <div class="top left"><button data-key="128" aria-label="Pause or go back"><span class="race">II</span><span class="menu">BACK</span></button></div>
+  <div class="top right race"><button data-key="256" aria-label="Change camera">CAM</button></div>
+  <div class="low left race"><button data-key="1" aria-label="Steer left">◀&#xFE0E;</button><button data-key="2" aria-label="Steer right">▶&#xFE0E;</button></div>
+  <div class="low right race"><button data-key="36" class="boost">BOOST</button><button data-key="8" class="brake">BRAKE</button><button data-key="4" class="go">GO</button></div>
+</div>
+<div id="gate" hidden>
+  <div id="phone" aria-hidden="true"></div>
+  <h1>SLIPSTREAM</h1>
+  <p class="upright">Turn your phone sideways to play.</p>
+  <button id="full">PLAY FULL SCREEN</button>
+  <button id="plain">PLAY</button>
+  <p id="hint" class="sideways">For full screen on iPhone: tap Share, then Add to Home Screen, and open the game from there.</p>
+</div>
+<p id="problem" role="alert" hidden></p>
+<script type="module" src="loader.js"></script>
+</html>

@@ -1,0 +1,93 @@
+/// The palette. Each circuit recolours the same pictures, as games of the time did.
+namespace slip
+
+pub const GREY: u8 = 0
+pub const ROAD: u8 = 1
+pub const GRASS: u8 = 2
+pub const GRAVEL: u8 = 3
+pub const RED: u8 = 4
+pub const YELLOW: u8 = 5
+pub const TYRE: u8 = 6
+pub const CARBON: u8 = 7
+pub const METAL: u8 = 8
+pub const WOOD: u8 = 9
+pub const LEAF: u8 = 10
+pub const FAR: u8 = 11
+pub const HILL: u8 = 12
+pub const WHITE: u8 = 13
+pub const BLUE: u8 = 14
+pub const WALLS: u8 = 15
+/// Body colours of car 0, then the seven others. Their second colours follow from TRIM.
+pub const TEAM: u8 = 16
+pub const TRIM: u8 = 24
+
+/// Numbers past the ramps.
+pub const SKY: u8 = 128
+pub const BLACK: u8 = 144
+pub const LIT: u8 = 145
+pub const PINK: u8 = 146
+pub const CYAN: u8 = 147
+pub const PANEL: u8 = 148
+pub const SUNLIGHT: u8 = 149
+pub const NOTHING: u8 = 255
+
+const TEAMS: [(f32, f32, f32); 16] = [
+    (225.0, 30.0, 36.0), (40.0, 80.0, 200.0), (245.0, 245.0, 240.0), (250.0, 200.0, 30.0),
+    (20.0, 130.0, 80.0), (70.0, 72.0, 82.0), (240.0, 120.0, 30.0), (90.0, 190.0, 225.0),
+    (250.0, 250.0, 250.0), (250.0, 210.0, 40.0), (210.0, 40.0, 50.0), (40.0, 60.0, 150.0),
+    (240.0, 230.0, 120.0), (215.0, 170.0, 70.0), (30.0, 50.0, 110.0), (240.0, 90.0, 150.0),
+]
+
+priv fn ramp_color(circuit: u32, ramp: u8) -> (f32, f32, f32) {
+    let night = circuit == CITY
+    match ramp {
+        0 => (200.0, 204.0, 212.0)
+        1 => if night { (96.0, 96.0, 122.0) } else { (142.0, 142.0, 150.0) }
+        2 => match circuit { 0 => (128.0, 186.0, 72.0), 1 => (84.0, 150.0, 66.0), _ => (58.0, 56.0, 88.0) }
+        3 => match circuit { 0 => (232.0, 208.0, 150.0), 1 => (190.0, 164.0, 120.0), _ => (92.0, 88.0, 118.0) }
+        4 => (232.0, 44.0, 44.0)
+        5 => (252.0, 214.0, 52.0)
+        6 => (72.0, 72.0, 80.0)
+        7 => (78.0, 82.0, 98.0)
+        8 => (178.0, 186.0, 200.0)
+        9 => if night { (110.0, 90.0, 110.0) } else { (150.0, 104.0, 66.0) }
+        10 => match circuit { 0 => (92.0, 176.0, 74.0), 1 => (52.0, 126.0, 74.0), _ => (60.0, 110.0, 120.0) }
+        11 => match circuit { 0 => (120.0, 166.0, 206.0), 1 => (134.0, 156.0, 184.0), _ => (58.0, 44.0, 104.0) }
+        12 => match circuit { 0 => (104.0, 160.0, 116.0), 1 => (62.0, 104.0, 92.0), _ => (38.0, 30.0, 72.0) }
+        13 => (252.0, 252.0, 248.0)
+        14 => (64.0, 110.0, 232.0)
+        15 => if night { (120.0, 110.0, 160.0) } else { (226.0, 226.0, 226.0) }
+        _ => TEAMS[(ramp - TEAM).to_u64()]
+    }
+}
+
+/// Writes red, green and blue for all 256 palette numbers.
+pub fn paint_palette(circuit: u32, mut out: [u8]) {
+    for ramp in 0u8..32 {
+        let color = ramp_color(circuit, ramp)
+        for level in 0u8..4 {
+            let k = 0.40 + 0.20 * level.to_f32()
+            // Shadows lean towards blue.
+            set(mut out, engine.shade(ramp, level), (color.0 * k, color.1 * k, std.f32.min(color.2 * k + (1.0 - k) * 16.0, 255.0)))
+        }
+    }
+    let high: (f32, f32, f32) = match circuit { 0 => (38.0, 104.0, 206.0), 1 => (92.0, 140.0, 190.0), _ => (10.0, 8.0, 40.0) }
+    let low: (f32, f32, f32) = match circuit { 0 => (190.0, 228.0, 244.0), 1 => (244.0, 226.0, 196.0), _ => (150.0, 48.0, 128.0) }
+    for i in 0u8..16 {
+        let t = i.to_f32() / 15.0
+        set(mut out, SKY + i, (std.f32.lerp(high.0, low.0, t), std.f32.lerp(high.1, low.1, t), std.f32.lerp(high.2, low.2, t)))
+    }
+    set(mut out, BLACK, (10.0, 10.0, 18.0))
+    set(mut out, LIT, (255.0, 226.0, 130.0))
+    set(mut out, PINK, (255.0, 74.0, 170.0))
+    set(mut out, CYAN, (70.0, 230.0, 240.0))
+    set(mut out, PANEL, (22.0, 24.0, 44.0))
+    set(mut out, SUNLIGHT, if circuit == CITY { (236.0, 232.0, 250.0) } else { (255.0, 246.0, 200.0) })
+}
+
+priv fn set(mut out: [u8], index: u8, color: (f32, f32, f32)) {
+    let at = index.to_u64() * 3
+    out[at] = color.0.to_u8()
+    out[at + 1] = color.1.to_u8()
+    out[at + 2] = color.2.to_u8()
+}
