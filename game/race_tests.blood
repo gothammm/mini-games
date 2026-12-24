@@ -228,3 +228,41 @@ test "the gearbox changes up through every gear, and the revs drop each time" {
     }
     assert car.gear == 1
 }
+
+test "with hands off, the car keeps straight on" {
+    let race = Race {}
+    begin(mut race, COAST, 3, 0, 5)
+    race.clock = 1.0
+    let car = race.cars[PLAYER]
+    // Pointing a little away from the road.
+    let heading = car.heading + 0.06
+    race.cars[PLAYER].heading = heading
+    race.cars[PLAYER].vx = std.f32.cos(heading) * 30.0
+    race.cars[PLAYER].vz = std.f32.sin(heading) * 30.0
+    for _ in 0u64..60 {
+        advance(mut race, .Some(Controls { throttle: 0.5 }), 0.0167)
+        assert race.cars[PLAYER].steer == 0.0
+    }
+    assert std.f32.abs(engine.angle_between(heading, race.cars[PLAYER].heading)) < 0.001
+}
+
+test "kerbs reach before each corner and further after it" {
+    let track = Track {}
+    for circuit in 0..CIRCUITS {
+        build_track(mut track, circuit)
+        let step = track.length / SAMPLES.to_f32()
+        let short = (15.0 / step).to_u64()
+        let long = (45.0 / step).to_u64()
+        let bare: u64 = 0
+        for i in 0..SAMPLES {
+            if std.f32.abs(track.samples[i].bend) > 0.004 {
+                assert track.samples[(i + SAMPLES - short) % SAMPLES].kerb == 1.0
+                assert track.samples[(i + long) % SAMPLES].kerb == 1.0
+            }
+            if track.samples[i].kerb == 0.0 { bare += 1 }
+        }
+        // The straights stay plain.
+        assert bare > SAMPLES / 20
+        track.length = 0.0
+    }
+}

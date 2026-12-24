@@ -287,7 +287,7 @@ priv fn lamp(x: i32, y: i32, ramp: u8, on: bool, words: str, mut s: engine.Scree
 
 /// The steering wheel: a thick stitched rim that frames the dials, and drilled spokes.
 priv fn paint_wheel(car: Car, mut s: engine.Screen) {
-    let turn = car.steer * TURN
+    let turn = car.steer * TURN + judder(car) * 0.05
     let cos = std.f32.cos(turn)
     let sin = std.f32.sin(turn)
     for y in 142 * s.unit..240 * s.unit {

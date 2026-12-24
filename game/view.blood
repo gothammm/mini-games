@@ -12,7 +12,7 @@ pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
     let car = race.cars[PLAYER]
     // A gear change nods the view forward a little.
     let nod = std.f32.round(car.shifting / SHIFT * 2.0)
-    let jolt = std.f32.round(std.f32.sin(race.clock * 70.0) * race.jolt * 7.0) - nod
+    let jolt = std.f32.round(std.f32.sin(race.clock * 70.0) * race.jolt * 7.0) - nod + judder(car) * 1.4
     let grain = s.grain.to_f32()
     if view == COCKPIT {
         let cos = std.f32.cos(car.heading)
@@ -31,10 +31,15 @@ pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
     }
 }
 
-/// Grass and kerbs rattle the camera.
+/// Grass rattles the camera.
 priv fn shake(car: Car) -> f32 {
-    let rough = std.f32.abs(car.across) > HALF_ROAD + 0.4
+    let rough = !car.ridges && std.f32.abs(car.across) > HALF_ROAD + 0.4
     if rough { std.f32.sin(car.roll * 3.0) * std.f32.min(std.f32.abs(car.speed()), 30.0) * 0.0012 } else { 0.0 }
+}
+
+/// The ridges of a kerb shake the view and the steering wheel, from -1 to 1.
+pub fn judder(car: Car) -> f32 {
+    if car.ridges { std.f32.sin(car.roll * 5.0) * std.f32.min(std.f32.abs(car.speed()) / 25.0, 1.0) } else { 0.0 }
 }
 
 pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.Screen) {
@@ -167,21 +172,28 @@ priv fn strip(track: Track, cam: engine.Camera, i: u64, from: f32, to: f32, colo
     s.face(cam, [a.beside(from, 0.0), b.beside(from, 0.0), b.beside(to, 0.0), a.beside(to, 0.0)], color, false)
 }
 
+/// Paints beside both edges of the road, `near` to `far` shares of `wide` metres across.
+priv fn border(track: Track, cam: engine.Camera, i: u64, near: f32, far: f32, wide: f32, color: u8, mut s: engine.Screen) {
+    if near == 0.0 && far == 0.0 {
+        return
+    }
+    let a = track.samples[i]
+    let b = track.samples[(i + 1) % SAMPLES]
+    for side in [-1.0f32, 1.0] {
+        let from = HALF_ROAD * side
+        s.face(cam, [a.beside(from, 0.0), b.beside(from, 0.0), b.beside(from + wide * far * side, 0.0), a.beside(from + wide * near * side, 0.0)], color, false)
+    }
+}
+
 priv fn paint_road(track: Track, cam: engine.Camera, seen: Vec<u64>, mut s: engine.Screen) {
     let edge = HALF_ROAD
     for i in seen {
-        if std.f32.abs(track.samples[i].bend) > 0.006 {
-            let sand = engine.shade(GRAVEL, if i / 3 % 2 == 0 { 3 } else { 2 })
-            strip(track, cam, i, -WALL, -edge, sand, mut s)
-            strip(track, cam, i, edge, WALL, sand, mut s)
-        }
+        let sand = engine.shade(GRAVEL, if i / 3 % 2 == 0 { 3 } else { 2 })
+        border(track, cam, i, track.samples[i].gravel, track.samples[(i + 1) % SAMPLES].gravel, WALL - edge, sand, mut s)
     }
     for i in seen {
-        if std.f32.abs(track.samples[i].bend) > 0.004 {
-            let color = engine.shade(if i % 2 == 0 { RED } else { WHITE }, 3)
-            strip(track, cam, i, -edge - KERB, -edge, color, mut s)
-            strip(track, cam, i, edge, edge + KERB, color, mut s)
-        }
+        let color = engine.shade(if i % 2 == 0 { RED } else { WHITE }, 3)
+        border(track, cam, i, track.samples[i].kerb, track.samples[(i + 1) % SAMPLES].kerb, KERB, color, mut s)
         strip(track, cam, i, -edge, edge, engine.shade(ROAD, if i / 4 % 2 == 0 { 2 } else { 1 }), mut s)
     }
     let white = engine.shade(WHITE, 3)
@@ -338,9 +350,10 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = L
         s.label(l + 6, d + 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
     }
     if view == BEHIND {
-        // One line below the car, with nothing behind it, so that the road stays in view.
+        // One line below the car, on a see-through patch, so that the road stays in view.
         let speed = kmh(car)
         let y = s.height / s.unit - 24
+        s.veil(112, y - 3, 96, 27, BLACK)
         s.label(116, y, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
         s.label(180 - engine.text_width(speed, 2), y, speed, white, BLACK, 2)
         s.label(185, y + 7, "KMH", white, BLACK, 1)

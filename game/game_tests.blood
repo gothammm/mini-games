@@ -377,3 +377,28 @@ test "every pixel is painted, at every size and in both views" {
         }
     }
 }
+
+test "ridges thud in time with the speed, and the plain road does not" {
+    let games = [opened()]
+    start(mut games[0])
+    games[0].race.beep = BEEP_NONE
+    let heading = games[0].race.cars[PLAYER].heading
+    games[0].race.cars[PLAYER].vx = std.f32.cos(heading) * 32.0
+    games[0].race.cars[PLAYER].vz = std.f32.sin(heading) * 32.0
+    let _ = listen(mut games, 0.3)
+    let smooth = listen(mut games, 0.5)
+    games[0].race.cars[PLAYER].ridges = true
+    let rough = listen(mut games, 0.5)
+    assert rough.2 > smooth.2 * 2.0 && rough.0 < 1.0
+    // Ten ridges a second at 32 metres a second: loud at each one, and quiet between them.
+    let out: [f32; 4800] = [0.0; 4800]
+    games[0].synth.ridge = 0.0
+    sing(mut games[0], mut out, 48000.0)
+    let first: f32 = 0.0
+    let last: f32 = 0.0
+    for i in 0u64..1200 {
+        first += out[i] * out[i]
+        last += out[i + 3500] * out[i + 3500]
+    }
+    assert first > last * 2.0
+}

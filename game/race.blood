@@ -126,7 +126,7 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
         let car = race.cars[i]
         let mine = i == PLAYER && player.is_some() && car.finished == 0.0
         let controls = if mine {
-            steady(car, race.track, player ?? Controls {})
+            player ?? Controls {}
         } else if race.clock < 0.25 + engine.scatter(i) * 0.2 {
             Controls {}
         } else {
@@ -156,18 +156,6 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
     race.jolt = race.jolt * (1.0 - TICK * 6.0)
     let car = race.cars[PLAYER]
     race.chase += engine.angle_between(race.chase, car.heading) * std.f32.min(TICK * 9.0, 1.0)
-}
-
-/// Keys can only steer fully or not at all. With hands off, the car settles along the road, which
-/// is enough for a gentle bend but not for a corner.
-priv fn steady(car: Car, track: Track, keys: Controls) -> Controls {
-    if keys.steer != 0.0 || car.speed() < 8.0 {
-        return keys
-    }
-    let s = track.at(car.along + car.speed() * 0.15)
-    let turn = engine.angle_between(car.heading, std.f32.atan2(s.dz, s.dx))
-    let help = if std.f32.abs(turn) < 0.5 { std.f32.clamp(turn * 2.0, -0.25, 0.25) } else { 0.0 }
-    Controls { steer: help, ..keys }
 }
 
 priv fn tell(mut race: Race, note: u32, seconds: f32) {

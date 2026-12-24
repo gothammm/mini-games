@@ -13,6 +13,8 @@ pub struct Synth {
     pub revs: f32 = 0.0
     pub loud: f32 = 0.0
     pub hiss: f32 = 0.0
+    /// How far the wheels are between two ridges of a kerb, from 0 to 1.
+    pub ridge: f32 = 0.0
     /// What the filters remember.
     pub dull: f32 = 0.0
     pub duller: f32 = 0.0
@@ -49,6 +51,8 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
     game.race.cars[PLAYER].knock = 0.0
 
     let dt = 1.0 / rate
+    let speed = std.f32.abs(car.speed())
+    let bumpy = on > 0.0 && car.ridges && speed > 1.0
     let tyres = on * scrub(car) * 0.5
     let (pitch, length): (f32, f32) = match game.synth.beep {
         1 => (440.0f32, 0.18f32)
@@ -82,6 +86,15 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
         y.rougher += (y.rough - y.rougher) * std.f32.min(4500.0 * dt, 0.9)
         sum += (y.rough - y.rougher) * y.hiss
 
+        // Ridges: a thud and some grit for each one, so they come faster as the car does.
+        if bumpy {
+            let since = y.ridge * RIDGE / speed
+            sum += (std.f32.sin(since * 75.0 * std.f32.TAU) * 0.75 * fade(since, 0.022) + noise * 0.16 * fade(since, 0.006)) * std.f32.min(0.4 + speed / 50.0, 1.0)
+            y.ridge = cycle(y.ridge + speed / RIDGE * dt)
+        } else {
+            y.ridge = 0.0
+        }
+
         // A click as the gear goes in, then a pop in the exhaust.
         y.crunch += (noise - y.crunch) * std.f32.min(5000.0 * dt, 0.9)
         sum += noise * 0.10 * fade(y.shifted, 0.012)
@@ -110,10 +123,13 @@ pub fn sing(mut game: Game, mut out: [f32], rate: f32) {
     }
 }
 
+/// Metres from one ridge to the next.
+const RIDGE: f32 = 3.2
+
 /// How much the tyres complain, from 0 to 1.
 priv fn scrub(car: Car) -> f32 {
     let speed = std.f32.abs(car.speed())
-    if std.f32.abs(car.across) > HALF_ROAD + 0.4 {
+    if !car.ridges && std.f32.abs(car.across) > HALF_ROAD + 0.4 {
         std.f32.min(speed / 20.0, 1.0)
     } else if std.f32.abs(car.steer) * std.f32.min(speed / 40.0, 1.0) > 0.8 {
         0.35

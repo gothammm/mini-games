@@ -32,6 +32,8 @@ pub struct Car {
     pub brake: f32 = 0.0
     /// How well its tyres hold in a turn. 1 is what the bots have.
     pub hold: f32 = 1.0
+    /// Whether a wheel is on the ridges of a kerb.
+    pub ridges: bool = false
     pub gear: u32 = 1
     /// The gear before this one.
     pub was: u32 = 1
@@ -207,6 +209,10 @@ pub fn follow(mut car: Car, track: Track) {
     } else if car.along < track.length * 0.25 && spot.along > track.length * 0.75 {
         car.lap -= 1
     }
+    // The outer wheels reach a kerb before the middle of the car does.
+    let out = std.f32.abs(car.across) - HALF_ROAD
+    let kerb = track.samples[spot.index].kerb
+    car.ridges = kerb > 0.0 && out > -0.7 && out < KERB * kerb + 0.7
     car.along = spot.along
     car.index = spot.index.to_u32()
 }

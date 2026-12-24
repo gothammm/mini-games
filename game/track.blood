@@ -17,6 +17,9 @@ pub struct Sample {
     pub dz: f32 = 0.0
     /// How sharply the road bends, in 1/metres. Right is positive.
     pub bend: f32 = 0.0
+    /// How much of their full width the kerbs and the gravel have here, from 0 to 1.
+    pub kerb: f32 = 0.0
+    pub gravel: f32 = 0.0
     /// The racing line, as a distance to the right of the middle.
     pub line: f32 = 0.0
     /// The fastest speed on the racing line that still makes the corners ahead.
@@ -132,7 +135,31 @@ priv fn lay_out(mut track: Track, points: Vec<(f32, f32)>) {
     }
     for i in 0..SAMPLES {
         track.samples[i].bend = turn(track, i, 4, false)
+        track.samples[i].kerb = 0.0
+        track.samples[i].gravel = 0.0
     }
+    // Both start before a corner and run on well past it, where cars drift wide.
+    for i in 0..SAMPLES {
+        let bend = std.f32.abs(track.samples[i].bend)
+        for k in 0u64..64 {
+            let away = k.to_f32() * total / SAMPLES.to_f32()
+            let ahead = (i + k) % SAMPLES
+            let behind = (i + SAMPLES - k) % SAMPLES
+            if bend > 0.004 {
+                track.samples[ahead].kerb = std.f32.max(track.samples[ahead].kerb, taper(away, 50.0, 25.0))
+                track.samples[behind].kerb = std.f32.max(track.samples[behind].kerb, taper(away, 22.0, 18.0))
+            }
+            if bend > 0.006 {
+                track.samples[ahead].gravel = std.f32.max(track.samples[ahead].gravel, taper(away, 60.0, 45.0))
+                track.samples[behind].gravel = std.f32.max(track.samples[behind].gravel, taper(away, 25.0, 30.0))
+            }
+        }
+    }
+}
+
+/// 1 up to `full` metres away, then down to 0 over `fade` more.
+priv fn taper(away: f32, full: f32, fade: f32) -> f32 {
+    std.f32.clamp(1.0 - (away - full) / fade, 0.0, 1.0)
 }
 
 /// How sharply the middle of the road, or the racing line, bends at sample `i`.
