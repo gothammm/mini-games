@@ -1,6 +1,6 @@
 # Hippo's Picnic
 
-**[Play it in your browser](https://gothammm.github.io/hippos-picnic/)**
+**[Play it in your browser](https://gothammm.github.io/mini-games/hippos-picnic/)**
 
 ![The title: a purple hippo on a picnic blanket, with a big green button](docs/title.png)
 
@@ -34,12 +34,13 @@ On an iPad or iPhone, use Share, then Add to Home Screen, for a full screen.
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
+cd hippos-picnic
 blood test --release
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```
 
-Then open http://127.0.0.1:8080. `site/` is plain static files, so any web server can host it. `sh deploy.sh` tests, builds and publishes it to GitHub Pages.
+Then open http://127.0.0.1:8080. `site/` is plain static files, so any web server can host it.
 
 ## Layout
 

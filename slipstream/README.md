@@ -1,12 +1,12 @@
 # Slipstream
 
-[![The title screen: Slipstream, Grand Prix racing, with a race running behind the Start Game button](docs/title.png)](https://gothammm.github.io/slipstream/)
+[![The title screen: Slipstream, Grand Prix racing, with a race running behind the Start Game button](docs/title.png)](https://gothammm.github.io/mini-games/slipstream/)
 
 A pixel-art Grand Prix racing game for the browser, in the style of the late 80s. It is written in [Blood](https://github.com/anomalyco/blood).
 
 Three circuits, seven bots with three levels, first and third person views, collisions, penalties and lap times. Nothing is stored: the race lives in the page's memory.
 
-**[Play it in your browser](https://gothammm.github.io/slipstream/)**, on a computer or a phone held sideways.
+**[Play it in your browser](https://gothammm.github.io/mini-games/slipstream/)**, on a computer or a phone held sideways.
 
 | First person, Costa Verde | Third person, Neon Bay |
 |---|---|
@@ -33,6 +33,7 @@ Moving before the lights go out, running into the car ahead, and every third tri
 You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
 
 ```sh
+cd slipstream
 blood test --release
 sh build.sh
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
@@ -59,10 +60,6 @@ bloodwork
 
 Blood makes everything, down to the colour of each pixel and every sample of sound. WebAssembly cannot reach the browser by itself, so `web/loader.js` starts it, passes input in and shows what comes out. It also handles the phone's buttons, turning and full screen.
 
-## Publish
-
-`sh deploy.sh` runs the tests, builds, and pushes `site/` to the `gh-pages` branch, which GitHub Pages serves.
-
 ## License
 
-[MIT](LICENSE)
+[MIT](../LICENSE)
