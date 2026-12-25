@@ -1,0 +1,55 @@
+/// The race through bloodbit: keys, a click, the window and the sound, without a window and a graphics card.
+namespace slipstream
+
+test "keys and a click start a race, and W drives when the lights are out" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Slipstream>()
+        trial.wait(0.2)
+        assert trial.game.game.screen == TITLE
+        for _ in 0..3 { trial.press(.Enter); trial.wait(0.1) }
+        assert trial.game.game.screen == RACING
+        trial.wait(6.0)
+        let before = trial.game.game.race.cars[PLAYER].speed()
+        trial.hold(.W, 1.5)
+        assert trial.game.game.race.cars[PLAYER].speed() > before + 5.0
+        trial.press(.Escape)
+        assert trial.game.game.screen == PAUSED
+        let size = trial.app.size()
+        trial.press(.Escape)
+        assert trial.game.game.screen == RACING && size.x > size.y
+    }
+}
+
+test "a click lands on the button below it" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Slipstream>()
+        trial.wait(0.1)
+        let size = trial.app.size()
+        let button = place(TITLE, 0)
+        trial.click(size.x * 0.5, size.y * (button.y.to_f32() + 5.0) / 240.0)
+        trial.wait(0.1)
+        assert trial.game.game.screen == CHOOSE
+    }
+}
+
+test "the picture takes the shape of the window, coarse or sharp" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Slipstream>()
+        for (wide, tall, sharp, width, height) in [(844.0f32, 390.0f32, 1i32, 520i32, 240i32), (844.0, 390.0, 3, 1560, 720), (400.0, 800.0, 1, 320, 240), (4000.0, 390.0, 9, 1680, 720), (1180.0, 820.0, 2, 692, 480)] {
+            trial.game.sharp = sharp
+            trial.game.fit(geo.vec2(wide, tall))
+            assert trial.game.screen.width == width && trial.game.screen.height == height
+            assert trial.game.game.layout.small == if tall >= 600.0 { 1u32 } else { 0 }
+        }
+    }
+}
+
+test "a slow device gets a coarser picture, and a quick one keeps it sharp" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Slipstream>()
+        for _ in 0..200 { trial.game.watch(0.0166667) }
+        assert trial.game.sharp == 3
+        for _ in 0..35 { trial.game.watch(0.033) }
+        assert trial.game.sharp == 2
+    }
+}

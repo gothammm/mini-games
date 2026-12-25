@@ -33,7 +33,7 @@ pub struct View {
     pub bottom: f32 = 300.0
 }
 
-pub fn view_of(c: engine.Canvas) -> View {
+pub fn view_of(c: retro.Canvas) -> View {
     View { left: c.left, top: c.top, right: c.right(), bottom: c.bottom() }
 }
 
@@ -70,8 +70,8 @@ pub struct Game {
     pub total: u32 = 0
     pub board: Board = Board {}
     pub land: Country = Country {}
-    pub finger: engine.Finger = engine.Finger {}
-    pub dice: engine.Dice = engine.Dice {}
+    pub finger: retro.Finger = retro.Finger {}
+    pub dice: retro.Dice = retro.Dice {}
     /// Both turtles, what each step brings them, and what has become of them. FINE is still walking.
     pub walkers: [Walker; 2] = [Walker {}; 2]
     pub next: [u32; 2] = [0; 2]
@@ -98,12 +98,12 @@ pub struct Game {
     /// Changes whenever the scenery has to be painted anew.
     pub scene: u32 = 1
     pub quiet: bool = false
-    pub band: engine.Band = engine.Band {}
+    pub band: retro.Band = retro.Band {}
     pub tune: Tune = Tune {}
 }
 
 pub fn new_game(luck: u32) -> Game {
-    let g = Game { dice: engine.dice(luck) }
+    let g = Game { dice: retro.dice(luck) }
     // Two that were there from the start.
     for _ in 0u32..2 { welcome(mut g) }
     g
@@ -390,13 +390,13 @@ pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
     let keys: [i32; 7] = [0, 4, 7, 2, 5, -3, 9]
     let up = keys[g.land.kind.to_u64()]
     let lively = g.screen == PARTY
-    for i in 0..out.len() { out[i] = engine.soften(g.band.next(dt) + g.tune.next(up, !g.quiet, lively, dt)) }
+    for i in 0..out.len() { out[i] = retro.soften(g.band.next(dt) + g.tune.next(up, !g.quiet, lively, dt)) }
 }
 
 // ── Pictures ──
 
 /// Everything that stands still.
-pub fn paint_scenery(g: Game, mut c: engine.Canvas) {
+pub fn paint_scenery(g: Game, mut c: retro.Canvas) {
     let b = g.board
     if g.screen == BOARD {
         paint_water(mut c, g.land)
@@ -406,7 +406,7 @@ pub fn paint_scenery(g: Game, mut c: engine.Canvas) {
                 let at = (row * MOST.to_i32() + col).to_u64()
                 if b.kind[at] == WATER || b.kind[at] == LOG { continue }
                 let p = l.at(row, col)
-                paint_tile(mut c, p.0, p.1, l.wide, engine.tint(g.land.tile, shade_of(row, col)), g.land.side)
+                paint_tile(mut c, p.0, p.1, l.wide, retro.tint(g.land.tile, shade_of(row, col)), g.land.side)
             }
         }
     } else {
@@ -416,7 +416,7 @@ pub fn paint_scenery(g: Game, mut c: engine.Canvas) {
 }
 
 /// Tiles all over the window, with water behind and a few things that grow.
-priv fn paint_field(g: Game, mut c: engine.Canvas) {
+priv fn paint_field(g: Game, mut c: retro.Canvas) {
     paint_water(mut c, g.land)
     let wide: f32 = 56.0
     let l = Layout { x: 150.0, y: 128.0, wide, go_x: 0.0, go_y: 0.0 }
@@ -428,13 +428,13 @@ priv fn paint_field(g: Game, mut c: engine.Canvas) {
             // The far edge is ragged.
             if row == 0 && luck % 3 != 0 || row == 1 && luck % 5 == 0 && std.f32.abs(l.at(row, col).0 - 150.0) > 200.0 { continue }
             let p = l.at(row, col)
-            paint_tile(mut c, p.0, p.1, wide, engine.tint(g.land.tile, shade_of(row, col)), g.land.side)
+            paint_tile(mut c, p.0, p.1, wide, retro.tint(g.land.tile, shade_of(row, col)), g.land.side)
             if std.f32.abs(p.0 - 150.0) > 142.0 && luck % 4 == 1 { paint_block(mut c, g.land, p.0, p.1 + 5.0, 0.72) }
         }
     }
 }
 
-pub fn paint(g: Game, mut c: engine.Canvas) {
+pub fn paint(g: Game, mut c: retro.Canvas) {
     c.begin()
     if g.screen == TITLE {
         paint_title(g, mut c)
@@ -450,9 +450,9 @@ pub fn paint(g: Game, mut c: engine.Canvas) {
 }
 
 /// A circle that closes and opens.
-priv fn paint_wipe(g: Game, mut c: engine.Canvas) {
+priv fn paint_wipe(g: Game, mut c: retro.Canvas) {
     let far = std.f32.hypot(c.width.to_f32(), c.height.to_f32()) * 0.5 * std.f32.max(g.wipe, 0.0)
-    let dark = engine.stored(INK)
+    let dark = retro.stored(INK)
     for y in 0..c.height {
         for x in 0..c.width {
             if std.f32.hypot((x - c.width / 2).to_f32(), (y - c.height / 2).to_f32()) > far { c.pixels[(y * c.width + x).to_u64()] = dark }
@@ -460,21 +460,21 @@ priv fn paint_wipe(g: Game, mut c: engine.Canvas) {
     }
 }
 
-priv fn paint_title(g: Game, mut c: engine.Canvas) {
+priv fn paint_title(g: Game, mut c: retro.Canvas) {
     paint_crowd(g, mut c, 170.0, false)
     c.shadow(150.0, 187.0, 44.0, 7.0)
     paint_turtle(mut c, coat_of(0), 150.0, 188.0, 0.60, g.age, false)
     for line in 0u32..2 {
         let text = if line == 0 { "TURTLE'S" } else { "WAY HOME" }
         let color: u32 = if line == 0 { 0x6cd458 } else { 0xfccf36 }
-        c.write(150.0 - engine.written_width(text, 0.42, 7.0) * 0.5, 7.0 + line.to_f32() * 35.0, 0.42, text, 7.0, color)
+        c.write(150.0 - retro.written_width(text, 0.42, 7.0) * 0.5, 7.0 + line.to_f32() * 35.0, 0.42, text, 7.0, color)
     }
     c.stamp(INK)
     paint_go(mut c, PLAY_X, PLAY_Y, g.age, 1.0, false)
     for i in 0..STAGES { paint_stage(mut c, i, stage_of(g.level) == i, g.age) }
 }
 
-priv fn paint_party(g: Game, mut c: engine.Canvas) {
+priv fn paint_party(g: Game, mut c: retro.Canvas) {
     paint_crowd(g, mut c, 176.0, true)
     c.shadow(150.0, 209.0, 50.0, 8.0)
     paint_turtle(mut c, coat_of(0), 150.0, 210.0, 0.78, g.age, true)
@@ -483,7 +483,7 @@ priv fn paint_party(g: Game, mut c: engine.Canvas) {
 }
 
 /// The little ones to both sides. At a party the newest hops in.
-priv fn paint_crowd(g: Game, mut c: engine.Canvas, y: f32, party: bool) {
+priv fn paint_crowd(g: Game, mut c: retro.Canvas, y: f32, party: bool) {
     for i in 0..g.joined {
         let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
         let far = (i / 2).to_f32()
@@ -497,7 +497,7 @@ priv fn paint_crowd(g: Game, mut c: engine.Canvas, y: f32, party: bool) {
     }
 }
 
-priv fn paint_board(g: Game, mut c: engine.Canvas) {
+priv fn paint_board(g: Game, mut c: retro.Canvas) {
     let b = g.board
     let l = layout_of(b, view_of(c))
     let size = l.wide / 90.0
@@ -555,8 +555,8 @@ priv fn along(x: f32, y: f32, way: f32, far: f32) -> (f32, f32) {
 }
 
 /// The plate under everything that turns, in one colour, so that it is clear what can be tapped.
-priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
-    let s = engine.Spot { x, y, wide: 1.0, tall: SQUASH }
+priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: retro.Canvas) {
+    let s = retro.Spot { x, y, wide: 1.0, tall: SQUASH }
     let live = g.phase == PLANNING
     // It stands out of its tile like a button.
     c.prism(s, 0.0, -wide * 0.05, wide * 0.80, wide * 0.09, 0xe08828)
@@ -565,7 +565,7 @@ priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine
     c.stamp(0x8a4818)
     // Dots at the ways an arrow can point, when it cannot point everywhere.
     if g.board.kind[cell] == ARROW && g.board.ways[cell] != 63 {
-        let plain = engine.spot(0.0, 0.0, 1.0)
+        let plain = retro.spot(0.0, 0.0, 1.0)
         for way in 0u32..6 {
             if g.board.ways[cell] >> way & 1 == 1 {
                 let p = along(x, y, way.to_f32(), wide * 0.33)
@@ -576,10 +576,10 @@ priv fn paint_plate(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine
     }
 }
 
-priv fn paint_arrow(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
+priv fn paint_arrow(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: retro.Canvas) {
     paint_plate(g, cell, x, y, wide, mut c)
     let way = g.swing[cell]
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     let tail = along(x, y, way + 3.0, wide * 0.20)
     let neck = along(x, y, way, wide * 0.08)
     let tip = along(x, y, way, wide * 0.27)
@@ -594,11 +594,11 @@ priv fn paint_arrow(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine
 }
 
 /// The path of a bend, between the middles of two sides.
-priv fn paint_bend(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.Canvas) {
+priv fn paint_bend(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: retro.Canvas) {
     paint_plate(g, cell, x, y, wide, mut c)
     let a = along(x, y - wide * 0.03, g.swing[cell], wide * 0.41)
     let b = along(x, y, g.swing[cell] + g.board.bend[cell].to_f32(), wide * 0.41)
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     c.curve(plain, a.0, a.1, x, y - wide * 0.03, b.0, b.1, wide * 0.09, 0xb07040)
     c.stamp(0x8a4818)
     c.curve(plain, a.0, a.1, x, y - wide * 0.03, b.0, b.1, wide * 0.058, 0xfff0cc)
@@ -606,11 +606,11 @@ priv fn paint_bend(g: Game, cell: u64, x: f32, y: f32, wide: f32, mut c: engine.
 }
 
 /// A log, and a ring in the water where it could float instead.
-priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: engine.Canvas) {
+priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: retro.Canvas) {
     let p = l.cell(cell)
     let size = l.wide / 90.0
     if g.board.way[cell] == 0 {
-        let plain = engine.spot(p.0, p.1, size)
+        let plain = retro.spot(p.0, p.1, size)
         for k in 0u64..12 {
             let turn = k.to_f32() * std.f32.TAU / 12.0 + stepped(g.age) * 0.3
             c.oval(plain, std.f32.cos(turn) * 31.0, std.f32.sin(turn) * 22.0, 3.2, 2.4, 0xffffff, true)
@@ -623,7 +623,7 @@ priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: engine.Canvas) {
     let t = std.f32.clamp(g.swing[cell], 0.0, 1.0)
     let x = from.0 + (p.0 - from.0) * t
     let y = from.1 + (p.1 - from.1) * t + std.f32.sin(stepped(g.age) * 2.0) * size
-    let s = engine.spot(x, y, size)
+    let s = retro.spot(x, y, size)
     c.oval(s, 0.0, 10.0, 43.0, 24.0, g.land.foam, true)
     c.stamp_plain()
     for k in [-1.0f32, 0.0, 1.0] {
@@ -635,12 +635,12 @@ priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: engine.Canvas) {
 }
 
 /// Footprints where they went the last time, so that one can see what went wrong.
-priv fn paint_trail(g: Game, l: Layout, mut c: engine.Canvas) {
-    let plain = engine.spot(0.0, 0.0, 1.0)
+priv fn paint_trail(g: Game, l: Layout, mut c: retro.Canvas) {
+    let plain = retro.spot(0.0, 0.0, 1.0)
     let size = l.wide / 90.0
     for who in 0..g.board.turtles {
         if g.trail[who.to_u64()] == 0 { continue }
-        let color = engine.tint(coat_of(who).shell, 0.8)
+        let color = retro.tint(coat_of(who).shell, 0.8)
         let w = g.board.walker(who)
         for _ in 0u32..60 {
             if g.trail[who.to_u64()] >> w.cell.to_u32() & 1 == 0 { break }
@@ -659,7 +659,7 @@ priv fn paint_trail(g: Game, l: Layout, mut c: engine.Canvas) {
 }
 
 /// Where a turtle is now, and how it feels.
-priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: engine.Canvas) {
+priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: retro.Canvas) {
     let i = who.to_u64()
     let w = g.walkers[i]
     let size = l.wide / 90.0
@@ -700,8 +700,8 @@ priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: engine.Canvas) {
     if ended == HUNGRY { paint_wish(g, x, y - 62.0 * size, size, mut c) }
 }
 
-priv fn paint_splash(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
-    let s = engine.spot(x, y, size)
+priv fn paint_splash(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
+    let s = retro.spot(x, y, size)
     let t = g.time
     if t < 0.7 {
         for k in 0i32..7 {
@@ -723,10 +723,10 @@ priv fn paint_splash(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
 }
 
 /// Little stars that circle over a head.
-priv fn paint_stars(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
+priv fn paint_stars(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
     for k in 0u32..3 {
         let turn = g.time * 6.0 + k.to_f32() * std.f32.TAU / 3.0
-        let s = engine.spot(x + std.f32.cos(turn) * 26.0 * size, y + std.f32.sin(turn) * 9.0 * size, size * 1.1)
+        let s = retro.spot(x + std.f32.cos(turn) * 26.0 * size, y + std.f32.sin(turn) * 9.0 * size, size * 1.1)
         for i in 0u64..5 {
             let a = i.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
             c.stick(s, 0.0, 0.0, std.f32.cos(a) * 9.0, std.f32.sin(a) * 9.0, 4.4, 1.2, 0xffd83c, true)
@@ -736,22 +736,22 @@ priv fn paint_stars(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
 }
 
 /// It thinks of the berries it has not found.
-priv fn paint_wish(g: Game, x: f32, y: f32, size: f32, mut c: engine.Canvas) {
-    let s = engine.spot(x, y, size)
+priv fn paint_wish(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
+    let s = retro.spot(x, y, size)
     c.oval(s, 0.0, 0.0, 34.0, 27.0, 0xffffff, true)
     c.oval(s, -12.0, 32.0, 6.0, 5.0, 0xffffff, true)
     c.stamp(INK)
     paint_berry(mut c, x, y + std.f32.sin(stepped(g.age) * 8.0) * 2.0 * size, size * 1.05)
 }
 
-priv fn paint_hearts(g: Game, l: Layout, mut c: engine.Canvas) {
+priv fn paint_hearts(g: Game, l: Layout, mut c: retro.Canvas) {
     for i in 0..CELLS {
         if g.board.kind[i] != HOME { continue }
         let p = l.cell(i)
         for k in 0u32..5 {
             let t = g.time * 0.6 - k.to_f32() * 0.14
             if t < 0.0 || t > 1.0 { continue }
-            let s = engine.spot(p.0 + (k.to_f32() - 2.0) * 15.0 + std.f32.sin(t * 8.0 + k.to_f32()) * 4.0, p.1 - 30.0 - t * 55.0, 0.9)
+            let s = retro.spot(p.0 + (k.to_f32() - 2.0) * 15.0 + std.f32.sin(t * 8.0 + k.to_f32()) * 4.0, p.1 - 30.0 - t * 55.0, 0.9)
             for side in [-1.0f32, 1.0] { c.stick(s, side * 3.6, -2.6, 0.0, 5.0, 4.6, 1.2, 0xf4587c, true) }
         }
     }
@@ -759,8 +759,8 @@ priv fn paint_hearts(g: Game, l: Layout, mut c: engine.Canvas) {
 }
 
 /// The button with an arrow, which means go to someone who cannot read. Grey while they walk.
-priv fn paint_go(mut c: engine.Canvas, x: f32, y: f32, age: f32, size: f32, busy: bool) {
-    let s = engine.spot(x, y, size * if busy { 0.94 } else { 1.0 + 0.05 * std.f32.sin(age * 4.0) })
+priv fn paint_go(mut c: retro.Canvas, x: f32, y: f32, age: f32, size: f32, busy: bool) {
+    let s = retro.spot(x, y, size * if busy { 0.94 } else { 1.0 + 0.05 * std.f32.sin(age * 4.0) })
     c.oval(s, 0.0, 3.0, 31.0, 31.0, if busy { 0x5c8068 } else { 0x2c8c44 }, true)
     c.oval(s, 0.0, 0.0, 31.0, 30.0, if busy { 0x88b090 } else { 0x54c85c })
     c.stamp(INK)
@@ -772,10 +772,10 @@ priv fn paint_go(mut c: engine.Canvas, x: f32, y: f32, age: f32, size: f32, busy
 }
 
 /// A small tile for each stage, with the new thing it brings. The one being played stands out.
-priv fn paint_stage(mut c: engine.Canvas, stage: u32, chosen: bool, age: f32) {
+priv fn paint_stage(mut c: retro.Canvas, stage: u32, chosen: bool, age: f32) {
     let x = stage_x(stage)
     let y = STAGE_Y - if chosen { 2.0 + std.f32.abs(std.f32.sin(stepped(age) * 3.0)) * 3.0 } else { 0.0 }
-    let s = engine.spot(x, y, 1.0)
+    let s = retro.spot(x, y, 1.0)
     c.hexagon(s, 0.0, 3.0, 40.0, if chosen { 0xc8701c } else { 0x7c94b4 })
     c.hexagon(s, 0.0, 0.0, 40.0, if chosen { 0xffc040 } else { 0xe4f0fc })
     c.stamp(INK)
@@ -807,11 +807,11 @@ priv fn paint_stage(mut c: engine.Canvas, stage: u32, chosen: bool, age: f32) {
 }
 
 /// One small tile for each board of the trip. The done ones are green.
-priv fn paint_pips(g: Game, mut c: engine.Canvas) {
+priv fn paint_pips(g: Game, mut c: retro.Canvas) {
     let stand = lies(view_of(c))
     for i in 0..TRIP {
         let k = i.to_f32()
-        let s = if stand { engine.spot(c.left + 20.0, c.top + 84.0 + k * 17.0, 1.0) } else { engine.spot(c.left + 82.0 + k * 17.0, c.top + 20.0, 1.0) }
+        let s = if stand { retro.spot(c.left + 20.0, c.top + 84.0 + k * 17.0, 1.0) } else { retro.spot(c.left + 82.0 + k * 17.0, c.top + 20.0, 1.0) }
         let full = i < g.done || i == g.done && g.phase == DONE
         let now = i == g.done && !full
         c.hexagon(s, 0.0, 0.0, if now { 15.0 } else { 12.0 }, if full { 0x54c85c } else if now { 0xffc040 } else { 0xfff6ec })
@@ -820,9 +820,9 @@ priv fn paint_pips(g: Game, mut c: engine.Canvas) {
 }
 
 /// The way back to the title.
-priv fn paint_back(mut c: engine.Canvas) {
+priv fn paint_back(mut c: retro.Canvas) {
     let at = back_at(view_of(c))
-    let s = engine.spot(at.0, at.1, 1.0)
+    let s = retro.spot(at.0, at.1, 1.0)
     c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
     c.stamp(INK)
     for x in [-4.6f32, 4.6] {
@@ -831,8 +831,8 @@ priv fn paint_back(mut c: engine.Canvas) {
     c.stamp_plain()
 }
 
-priv fn paint_note(g: Game, mut c: engine.Canvas) {
-    let s = engine.spot(c.left + 20.0, c.top + 20.0, 1.0)
+priv fn paint_note(g: Game, mut c: retro.Canvas) {
+    let s = retro.spot(c.left + 20.0, c.top + 20.0, 1.0)
     c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
     c.stamp(INK)
     let color: u32 = if g.quiet { 0xc0b4bc } else { 0x6d5290 }
@@ -845,7 +845,7 @@ priv fn paint_note(g: Game, mut c: engine.Canvas) {
     c.stamp_plain()
 }
 
-priv fn paint_confetti(g: Game, mut c: engine.Canvas) {
+priv fn paint_confetti(g: Game, mut c: retro.Canvas) {
     let colors: [u32; 6] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc, 0x58b8f0]
     let wide = c.right() - c.left
     let tall = c.bottom() - c.top
@@ -853,7 +853,7 @@ priv fn paint_confetti(g: Game, mut c: engine.Canvas) {
         let k = i.to_f32()
         let x = c.left + std.f32.fract(k * 0.7549) * wide + std.f32.sin(g.shown * 3.0 + k) * 6.0
         let fall = g.shown * (38.0 + std.f32.fract(k * 0.37) * 40.0) - std.f32.fract(k * 0.83) * tall
-        if fall > 0.0 { c.box(engine.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6]) }
+        if fall > 0.0 { c.box(retro.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6]) }
     }
     c.stamp_plain()
 }

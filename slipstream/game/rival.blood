@@ -1,5 +1,5 @@
 /// Computer drivers. They use the same controls and the same car as the player.
-namespace slip
+namespace slipstream
 
 pub const CARS: u64 = 8
 
@@ -34,12 +34,12 @@ pub fn think(mut car: Car, me: u64, cars: [Car], track: Track, dt: f32) -> Contr
             }
         }
     }
-    car.dodge = engine.approach(car.dodge, want, dt * 3.5)
+    car.dodge = geo.move_toward(car.dodge, want, dt * 3.5)
 
     let aim = ahead.beside(std.f32.clamp(ahead.line + car.dodge, -room, room), 0.0)
     let dx = aim.x - car.x
     let dz = aim.z - car.z
-    let turn = engine.angle_between(car.heading, std.f32.atan2(dz, dx))
+    let turn = geo.angle_between(car.heading, std.f32.atan2(dz, dx))
     let needed = 2.0 * std.f32.max(speed, 3.0) * std.f32.sin(std.f32.clamp(turn, -1.5, 1.5)) / std.f32.hypot(dx, dz)
     Controls {
         steer: std.f32.clamp(needed / std.f32.max(car.sharpest() * 1.04, 0.05), -1.0, 1.0)

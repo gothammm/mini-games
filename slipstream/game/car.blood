@@ -1,5 +1,5 @@
 /// How a car moves. All cars, the player's included, obey the same rules.
-namespace slip
+namespace slipstream
 
 /// Sideways grip in m/s2: a fixed part, and a part that air pressing on the wings adds.
 pub const GRIP: f32 = 21.0
@@ -112,7 +112,7 @@ priv fn change_gear(mut car: Car, dt: f32) {
     let climb = if car.gear == 1 { share } else { (share - 0.5) * 2.0 }
     let idle = 0.12 + 0.10 * car.throttle
     let cut = if car.shifting > SHIFT * 0.5 { 0.75 } else { 1.0 }
-    car.revs = engine.approach(car.revs, std.f32.clamp(climb * cut, idle, 1.0), dt * 5.0)
+    car.revs = geo.move_toward(car.revs, std.f32.clamp(climb * cut, idle, 1.0), dt * 5.0)
 }
 
 /// 1 on the road, a little less on a kerb, and far less on the grass.
@@ -138,7 +138,7 @@ pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
     car.brake = controls.brake
     // Hands turn the wheel quickly, but not at once, so that a tap is a nudge. Crossing over is quicker.
     let hands = if controls.steer * car.steer < 0.0 { 13.0 } else { 7.5 }
-    car.steer = engine.approach(car.steer, controls.steer, dt * hands)
+    car.steer = geo.move_toward(car.steer, controls.steer, dt * hands)
 
     // Hard braking leaves less grip for turning.
     let most = car.sharpest() * (1.0 - 0.3 * controls.brake)
@@ -166,10 +166,10 @@ pub fn drive(mut car: Car, track: Track, controls: Controls, dt: f32) {
             ahead = std.f32.max(ahead - 6.0 * dt, -9.0)
         }
     } else if controls.throttle == 0.0 {
-        ahead = engine.approach(ahead, 0.0, 1.5 * dt)
+        ahead = geo.move_toward(ahead, 0.0, 1.5 * dt)
     }
     // Tyres stop the car sliding sideways, as far as grip allows.
-    aside = engine.approach(aside, 0.0, car.hold * grip(ahead, on) * dt)
+    aside = geo.move_toward(aside, 0.0, car.hold * grip(ahead, on) * dt)
 
     car.vx = ahead * cos - aside * sin
     car.vz = ahead * sin + aside * cos

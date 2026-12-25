@@ -1,0 +1,18 @@
+<title>Slipstream</title>
+<meta name="description" content="A pixel-art Grand Prix racing game written in Blood.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 8 8%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23e82c2c%27 d=%27M0 0h8v8H0z%27/%3E%3Cpath fill=%27%23fcfcf8%27 d=%27M0 0h2v2H0zM4 0h2v2H4zM2 2h2v2H2zM6 2h2v2H6zM0 4h2v2H0zM4 4h2v2H4zM2 6h2v2H2zM6 6h2v2H6z%27/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="site.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+    body { background: #0a0a12; }
+    /* A phone that is held upright asks to be turned. */
+    #turn { display: none; }
+    @media (orientation: portrait) and (pointer: coarse) {
+        #turn { position: fixed; inset: 0; z-index: 1; display: grid; place-content: center; padding: 24px; background: #0a0a12; color: #fcfcf8; font: 20px/1.4 monospace; text-align: center; }
+    }
+</style>
+<p id="turn">Turn your phone sideways to play.</p>

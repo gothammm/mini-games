@@ -1,5 +1,5 @@
 /// Buttons and pointing. Whoever runs the game says which buttons are down, as one number.
-namespace engine
+namespace slipstream
 
 /// The buttons, which add together. A, B and C mean whatever a game wants.
 pub const LEFT: u32 = 1
@@ -55,10 +55,4 @@ pub struct Area {
 
 pub fn Area.holds(area: Area, x: i32, y: i32) -> bool {
     x >= area.x && x < area.x + area.w && y >= area.y && y < area.y + area.h
-}
-
-/// The unit under a pointer that is `across` and `down` the picture, both from 0 to 1.
-pub fn Screen.under(s: Screen, across: f32, down: f32) -> (i32, i32) {
-    let side = (s.width / s.grain - WIDTH) / 2
-    ((across * (WIDTH + side * 2).to_f32()).to_i32() - side, (down * HEIGHT.to_f32()).to_i32())
 }

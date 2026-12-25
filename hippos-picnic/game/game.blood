@@ -50,8 +50,8 @@ pub struct Game {
     /// BOTH, PUZZLES or NUMBERS.
     pub mode: u32 = 0
     pub hippo: Hippo = Hippo {}
-    pub finger: engine.Finger = engine.Finger {}
-    pub dice: engine.Dice = engine.Dice {}
+    pub finger: retro.Finger = retro.Finger {}
+    pub dice: retro.Dice = retro.Dice {}
     pub ask: Ask = Ask {}
     pub items: [Item; 4] = [Item {}; 4]
     pub skill: Skill = Skill {}
@@ -92,12 +92,12 @@ pub struct Game {
     pub pause: f32 = 0.0
     pub age: f32 = 0.0
     pub quiet: bool = false
-    pub band: engine.Band = engine.Band {}
+    pub band: retro.Band = retro.Band {}
     pub tune: Tune = Tune {}
 }
 
 pub fn new_game(luck: u32) -> Game {
-    Game { dice: engine.dice(luck), luck }
+    Game { dice: retro.dice(luck), luck }
 }
 
 priv fn plate_x(plates: u64, i: u64) -> f32 {
@@ -339,23 +339,23 @@ priv fn play(mut g: Game, dt: f32) -> f32 {
         let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
         // What is left over shrinks away once the hippo has had enough.
         let size: f32 = if g.pause > 0.0 && it.state != FLYING { 0.0 } else if it.state == HELD { 1.2 } else { 1.0 }
-        g.items[i].size = engine.ease(it.size, size, 12.0, dt)
+        g.items[i].size = retro.ease(it.size, size, 12.0, dt)
         match it.state {
             2 => {
-                g.items[i].x = engine.ease(it.x, f.x - g.grip_x, 30.0, dt)
-                g.items[i].y = engine.ease(it.y, f.y - g.grip_y - RISE, 30.0, dt)
+                g.items[i].x = retro.ease(it.x, f.x - g.grip_x, 30.0, dt)
+                g.items[i].y = retro.ease(it.y, f.y - g.grip_y - RISE, 30.0, dt)
                 want = std.f32.max(want, std.f32.clamp(1.25 - away / 150.0, 0.3, 1.0))
             }
             3 => {
-                g.items[i].x = engine.ease(it.x, MOUTH_X, 11.0, dt)
-                g.items[i].y = engine.ease(it.y, MOUTH_Y + 12.0, 11.0, dt)
+                g.items[i].x = retro.ease(it.x, MOUTH_X, 11.0, dt)
+                g.items[i].y = retro.ease(it.y, MOUTH_Y + 12.0, 11.0, dt)
                 want = 1.0
                 if away < 18.0 { offer(mut g, i) }
             }
             4 => {
                 let home = plate_x(g.ask.plates, i)
-                g.items[i].x = engine.ease(it.x, home, 9.0, dt)
-                g.items[i].y = engine.ease(it.y, PLATE_Y, 9.0, dt)
+                g.items[i].x = retro.ease(it.x, home, 9.0, dt)
+                g.items[i].y = retro.ease(it.y, PLATE_Y, 9.0, dt)
                 if std.f32.hypot(it.x - home, it.y - PLATE_Y) < 1.0 {
                     g.items[i].state = RESTING
                     g.items[i].x = home
@@ -483,13 +483,13 @@ pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
     let lively = g.screen == PARTY
     let song = song_of(g.luck, place_of(g))
     for i in 0..out.len() {
-        out[i] = engine.soften(g.band.next(dt) + g.tune.next(song, !g.quiet, lively, dt))
+        out[i] = retro.soften(g.band.next(dt) + g.tune.next(song, !g.quiet, lively, dt))
     }
 }
 
 // ── Pictures ──
 
-pub fn paint(g: Game, mut c: engine.Canvas) {
+pub fn paint(g: Game, mut c: retro.Canvas) {
     c.begin()
     let party = g.screen == PARTY
     if g.screen == MAP {
@@ -538,9 +538,9 @@ pub fn paint(g: Game, mut c: engine.Canvas) {
     paint_map_button(g, mut c)
 }
 
-priv fn paint_plates(g: Game, mut c: engine.Canvas) {
+priv fn paint_plates(g: Game, mut c: retro.Canvas) {
     for i in 0..g.ask.plates {
-        let s = engine.spot(plate_x(g.ask.plates, i), PLATE_Y + 20.0, 1.0)
+        let s = retro.spot(plate_x(g.ask.plates, i), PLATE_Y + 20.0, 1.0)
         c.shadow(s.x, s.y + 3.0, 31.0, 9.0)
         c.oval(s, 0.0, 0.0, 29.0, 9.0, 0xf4f8ff, true)
         c.oval(s, 0.0, 0.0, 19.0, 5.0, 0xd6e4f4, true)
@@ -548,7 +548,7 @@ priv fn paint_plates(g: Game, mut c: engine.Canvas) {
     }
 }
 
-priv fn paint_item(g: Game, i: u64, mut c: engine.Canvas) {
+priv fn paint_item(g: Game, i: u64, mut c: retro.Canvas) {
     let it = g.items[i]
     if it.state == GONE || it.wait > 0.0 || it.size < 0.05 {
         return
@@ -559,16 +559,16 @@ priv fn paint_item(g: Game, i: u64, mut c: engine.Canvas) {
     let away = std.f32.hypot(it.x - MOUTH_X, it.y - MOUTH_Y)
     let size = it.size * 0.52 * if it.state == FLYING { std.f32.clamp(away / 90.0, 0.35, 1.0) } else { 1.0 }
     if g.ask.cookies {
-        paint_cookie(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size * 1.9)), it.many)
+        paint_cookie(mut c, c.snap(retro.spot(it.x + sway, it.y - lift, size * 1.9)), it.many)
     } else if g.ask.heaps {
         paint_heap(mut c, it.x + sway, it.y - lift, size * if it.many > 3 { 0.50 } else { 0.60 }, it.food, it.many)
     } else {
-        paint_food(mut c, c.snap(engine.spot(it.x + sway, it.y - lift, size)), it.food)
+        paint_food(mut c, c.snap(retro.spot(it.x + sway, it.y - lift, size)), it.food)
     }
 }
 
 /// Up to five foods, laid out like the dots on a die.
-priv fn paint_heap(mut c: engine.Canvas, x: f32, y: f32, size: f32, food: u64, many: u32) {
+priv fn paint_heap(mut c: retro.Canvas, x: f32, y: f32, size: f32, food: u64, many: u32) {
     let spots: [(f32, f32); 5] = match many {
         1 => [(0.0, 0.0); 5]
         2 => [(-0.5, 0.0), (0.5, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
@@ -577,12 +577,12 @@ priv fn paint_heap(mut c: engine.Canvas, x: f32, y: f32, size: f32, food: u64, m
         _ => [(-0.62, -0.55), (0.62, -0.55), (0.0, 0.0), (-0.62, 0.55), (0.62, 0.55)]
     }
     for i in 0..std.num.min(many, HEAP).to_u64() {
-        paint_food(mut c, c.snap(engine.spot(x + spots[i].0 * size * 90.0, y + spots[i].1 * size * 90.0, size)), food)
+        paint_food(mut c, c.snap(retro.spot(x + spots[i].0 * size * 90.0, y + spots[i].1 * size * 90.0, size)), food)
     }
 }
 
 /// A cookie with a number in icing.
-priv fn paint_cookie(mut c: engine.Canvas, s: engine.Spot, number: u32) {
+priv fn paint_cookie(mut c: retro.Canvas, s: retro.Spot, number: u32) {
     c.oval(s, 0.0, 0.0, 26.0, 25.0, COOKIE)
     for p in [(-17.0f32, -13.0f32), (15.0, -16.0), (19.0, 10.0), (-15.0, 16.0), (3.0, 21.0)] {
         c.oval(s, p.0, p.1, 2.4, 2.4, 0x8a5430, true)
@@ -594,20 +594,20 @@ priv fn paint_cookie(mut c: engine.Canvas, s: engine.Spot, number: u32) {
 }
 
 /// Writes a number or a sign around a middle.
-priv fn write_middle(mut c: engine.Canvas, x: f32, y: f32, tall: f32, text: str, color: u32) {
-    c.write(x - engine.written_width(text, tall, 6.0) * 0.5, y - 36.0 * tall, tall, text, 6.0, color)
+priv fn write_middle(mut c: retro.Canvas, x: f32, y: f32, tall: f32, text: str, color: u32) {
+    c.write(x - retro.written_width(text, tall, 6.0) * 0.5, y - 36.0 * tall, tall, text, 6.0, color)
 }
 
 /// Where the thought floats: as big as the window has room for, above the head in a tall one.
-priv fn thought(c: engine.Canvas) -> engine.Spot {
+priv fn thought(c: retro.Canvas) -> retro.Spot {
     if c.top < -60.0 {
-        return engine.spot(206.0, -26.0, 1.5)
+        return retro.spot(206.0, -26.0, 1.5)
     }
     let size = std.f32.clamp((c.right() - 194.0) / 112.0, 1.0, 1.45)
-    engine.spot(std.f32.min(c.right() - 58.0 * size, 194.0 + 54.0 * size), c.top + 4.0 + 36.0 * size, size)
+    retro.spot(std.f32.min(c.right() - 58.0 * size, 194.0 + 54.0 * size), c.top + 4.0 + 36.0 * size, size)
 }
 
-priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
+priv fn paint_bubble(g: Game, mut c: retro.Canvas) {
     let grow = std.f32.smoothstep(0.0, 0.3, std.f32.min(g.asked, if g.pause > 0.0 { g.pause - 1.2 } else { 1.0 }))
     if grow < 0.1 {
         return
@@ -616,7 +616,7 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
     let k = home.wide * grow
     let x = home.x
     let y = home.y + std.f32.sin(g.age * 1.6) * 1.5
-    let s = engine.spot(x, y, k)
+    let s = retro.spot(x, y, k)
     for p in [(-30.0f32, 0.0f32, 29.0f32, 25.0f32), (30.0, 0.0, 29.0, 25.0), (0.0, -7.0, 36.0, 27.0), (0.0, 9.0, 36.0, 25.0)] {
         c.oval(s, p.0, p.1, p.2, p.3, 0xffffff, true)
     }
@@ -627,21 +627,21 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
     c.stamp(INK)
     let a = g.ask
     match a.kind {
-        0 => paint_food(mut c, engine.spot(x, y, 0.44 * k), a.food)
+        0 => paint_food(mut c, retro.spot(x, y, 0.44 * k), a.food)
         1 => paint_splat(mut c, s, paint_of(color_of(a.food)))
         3 => paint_row(mut c, s, a)
         9 => paint_not(mut c, s, a)
         10 => paint_grid(mut c, s, a)
         11 => paint_memory(mut c, s, a, g.asked < a.shows())
         2 => {
-            paint_food(mut c, engine.spot(x - 12.0 * k, y - 11.0 * k, 0.28 * k), a.food)
+            paint_food(mut c, retro.spot(x - 12.0 * k, y - 11.0 * k, 0.28 * k), a.food)
             write_middle(mut c, x + 14.0 * k, y - 11.0 * k, 0.36 * k, "${a.need}", INK)
             c.stamp_plain()
             paint_dots(mut c, s, 13.0, a.need, a.eaten, a.food)
         }
         4 => if a.cookies {
             // How many are these?
-            paint_dots(mut c, engine.spot(x, y, k * 1.3), if a.answer > 5 { -5.0 } else { 0.0 }, a.answer, a.answer, a.food)
+            paint_dots(mut c, retro.spot(x, y, k * 1.3), if a.answer > 5 { -5.0 } else { 0.0 }, a.answer, a.answer, a.food)
         } else {
             write_middle(mut c, x, y - 9.0 * k, 0.52 * k, "${a.answer}", INK)
             c.stamp_plain()
@@ -652,7 +652,7 @@ priv fn paint_bubble(g: Game, mut c: engine.Canvas) {
 }
 
 /// A flat splat with drops flying off, so nobody takes it for food.
-priv fn paint_splat(mut c: engine.Canvas, s: engine.Spot, paint: u32) {
+priv fn paint_splat(mut c: retro.Canvas, s: retro.Spot, paint: u32) {
     c.oval(s, 0.0, 0.0, 17.0, 13.0, paint, true)
     for p in [(-25.0f32, -9.0f32, 4.0f32), (-24.0, 8.0, 3.5), (-9.0, 17.0, 3.0), (10.0, 18.0, 4.0), (25.0, 9.0, 4.0), (24.0, -8.0, 3.5), (8.0, -19.0, 3.5), (-10.0, -18.0, 4.0)] {
         c.stick(s, 0.0, 0.0, p.0, p.1, 6.0, p.2, paint, true)
@@ -665,7 +665,7 @@ priv fn paint_splat(mut c: engine.Canvas, s: engine.Spot, paint: u32) {
 }
 
 /// Dots, five to a row, of which the first `full` have the colour of the food.
-priv fn paint_dots(mut c: engine.Canvas, s: engine.Spot, y: f32, many: u32, full: u32, food: u64) {
+priv fn paint_dots(mut c: retro.Canvas, s: retro.Spot, y: f32, many: u32, full: u32, food: u64) {
     for i in 0..many {
         let row = i / 5
         let in_row = std.num.min(many - row * 5, 5)
@@ -677,25 +677,25 @@ priv fn paint_dots(mut c: engine.Canvas, s: engine.Spot, y: f32, many: u32, full
 }
 
 /// A row that repeats, with an empty place in it.
-priv fn paint_row(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+priv fn paint_row(mut c: retro.Canvas, s: retro.Spot, a: Ask) {
     let wide: f32 = if a.shown > 5 { 16.0 } else { 19.0 }
     for i in 0..a.shown {
         let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
         if i == a.gap {
             paint_gap(mut c, s, x, 0.0, wide * 0.46)
         } else {
-            paint_food(mut c, engine.spot(s.x + x * s.wide, s.y, wide / 92.0 * s.wide), a.row[i])
+            paint_food(mut c, retro.spot(s.x + x * s.wide, s.y, wide / 92.0 * s.wide), a.row[i])
         }
     }
 }
 
 /// What it does not want, each with a red cross.
-priv fn paint_not(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+priv fn paint_not(mut c: retro.Canvas, s: retro.Spot, a: Ask) {
     let k = s.wide
     let wide: f32 = if a.shown > 1 { 33.0 } else { 40.0 }
     for i in 0..a.shown {
         let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
-        if a.heaps { paint_heap(mut c, s.x + x * k, s.y, 0.27 * k, a.row[i], a.first) } else { paint_food(mut c, engine.spot(s.x + x * k, s.y, wide / 100.0 * k), a.row[i]) }
+        if a.heaps { paint_heap(mut c, s.x + x * k, s.y, 0.27 * k, a.row[i], a.first) } else { paint_food(mut c, retro.spot(s.x + x * k, s.y, wide / 100.0 * k), a.row[i]) }
         let r = if a.shown > 1 { 12.0 } else { 18.0f32 }
         c.stick(s, x - r, -r, x + r, r, 2.4, 2.4, 0xff3b30, true)
         c.stick(s, x + r, -r, x - r, r, 2.4, 2.4, 0xff3b30, true)
@@ -704,7 +704,7 @@ priv fn paint_not(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
 }
 
 /// Above, what became of one food. Below, another food and an empty place.
-priv fn paint_grid(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+priv fn paint_grid(mut c: retro.Canvas, s: retro.Spot, a: Ask) {
     let k = s.wide
     let size = k * if std.num.max(a.first, a.second) > 2 { 0.135 } else { 0.17 }
     for row in 0u64..2 {
@@ -720,12 +720,12 @@ priv fn paint_grid(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
 }
 
 /// Foods to remember. Once they are hidden, only the ones it has had are there.
-priv fn paint_memory(mut c: engine.Canvas, s: engine.Spot, a: Ask, open: bool) {
+priv fn paint_memory(mut c: retro.Canvas, s: retro.Spot, a: Ask, open: bool) {
     let wide: f32 = if a.shown > 1 { 33.0 } else { 40.0 }
     for i in 0..a.shown {
         let x = wide * (i.to_f32() - (a.shown - 1).to_f32() * 0.5)
         if open || i < a.eaten.to_u64() {
-            paint_food(mut c, engine.spot(s.x + x * s.wide, s.y, wide / 112.0 * s.wide), a.row[i])
+            paint_food(mut c, retro.spot(s.x + x * s.wide, s.y, wide / 112.0 * s.wide), a.row[i])
         } else {
             paint_gap(mut c, s, x, 0.0, 12.0)
         }
@@ -733,7 +733,7 @@ priv fn paint_memory(mut c: engine.Canvas, s: engine.Spot, a: Ask, open: bool) {
 }
 
 /// An empty place, for what is to be found.
-priv fn paint_gap(mut c: engine.Canvas, s: engine.Spot, x: f32, y: f32, r: f32) {
+priv fn paint_gap(mut c: retro.Canvas, s: retro.Spot, x: f32, y: f32, r: f32) {
     c.oval(s, x, y, r, r, 0xe4dce8, true)
     c.stamp(0xa898b8)
     write_middle(mut c, s.x + x * s.wide, s.y + y * s.wide, 0.020 * r * s.wide, "?", 0x6d5290)
@@ -741,7 +741,7 @@ priv fn paint_gap(mut c: engine.Canvas, s: engine.Spot, x: f32, y: f32, r: f32) 
 }
 
 /// Two groups to put together, or one with some crossed out. Later on, numbers.
-priv fn paint_sum(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
+priv fn paint_sum(mut c: retro.Canvas, s: retro.Spot, a: Ask) {
     let k = s.wide
     if a.kind == STEPS {
         let numbers: [u32; 3] = [a.first, a.second, a.second * 2 - a.first]
@@ -773,7 +773,7 @@ priv fn paint_sum(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
             let here = std.num.min(a.first - row * in_row, in_row)
             let x = ((i % in_row).to_f32() - (here - 1).to_f32() * 0.5) * 22.0
             let y: f32 = if a.first > 4 { row.to_f32() * 22.0 - 11.0 } else { 0.0 }
-            paint_food(mut c, engine.spot(s.x + x * k, s.y + y * k, 0.21 * k), a.food)
+            paint_food(mut c, retro.spot(s.x + x * k, s.y + y * k, 0.21 * k), a.food)
             if i >= a.first - a.second {
                 c.stick(s, x - 8.0, y - 8.0, x + 8.0, y + 8.0, 1.3, 1.3, INK, true)
                 c.stick(s, x + 8.0, y - 8.0, x - 8.0, y + 8.0, 1.3, 1.3, INK, true)
@@ -784,7 +784,7 @@ priv fn paint_sum(mut c: engine.Canvas, s: engine.Spot, a: Ask) {
 }
 
 /// How many bites so far, or the answer to a sum counted up, on a badge for a moment.
-priv fn paint_number(g: Game, mut c: engine.Canvas) {
+priv fn paint_number(g: Game, mut c: retro.Canvas) {
     let sums = g.ask.sums()
     let each = beat(g.ask.answer)
     if !sums && g.ask.kind != COUNT {
@@ -798,31 +798,31 @@ priv fn paint_number(g: Game, mut c: engine.Canvas) {
     if size < 0.05 {
         return
     }
-    c.oval(engine.spot(40.0, 104.0, size), 0.0, 0.0, 34.0, 34.0, 0xffffff, true)
+    c.oval(retro.spot(40.0, 104.0, size), 0.0, 0.0, 34.0, 34.0, 0xffffff, true)
     c.stamp(INK)
     let text = "${number}"
     let tall = size * if number > 9 { 0.55 } else { 0.7 }
-    c.write(40.0 - engine.written_width(text, tall, 8.0) * 0.5, 104.0 - 38.0 * tall, tall, text, 8.0, paint_of(color_of(g.ask.food)))
+    c.write(40.0 - retro.written_width(text, tall, 8.0) * 0.5, 104.0 - 38.0 * tall, tall, text, 8.0, paint_of(color_of(g.ask.food)))
     c.stamp(INK)
 }
 
 /// Bits that fly from the mouth.
-priv fn paint_crumbs(g: Game, mut c: engine.Canvas) {
+priv fn paint_crumbs(g: Game, mut c: retro.Canvas) {
     let t = g.bitten
     for i in 0u64..9 {
         let k = i.to_f32()
         let out = (k - 4.0) * 5.0 + (k - 4.0) * 40.0 * t
         let up = -(40.0 + 110.0 * std.f32.fract(k * 0.618)) * t + 260.0 * t * t
         let r = (1.6 + 2.4 * std.f32.fract(k * 0.37)) * (1.0 - t)
-        c.oval(engine.spot(MOUTH_X + out, MOUTH_Y + 14.0 + up, 1.0), 0.0, 0.0, r, r, g.crumbs)
+        c.oval(retro.spot(MOUTH_X + out, MOUTH_Y + 14.0 + up, 1.0), 0.0, 0.0, r, r, g.crumbs)
     }
     c.stamp(INK)
 }
 
 /// What is in the air of this island.
-priv fn paint_air(g: Game, mut c: engine.Canvas) {
+priv fn paint_air(g: Game, mut c: retro.Canvas) {
     let isle = isle_here(g, g.island)
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     let wide = c.right() - c.left
     let tall = c.bottom() - c.top
     match isle.air {
@@ -846,7 +846,7 @@ priv fn paint_air(g: Game, mut c: engine.Canvas) {
         3 => {
             for i in 0u64..12 {
                 let p = drifting(c, i, g.age * 14.0, g.age * 1.6)
-                c.oval(engine.Spot { x: p.0, y: p.1, turn: stepped(g.age) + i.to_f32() }, 0.0, 0.0, 3.4, 1.9, mix(isle.leaf, 0xffffff, 0.35), true)
+                c.oval(retro.Spot { x: p.0, y: p.1, turn: stepped(g.age) + i.to_f32() }, 0.0, 0.0, 3.4, 1.9, mix(isle.leaf, 0xffffff, 0.35), true)
             }
             c.stamp_plain()
         }
@@ -875,20 +875,20 @@ priv fn paint_air(g: Game, mut c: engine.Canvas) {
 }
 
 /// Where the `i`th of many small things is, when they have all come `down` this far.
-priv fn drifting(c: engine.Canvas, i: u64, down: f32, sway: f32) -> (f32, f32) {
+priv fn drifting(c: retro.Canvas, i: u64, down: f32, sway: f32) -> (f32, f32) {
     let k = i.to_f32()
     let tall = c.bottom() - c.top
     (c.left + std.f32.fract(k * 0.7549) * (c.right() - c.left) + std.f32.sin(sway * 0.9 + k) * 9.0, c.top + std.f32.rem_euclid(std.f32.fract(k * 0.5698) * tall + down, tall))
 }
 
 /// A row of stars, one for each friend on an island. The first `full` shine.
-priv fn paint_stars(mut c: engine.Canvas, x: f32, y: f32, wide: f32, size: f32, full: u32) {
+priv fn paint_stars(mut c: retro.Canvas, x: f32, y: f32, wide: f32, size: f32, full: u32) {
     for i in 0..FRIENDS {
-        paint_star(mut c, engine.spot(x + i.to_f32() * wide, y, size), i < full)
+        paint_star(mut c, retro.spot(x + i.to_f32() * wide, y, size), i < full)
     }
 }
 
-priv fn paint_star(mut c: engine.Canvas, s: engine.Spot, full: bool) {
+priv fn paint_star(mut c: retro.Canvas, s: retro.Spot, full: bool) {
     let color: u32 = if full { 0xffd23c } else { 0xf4eef4 }
     for k in 0u64..5 {
         let turn = k.to_f32() * std.f32.TAU / 5.0 - std.f32.TAU / 4.0
@@ -898,7 +898,7 @@ priv fn paint_star(mut c: engine.Canvas, s: engine.Spot, full: bool) {
 }
 
 /// The hippo in its boat, on its way to where it goes.
-priv fn paint_map(g: Game, mut c: engine.Canvas) {
+priv fn paint_map(g: Game, mut c: retro.Canvas) {
     let next = next_island(g)
     for i in 0..ISLANDS {
         let p = isle_here(g, i)
@@ -909,7 +909,7 @@ priv fn paint_map(g: Game, mut c: engine.Canvas) {
     // An arrow hops over the one to go to.
     if g.sailing <= 0.0 {
         let p = isle_here(g, next)
-        let s = engine.spot(p.x, p.y - 62.0 - std.f32.abs(std.f32.sin(stepped(g.age) * 4.0)) * 9.0, 1.0)
+        let s = retro.spot(p.x, p.y - 62.0 - std.f32.abs(std.f32.sin(stepped(g.age) * 4.0)) * 9.0, 1.0)
         c.stick(s, 0.0, -13.0, 0.0, 0.0, 4.0, 4.0, 0xf4587c, true)
         for k in 0i32..7 { c.stick(s, -9.0 + k.to_f32() * 1.5, k.to_f32() * 1.5, 9.0 - k.to_f32() * 1.5, k.to_f32() * 1.5, 1.2, 1.2, 0xf4587c, true) }
         c.stamp(0xffffff)
@@ -923,7 +923,7 @@ priv fn paint_map(g: Game, mut c: engine.Canvas) {
     let x = a.0 + (b.0 - a.0) * t
     let y = a.1 + (b.1 - a.1) * t - 8.0 + std.f32.sin(stepped(g.age) * 3.0) * 1.5
     paint_hippo(mut c, g.hippo, x, y - 6.0, 0.17)
-    let s = engine.spot(x, y + 18.0, 1.0)
+    let s = retro.spot(x, y + 18.0, 1.0)
     c.stick(s, -20.0, -2.0, 20.0, -2.0, 6.0, 6.0, 0xd8604c)
     c.stick(s, -14.0, 5.0, 14.0, 5.0, 7.0, 7.0, 0xd8604c)
     c.stick(s, -20.0, -5.0, 20.0, -5.0, 1.4, 1.4, 0xfff0d8, true)
@@ -931,8 +931,8 @@ priv fn paint_map(g: Game, mut c: engine.Canvas) {
 }
 
 /// An arrow to the next sea.
-priv fn paint_onward(mut c: engine.Canvas) {
-    let s = engine.spot(ONWARD_X, ONWARD_Y, 1.0)
+priv fn paint_onward(mut c: retro.Canvas) {
+    let s = retro.spot(ONWARD_X, ONWARD_Y, 1.0)
     c.oval(s, 0.0, 0.0, 15.0, 15.0, 0xfff6ec, true)
     c.stamp(INK)
     c.stick(s, -7.0, 0.0, 2.0, 0.0, 2.4, 2.4, 0x3c8cc8, true)
@@ -941,7 +941,7 @@ priv fn paint_onward(mut c: engine.Canvas) {
 }
 
 /// A little boat with a sail.
-priv fn paint_boat(mut c: engine.Canvas, s: engine.Spot, hull: u32) {
+priv fn paint_boat(mut c: retro.Canvas, s: retro.Spot, hull: u32) {
     c.stick(s, -7.0, 5.0, 7.0, 5.0, 2.6, 2.6, hull, true)
     c.stick(s, -1.0, 3.0, -1.0, -8.0, 0.9, 0.9, hull, true)
     for k in 0i32..6 { c.stick(s, 1.0, -7.0 + k.to_f32() * 1.5, 1.0 + k.to_f32() * 1.2, -7.0 + k.to_f32() * 1.5, 0.9, 0.9, hull, true) }
@@ -949,29 +949,29 @@ priv fn paint_boat(mut c: engine.Canvas, s: engine.Spot, hull: u32) {
 }
 
 /// The round button that opens the map, and closes it.
-priv fn paint_map_button(g: Game, mut c: engine.Canvas) {
-    let s = engine.spot(c.left + 20.0, c.top + 52.0, 1.0)
+priv fn paint_map_button(g: Game, mut c: retro.Canvas) {
+    let s = retro.spot(c.left + 20.0, c.top + 52.0, 1.0)
     c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
     c.stamp(INK)
     paint_boat(mut c, s, if g.screen == MAP { 0xf4587c } else { 0x3c8cc8 })
 }
 
 /// The big button that sails on, once every friend here has come.
-priv fn paint_boat_button(g: Game, mut c: engine.Canvas) {
-    let s = engine.spot(BUTTON_X, BUTTON_Y, 1.0 + 0.05 * std.f32.sin(g.age * 4.0))
+priv fn paint_boat_button(g: Game, mut c: retro.Canvas) {
+    let s = retro.spot(BUTTON_X, BUTTON_Y, 1.0 + 0.05 * std.f32.sin(g.age * 4.0))
     c.oval(s, 0.0, 3.0, 31.0, 31.0, 0x2c6cac, true)
     c.oval(s, 0.0, 0.0, 31.0, 30.0, 0x4c9ce4)
     c.stamp(INK)
-    paint_boat(mut c, engine.spot(BUTTON_X, BUTTON_Y, 2.1), 0xffffff)
+    paint_boat(mut c, retro.spot(BUTTON_X, BUTTON_Y, 2.1), 0xffffff)
 }
 
 /// It wanders about, flapping.
-priv fn paint_butterfly(g: Game, mut c: engine.Canvas) {
+priv fn paint_butterfly(g: Game, mut c: retro.Canvas) {
     let t = g.age * 0.35
     let x = 150.0 + 170.0 * std.f32.sin(t) + 14.0 * std.f32.sin(t * 5.0)
     let y = 176.0 + 26.0 * std.f32.sin(t * 2.3) + 6.0 * std.f32.sin(g.age * 5.0)
     let flap = 0.35 + 0.65 * std.f32.abs(std.f32.sin(g.age * 9.0))
-    let s = engine.Spot { x, y, turn: std.f32.sin(t * 5.0) * 0.4 }
+    let s = retro.Spot { x, y, turn: std.f32.sin(t * 5.0) * 0.4 }
     for side in [-1.0f32, 1.0] {
         c.oval(s, side * 5.0 * flap, -3.0, 5.0 * flap, 5.0, 0xff9cc8, true)
         c.oval(s, side * 4.0 * flap, 4.0, 3.6 * flap, 3.6, 0xffd070, true)
@@ -981,11 +981,11 @@ priv fn paint_butterfly(g: Game, mut c: engine.Canvas) {
 }
 
 /// One heart for each ask, filled in when it is done.
-priv fn paint_hearts(g: Game, mut c: engine.Canvas) {
+priv fn paint_hearts(g: Game, mut c: retro.Canvas) {
     for i in 0..ASKS {
         let full = i < g.done
         let new = full && i + 1 == g.done && g.pause > 1.4
-        let s = engine.spot(c.left + 48.0 + i.to_f32() * 15.0, c.top + 17.0, if new { 0.8 } else { 0.55 })
+        let s = retro.spot(c.left + 48.0 + i.to_f32() * 15.0, c.top + 17.0, if new { 0.8 } else { 0.55 })
         let color: u32 = if full { 0xf4587c } else { 0xf8f0f4 }
         c.stick(s, -5.0, -3.0, 0.0, 8.0, 6.5, 2.0, color, !full)
         c.stick(s, 5.0, -3.0, 0.0, 8.0, 6.5, 2.0, color, !full)
@@ -994,8 +994,8 @@ priv fn paint_hearts(g: Game, mut c: engine.Canvas) {
 }
 
 /// The round button that turns the music on and off.
-priv fn paint_note(g: Game, mut c: engine.Canvas) {
-    let s = engine.spot(c.left + 20.0, c.top + 20.0, 1.0)
+priv fn paint_note(g: Game, mut c: retro.Canvas) {
+    let s = retro.spot(c.left + 20.0, c.top + 20.0, 1.0)
     c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
     c.stamp(INK)
     let color: u32 = if g.quiet { 0xc0b4bc } else { 0x6d5290 }
@@ -1009,9 +1009,9 @@ priv fn paint_note(g: Game, mut c: engine.Canvas) {
 }
 
 /// The big one plays everything. A puzzle piece and 123 stand for only puzzles and only numbers.
-priv fn paint_buttons(g: Game, mut c: engine.Canvas) {
+priv fn paint_buttons(g: Game, mut c: retro.Canvas) {
     let beat = 1.0 + 0.05 * std.f32.sin(g.age * 4.0)
-    let s = engine.spot(BUTTON_X, BUTTON_Y, beat)
+    let s = retro.spot(BUTTON_X, BUTTON_Y, beat)
     c.oval(s, 0.0, 3.0, 31.0, 31.0, 0x2c8c44, true)
     c.oval(s, 0.0, 0.0, 31.0, 30.0, 0x54c85c)
     c.stamp(INK)
@@ -1022,7 +1022,7 @@ priv fn paint_buttons(g: Game, mut c: engine.Canvas) {
     }
     c.stamp_plain()
 
-    let left = engine.spot(BUTTON_X - ASIDE, BUTTON_Y, 1.0)
+    let left = retro.spot(BUTTON_X - ASIDE, BUTTON_Y, 1.0)
     c.oval(left, 0.0, 3.0, 25.0, 25.0, 0xb8601c, true)
     c.oval(left, 0.0, 0.0, 25.0, 24.0, 0xf98a24)
     c.stamp(INK)
@@ -1036,7 +1036,7 @@ priv fn paint_buttons(g: Game, mut c: engine.Canvas) {
     c.oval(left, -3.0, 12.0, 4.4, 4.4, 0xd87018, true)
     c.stamp_plain()
 
-    let right = engine.spot(BUTTON_X + ASIDE, BUTTON_Y, 1.0)
+    let right = retro.spot(BUTTON_X + ASIDE, BUTTON_Y, 1.0)
     c.oval(right, 0.0, 3.0, 25.0, 25.0, 0x2c6cac, true)
     c.oval(right, 0.0, 0.0, 25.0, 24.0, 0x4c9ce4)
     c.stamp(INK)
@@ -1044,14 +1044,14 @@ priv fn paint_buttons(g: Game, mut c: engine.Canvas) {
     c.stamp_plain()
 }
 
-priv fn paint_name(mut c: engine.Canvas) {
+priv fn paint_name(mut c: retro.Canvas) {
     let y = 8.0
-    c.write(150.0 - engine.written_width("HIPPO'S", 0.52, 8.0) * 0.5, y, 0.52, "HIPPO'S", 8.0, 0xf4587c)
-    c.write(150.0 - engine.written_width("PICNIC", 0.52, 8.0) * 0.5, y + 40.0, 0.52, "PICNIC", 8.0, 0xfccf36)
+    c.write(150.0 - retro.written_width("HIPPO'S", 0.52, 8.0) * 0.5, y, 0.52, "HIPPO'S", 8.0, 0xf4587c)
+    c.write(150.0 - retro.written_width("PICNIC", 0.52, 8.0) * 0.5, y + 40.0, 0.52, "PICNIC", 8.0, 0xfccf36)
     c.stamp(INK)
 }
 
-priv fn paint_confetti(g: Game, mut c: engine.Canvas) {
+priv fn paint_confetti(g: Game, mut c: retro.Canvas) {
     let colors: [u32; 6] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc, 0x58b8f0]
     let wide = c.right() - c.left
     let tall = c.bottom() - c.top
@@ -1060,7 +1060,7 @@ priv fn paint_confetti(g: Game, mut c: engine.Canvas) {
         let x = c.left + std.f32.fract(k * 0.618) * wide + std.f32.sin(g.shown * 3.0 + k) * 6.0
         let fall = g.shown * (38.0 + std.f32.fract(k * 0.37) * 40.0) - std.f32.fract(k * 0.83) * tall
         if fall > 0.0 {
-            c.box(engine.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6])
+            c.box(retro.Spot { x, y: c.top + std.f32.rem_euclid(fall, tall) }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6])
         }
     }
     c.stamp_plain()

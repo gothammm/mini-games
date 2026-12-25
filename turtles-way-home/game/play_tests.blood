@@ -1,0 +1,25 @@
+/// The game through bloodbit: a finger, the window and the picture, without a window and a graphics card.
+namespace turtle
+
+test "a click at a place of the canvas reaches the game there" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Way>()
+        trial.wait(0.2)
+        let me = trial.game.canvas
+        assert me.width > me.height && me.left < 0.0 && !trial.game.game.quiet
+        // The note in the left upper corner turns the music off.
+        let size = trial.app.size()
+        trial.click(size.x * 20.0 / (me.right() - me.left), size.y * 20.0 / (me.bottom() - me.top))
+        trial.wait(0.1)
+        assert trial.game.game.quiet
+    }
+}
+
+test "the picture on the window is the one of the game" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Way>()
+        trial.wait(0.2)
+        assert trial.game.picture.width == trial.game.canvas.width
+        assert retro.stored(trial.game.picture.seen(geo.vec2(5.0, 5.0))) == trial.game.canvas.pixels[(5 * trial.game.canvas.width + 5).to_u64()]
+    }
+}

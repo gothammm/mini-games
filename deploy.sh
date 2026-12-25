@@ -2,11 +2,13 @@
 # Tests, builds and publishes every game: site/ becomes the whole of the gh-pages branch.
 set -eu
 cd "$(dirname "$0")"
-blood test --release
+sh test.sh
 sh build.sh
 touch site/.nojekyll
-# A second index, so that nothing you have staged is touched.
-export GIT_DIR="$PWD/.git" GIT_INDEX_FILE="$PWD/.git/site-index"
+# A second index, so that nothing you have staged is touched. In a worktree the two folders of Git differ.
+GIT_DIR=$(git rev-parse --absolute-git-dir)
+GIT_INDEX_FILE="$GIT_DIR/site-index"
+export GIT_DIR GIT_INDEX_FILE
 rm -f "$GIT_INDEX_FILE"
 git --work-tree="$PWD/site" add -A -f "$PWD/site"
 tree=$(git write-tree)

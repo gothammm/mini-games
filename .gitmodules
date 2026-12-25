@@ -1,0 +1,3 @@
+[submodule "bloodbit"]
+	path = bloodbit
+	url = https://github.com/maciej-rosiek/bloodbit.git

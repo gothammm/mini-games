@@ -274,7 +274,7 @@ pub fn Board.first_wrong(b: Board) -> u64 {
 // ── Making boards ──
 
 /// A board that can be solved and is not solved yet. It lays the way home first and puts the rest around it.
-pub fn make_board(level: u32, mut dice: engine.Dice) -> Board {
+pub fn make_board(level: u32, mut dice: retro.Dice) -> Board {
     // At the end anything hard can come.
     let plan = plan_of(if level >= HARDEST { 15 + dice.roll(8).to_u32() } else { level })
     let b = Board {}
@@ -293,7 +293,7 @@ struct Draft {
 }
 
 /// Lays the way home for one turtle. It can run into a corner, and then the board is no good.
-priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: engine.Dice) -> bool {
+priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: retro.Dice) -> bool {
     let cell = dice.roll(plan.rows.to_u64()) * MOST.to_u64() + dice.roll(plan.cols.to_u64())
     let heading = dice.roll(6).to_u32()
     if d.used[cell] { return false }
@@ -339,7 +339,7 @@ priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: engine.D
 }
 
 /// A plain cell on the way with nothing on it yet, or NOWHERE.
-priv fn plain_one(b: Board, d: Draft, mut dice: engine.Dice) -> u64 {
+priv fn plain_one(b: Board, d: Draft, mut dice: retro.Dice) -> u64 {
     if d.count == 0 { return NOWHERE }
     for _ in 0u32..12 {
         let at = d.free[dice.roll(d.count)]
@@ -348,7 +348,7 @@ priv fn plain_one(b: Board, d: Draft, mut dice: engine.Dice) -> u64 {
     NOWHERE
 }
 
-priv fn try_board(mut b: Board, plan: Plan, mut dice: engine.Dice) -> bool {
+priv fn try_board(mut b: Board, plan: Plan, mut dice: retro.Dice) -> bool {
     b = Board { cols: plan.cols, rows: plan.rows, turtles: plan.turtles, berries: plan.berries }
     let d = Draft {}
     for who in 0..plan.turtles {

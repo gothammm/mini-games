@@ -1,5 +1,5 @@
 /// The road: where it goes, the fastest line round it, and how fast that line can be driven.
-namespace slip
+namespace slipstream
 
 pub const SAMPLES: u64 = 1024
 /// From the middle of the road to its edge, and to the wall.
@@ -52,10 +52,10 @@ pub struct Spot {
 }
 
 /// The point `across` metres to the right of the middle, `lift` metres above the ground.
-pub fn Sample.beside(s: Sample, across: f32, lift: f32) -> engine.Vec3 {
+pub fn Sample.beside(s: Sample, across: f32, lift: f32) -> geo.Vec3 {
     let x = s.x - s.dz * across
     let z = s.z + s.dx * across
-    engine.vec(x, lift, z)
+    geo.vec3(x, lift, z)
 }
 
 pub fn Track.at(track: Track, along: f32) -> Sample {

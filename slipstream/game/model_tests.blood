@@ -1,7 +1,7 @@
-namespace slip
+namespace slipstream
 
 /// The furthest a model reaches back, forward, up and to the right.
-priv fn reach(mesh: engine.Mesh) -> (f32, f32, f32, f32) {
+priv fn reach(mesh: retro.Mesh) -> (f32, f32, f32, f32) {
     let out: (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0)
     for face in mesh.faces {
         for p in [face.a, face.b, face.c, face.d] {

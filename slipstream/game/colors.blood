@@ -1,5 +1,5 @@
 /// The palette. Each circuit recolours the same pictures, as games of the time did.
-namespace slip
+namespace slipstream
 
 pub const GREY: u8 = 0
 pub const ROAD: u8 = 1
@@ -68,7 +68,7 @@ pub fn paint_palette(circuit: u32, mut out: [u8]) {
         for level in 0u8..4 {
             let k = 0.40 + 0.20 * level.to_f32()
             // Shadows lean towards blue.
-            set(mut out, engine.shade(ramp, level), (color.0 * k, color.1 * k, std.f32.min(color.2 * k + (1.0 - k) * 16.0, 255.0)))
+            set(mut out, retro.shade(ramp, level), (color.0 * k, color.1 * k, std.f32.min(color.2 * k + (1.0 - k) * 16.0, 255.0)))
         }
     }
     let high: (f32, f32, f32) = match circuit { 0 => (38.0, 104.0, 206.0), 1 => (92.0, 140.0, 190.0), _ => (10.0, 8.0, 40.0) }

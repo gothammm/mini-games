@@ -40,14 +40,14 @@ pub struct Isle {
 }
 
 /// Dice that always fall the same way for the same three numbers.
-pub fn dice_for(luck: u32, number: u32, what: u32) -> engine.Dice {
-    let d = engine.dice(luck ^ (number % 100000 * 7919 + what * 104729) << 1)
+pub fn dice_for(luck: u32, number: u32, what: u32) -> retro.Dice {
+    let d = retro.dice(luck ^ (number % 100000 * 7919 + what * 104729) << 1)
     for _ in 0u32..8 { d.roll(2) }
     d
 }
 
 /// From 0 to 1.
-priv fn chance(mut d: engine.Dice) -> f32 {
+priv fn chance(mut d: retro.Dice) -> f32 {
     d.roll(1000).to_f32() / 1000.0
 }
 

@@ -1,24 +1,24 @@
 /// The noises things make.
 namespace picnic
 
-priv fn note(mut b: engine.Band, n: i32, length: f32, loud: f32, wait: f32) {
-    b.play(engine.PLUCK, engine.pitch(n), engine.pitch(n), length, loud, wait)
+priv fn note(mut b: retro.Band, n: i32, length: f32, loud: f32, wait: f32) {
+    b.play(retro.PLUCK, retro.pitch(n), retro.pitch(n), length, loud, wait)
 }
 
-pub fn say_pop(mut b: engine.Band) {
-    b.play(engine.ROUND, 380.0, 820.0, 0.09, 0.22)
+pub fn say_pop(mut b: retro.Band) {
+    b.play(retro.ROUND, 380.0, 820.0, 0.09, 0.22)
 }
 
-pub fn say_crunch(mut b: engine.Band) {
+pub fn say_crunch(mut b: retro.Band) {
     for k in 0u32..3 {
         let wait = k.to_f32() * 0.17
-        b.play(engine.HISS, 2600.0, 900.0, 0.09, 0.30, wait)
-        b.play(engine.ROUND, 210.0, 120.0, 0.08, 0.25, wait)
+        b.play(retro.HISS, 2600.0, 900.0, 0.09, 0.30, wait)
+        b.play(retro.ROUND, 210.0, 120.0, 0.08, 0.25, wait)
     }
 }
 
 /// One note higher for every bite, up a scale.
-pub fn say_number(mut b: engine.Band, n: u32) {
+pub fn say_number(mut b: retro.Band, n: u32) {
     let scale: [i32; 10] = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76]
     let at = scale[std.num.clamp(n, 1, 10).to_u64() - 1] + 12
     note(mut b, at, 0.9, 0.26, 0.05)
@@ -26,7 +26,7 @@ pub fn say_number(mut b: engine.Band, n: u32) {
 }
 
 /// Counts up to `n`, a note every `beat` seconds.
-pub fn say_count(mut b: engine.Band, n: u32, beat: f32) {
+pub fn say_count(mut b: retro.Band, n: u32, beat: f32) {
     let scale: [i32; 10] = [72, 74, 76, 77, 79, 81, 83, 84, 86, 88]
     for k in 0..n {
         // After ten it starts the scale again.
@@ -35,26 +35,26 @@ pub fn say_count(mut b: engine.Band, n: u32, beat: f32) {
 }
 
 /// "Uh-uh", kindly.
-pub fn say_no(mut b: engine.Band) {
-    b.play(engine.ROUND, 300.0, 340.0, 0.16, 0.22)
-    b.play(engine.ROUND, 270.0, 240.0, 0.22, 0.22, 0.22)
+pub fn say_no(mut b: retro.Band) {
+    b.play(retro.ROUND, 300.0, 340.0, 0.16, 0.22)
+    b.play(retro.ROUND, 270.0, 240.0, 0.22, 0.22, 0.22)
 }
 
-pub fn say_giggle(mut b: engine.Band) {
+pub fn say_giggle(mut b: retro.Band) {
     for k in 0u32..5 {
         let high = 520.0 + 70.0 * (k % 2).to_f32() - 18.0 * k.to_f32()
-        b.play(engine.ROUND, high, high * 1.35, 0.09, 0.20, k.to_f32() * 0.12)
+        b.play(retro.ROUND, high, high * 1.35, 0.09, 0.20, k.to_f32() * 0.12)
     }
 }
 
-pub fn say_yay(mut b: engine.Band, wait: f32) {
+pub fn say_yay(mut b: retro.Band, wait: f32) {
     for k in 0u64..4 {
         let tune: [i32; 4] = [72, 76, 79, 84]
         note(mut b, tune[k], 0.7, 0.18, wait + k.to_f32() * 0.11)
     }
 }
 
-pub fn say_fanfare(mut b: engine.Band, wait: f32) {
+pub fn say_fanfare(mut b: retro.Band, wait: f32) {
     let tune: [i32; 8] = [72, 72, 76, 79, 76, 79, 84, 88]
     for k in 0u64..8 {
         note(mut b, tune[k], 0.8, 0.17, wait + k.to_f32() * 0.15)
@@ -62,15 +62,15 @@ pub fn say_fanfare(mut b: engine.Band, wait: f32) {
 }
 
 /// A round, wobbling burp.
-pub fn say_burp(mut b: engine.Band) {
+pub fn say_burp(mut b: retro.Band) {
     for k in 0u32..7 {
         let low = 96.0 - 5.0 * k.to_f32()
-        b.play(engine.BUZZ, low * 1.2, low, 0.10, 0.42, k.to_f32() * 0.075)
+        b.play(retro.BUZZ, low * 1.2, low, 0.10, 0.42, k.to_f32() * 0.075)
     }
 }
 
 /// An empty tummy.
-pub fn say_rumble(mut b: engine.Band) {
-    b.play(engine.BUZZ, 58.0, 84.0, 0.35, 0.20)
-    b.play(engine.BUZZ, 84.0, 52.0, 0.45, 0.20, 0.33)
+pub fn say_rumble(mut b: retro.Band) {
+    b.play(retro.BUZZ, 58.0, 84.0, 0.35, 0.20)
+    b.play(retro.BUZZ, 84.0, 52.0, 0.45, 0.20, 0.33)
 }

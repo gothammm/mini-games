@@ -1,5 +1,5 @@
 /// Pictures of the race: the world from any camera, and the readouts over it.
-namespace slip
+namespace slipstream
 
 pub const COCKPIT: u32 = 0
 pub const BEHIND: u32 = 1
@@ -10,7 +10,7 @@ const SEE: f32 = 260.0
 const SLOW: f32 = 42.0
 
 /// Paints the race as the player sees it.
-pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
+pub fn paint_race(race: Race, view: u32, mut s: retro.Screen) {
     let car = race.cars[PLAYER]
     // A gear change nods the view forward a little.
     let nod = std.f32.round(car.shifting / SHIFT * 2.0)
@@ -19,15 +19,15 @@ pub fn paint_race(race: Race, view: u32, mut s: engine.Screen) {
     if view == COCKPIT {
         let cos = std.f32.cos(car.heading)
         let sin = std.f32.sin(car.heading)
-        let eye = engine.Camera {
-            at: engine.vec(car.x - cos * 0.25, 1.02 + shake(car), car.z - sin * 0.25)
+        let eye = retro.Camera {
+            at: geo.vec3(car.x - cos * 0.25, 1.02 + shake(car), car.z - sin * 0.25)
             heading: car.heading, focal: 172.0 * grain, horizon: (80.0 + jolt) * grain, right: s.width, bottom: s.height
         }
         paint_world(race, eye, true, mut s)
         paint_cockpit(race, car, mut s)
     } else {
-        paint_world(race, engine.Camera {
-            at: engine.vec(car.x - std.f32.cos(race.chase) * 9.2, 3.3 + shake(car), car.z - std.f32.sin(race.chase) * 9.2)
+        paint_world(race, retro.Camera {
+            at: geo.vec3(car.x - std.f32.cos(race.chase) * 9.2, 3.3 + shake(car), car.z - std.f32.sin(race.chase) * 9.2)
             heading: race.chase, focal: 192.0 * grain, horizon: (78.0 + jolt) * grain, right: s.width, bottom: s.height
         }, false, mut s)
     }
@@ -44,14 +44,14 @@ pub fn judder(car: Car) -> f32 {
     if car.ridges { std.f32.sin(car.roll * 5.0) * std.f32.min(std.f32.abs(car.speed()) / 25.0, 1.0) } else { 0.0 }
 }
 
-pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.Screen) {
+pub fn paint_world(race: Race, cam: retro.Camera, inside: bool, mut s: retro.Screen) {
     paint_sky(race.circuit, cam, mut s)
     paint_ground(race.circuit, cam, mut s)
     s.forget_depth(cam)
     let seen: Vec<u64> = []
     for i in 0..SAMPLES {
         let p = race.track.samples[i]
-        let at = cam.sees(engine.vec(p.x, 0.0, p.z))
+        let at = cam.sees(geo.vec3(p.x, 0.0, p.z))
         if at.x > -25.0 && at.x < SEE && cam.covers(at, 25.0) {
             seen.push(i)
         }
@@ -60,14 +60,14 @@ pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.S
     paint_roadside(race, cam, seen, mut s)
     let start = race.track.samples[0]
     if seen.contains(0) {
-        s.model(cam, gantry_mesh(race.lights()), engine.vec(start.x, 0.0, start.z), std.f32.atan2(start.dz, start.dx))
+        s.model(cam, gantry_mesh(race.lights()), geo.vec3(start.x, 0.0, start.z), std.f32.atan2(start.dz, start.dx))
     }
     for i in 0..CARS {
         let car = race.cars[i]
-        let at = cam.sees(engine.vec(car.x, 0.0, car.z))
+        let at = cam.sees(geo.vec3(car.x, 0.0, car.z))
         if !(inside && i == PLAYER) && at.x > -4.0 && at.x < 200.0 && cam.covers(at, 5.0) {
             paint_shadow(car, cam, mut s)
-            s.model(cam, car_mesh(car, i.to_u8(), at.x), engine.vec(car.x, 0.0, car.z), car.heading)
+            s.model(cam, car_mesh(car, i.to_u8(), at.x), geo.vec3(car.x, 0.0, car.z), car.heading)
         }
     }
     paint_sparks(race, cam, mut s)
@@ -75,7 +75,7 @@ pub fn paint_world(race: Race, cam: engine.Camera, inside: bool, mut s: engine.S
 
 // ── The world ──
 
-priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
+priv fn paint_sky(circuit: u32, cam: retro.Camera, mut s: retro.Screen) {
     let horizon = cam.horizon.to_i32()
     let tall = (horizon - cam.top).to_f32()
     let middle = (cam.left + cam.right).to_f32() * 0.5
@@ -91,18 +91,18 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
         let angle = std.f32.rem_euclid(cam.heading + if cam.mirror { -turn } else { turn }, std.f32.TAU)
         // Whole numbers of waves, so the skyline joins up all the way round.
         let far = if circuit == CITY {
-            10.0 + 34.0 * engine.scatter((angle * 14.0).to_u64()) * engine.scatter((angle * 3.0).to_u64() + 50)
+            10.0 + 34.0 * retro.scatter((angle * 14.0).to_u64()) * retro.scatter((angle * 3.0).to_u64() + 50)
         } else {
             17.0 + 7.0 * std.f32.sin(angle * 5.0) + 4.0 * std.f32.sin(angle * 13.0 + 1.0) + 2.0 * std.f32.sin(angle * 31.0)
         }
         let hill = if circuit == CITY {
-            5.0 + 16.0 * engine.scatter((angle * 22.0).to_u64() + 900)
+            5.0 + 16.0 * retro.scatter((angle * 22.0).to_u64() + 900)
         } else if circuit == FOREST {
             9.0 + 3.0 * std.f32.sin(angle * 9.0) + 3.0 * std.f32.abs(std.f32.sin(angle * 90.0))
         } else {
             6.0 + 4.0 * std.f32.sin(angle * 7.0 + 2.0) + 1.5 * std.f32.sin(angle * 23.0)
         }
-        let sun_x = engine.angle_between(5.6, angle) * 200.0
+        let sun_x = geo.angle_between(5.6, angle) * 200.0
         let drift = (std.f32.sin(angle * 6.0), std.f32.cos(angle * 6.0), std.f32.sin(angle * 17.0) * 0.5)
         for y in cam.top..horizon {
             let up = (horizon - y).to_f32() / scale
@@ -115,21 +115,21 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
             if sun_x * sun_x + sun_y * sun_y < 120.0 {
                 color = SUNLIGHT
             } else if circuit == CITY {
-                if up > 46.0 && engine.scatter((angle * 300.0).to_u64() * 251 + up.to_u64()) > 0.996 {
+                if up > 46.0 && retro.scatter((angle * 300.0).to_u64() * 251 + up.to_u64()) > 0.996 {
                     color = SUNLIGHT
                 }
             } else {
                 let high = rise[(y - cam.top).to_u64()]
                 let cloud = drift.0 * high.1 + drift.1 * high.0 + drift.2 + high.2
                 if cloud > 1.55 {
-                    color = engine.shade(WHITE, if cloud > 1.75 { 3 } else { 2 })
+                    color = retro.shade(WHITE, if cloud > 1.75 { 3 } else { 2 })
                 }
             }
             if up <= hill {
-                color = engine.shade(HILL, if up > hill - 1.5 { 3 } else { 2 })
+                color = retro.shade(HILL, if up > hill - 1.5 { 3 } else { 2 })
                 if circuit == CITY && window(angle * 88.0, up, 7) { color = CYAN }
             } else if up <= far {
-                color = engine.shade(FAR, if up > far - 2.0 { 3 } else { 2 })
+                color = retro.shade(FAR, if up > far - 2.0 { 3 } else { 2 })
                 if circuit == CITY && window(angle * 70.0, up, 3) { color = LIT }
             }
             s.pixels[(y * s.width + x).to_u64()] = color
@@ -140,16 +140,16 @@ priv fn paint_sky(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
 /// Whether a lit window is here on a distant building.
 priv fn window(across: f32, up: f32, salt: u64) -> bool {
     let row = (up / 3.0).to_u64()
-    up - row.to_f32() * 3.0 > 1.5 && across - std.f32.floor(across) > 0.4 && engine.scatter(across.to_u64() * 67 + row * 13 + salt) > 0.72
+    up - row.to_f32() * 3.0 > 1.5 && across - std.f32.floor(across) > 0.4 && retro.scatter(across.to_u64() * 67 + row * 13 + salt) > 0.72
 }
 
 /// Mown stripes give the ground some speed.
-priv fn paint_ground(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
+priv fn paint_ground(circuit: u32, cam: retro.Camera, mut s: retro.Screen) {
     let cos = std.f32.cos(cam.heading)
     let sin = std.f32.sin(cam.heading)
     let middle = (cam.left + cam.right).to_f32() * 0.5
-    let light = engine.shade(GRASS, 3)
-    let dark = engine.shade(GRASS, 2)
+    let light = retro.shade(GRASS, 3)
+    let dark = retro.shade(GRASS, 2)
     let size: f32 = if circuit == CITY { 7.0 } else { 14.0 }
     for y in cam.horizon.to_i32()..cam.bottom {
         let far = cam.focal * cam.at.y / (y.to_f32() + 0.5 - cam.horizon)
@@ -168,14 +168,14 @@ priv fn paint_ground(circuit: u32, cam: engine.Camera, mut s: engine.Screen) {
 }
 
 /// Paints a stretch of ground between samples `i` and `i + 1`, from `from` to `to` metres across.
-priv fn strip(track: Track, cam: engine.Camera, i: u64, from: f32, to: f32, color: u8, mut s: engine.Screen) {
+priv fn strip(track: Track, cam: retro.Camera, i: u64, from: f32, to: f32, color: u8, mut s: retro.Screen) {
     let a = track.samples[i]
     let b = track.samples[(i + 1) % SAMPLES]
     s.face(cam, [a.beside(from, 0.0), b.beside(from, 0.0), b.beside(to, 0.0), a.beside(to, 0.0)], color, false)
 }
 
 /// Paints beside both edges of the road, `near` to `far` shares of `wide` metres across.
-priv fn border(track: Track, cam: engine.Camera, i: u64, near: f32, far: f32, wide: f32, color: u8, mut s: engine.Screen) {
+priv fn border(track: Track, cam: retro.Camera, i: u64, near: f32, far: f32, wide: f32, color: u8, mut s: retro.Screen) {
     if near == 0.0 && far == 0.0 {
         return
     }
@@ -187,22 +187,22 @@ priv fn border(track: Track, cam: engine.Camera, i: u64, near: f32, far: f32, wi
     }
 }
 
-priv fn paint_road(track: Track, cam: engine.Camera, seen: Vec<u64>, mut s: engine.Screen) {
+priv fn paint_road(track: Track, cam: retro.Camera, seen: Vec<u64>, mut s: retro.Screen) {
     let edge = HALF_ROAD
     for i in seen {
-        let sand = engine.shade(GRAVEL, if i / 3 % 2 == 0 { 3 } else { 2 })
+        let sand = retro.shade(GRAVEL, if i / 3 % 2 == 0 { 3 } else { 2 })
         border(track, cam, i, track.samples[i].gravel, track.samples[(i + 1) % SAMPLES].gravel, WALL - edge, sand, mut s)
     }
     for i in seen {
-        let color = engine.shade(if i % 2 == 0 { RED } else { WHITE }, 3)
+        let color = retro.shade(if i % 2 == 0 { RED } else { WHITE }, 3)
         border(track, cam, i, track.samples[i].kerb, track.samples[(i + 1) % SAMPLES].kerb, KERB, color, mut s)
-        strip(track, cam, i, -edge, edge, engine.shade(ROAD, if i / 4 % 2 == 0 { 2 } else { 1 }), mut s)
+        strip(track, cam, i, -edge, edge, retro.shade(ROAD, if i / 4 % 2 == 0 { 2 } else { 1 }), mut s)
     }
-    let white = engine.shade(WHITE, 3)
+    let white = retro.shade(WHITE, 3)
     for i in seen {
         // The edges change colour on the way to a corner: yellow, or red for a slow one.
         let warns = std.f32.abs(track.samples[i].warns)
-        let color = if warns == 0.0 { white } else { engine.shade(if warns < SLOW { RED } else { YELLOW }, 3) }
+        let color = if warns == 0.0 { white } else { retro.shade(if warns < SLOW { RED } else { YELLOW }, 3) }
         let wide: f32 = if warns == 0.0 { 0.35 } else { 0.7 }
         strip(track, cam, i, -edge + 0.1, -edge + 0.1 + wide, color, mut s)
         strip(track, cam, i, edge - 0.1 - wide, edge - 0.1, color, mut s)
@@ -216,26 +216,26 @@ priv fn paint_road(track: Track, cam: engine.Camera, seen: Vec<u64>, mut s: engi
 }
 
 /// The checkered line, and a box for each car on the grid.
-priv fn paint_start(track: Track, cam: engine.Camera, mut s: engine.Screen) {
+priv fn paint_start(track: Track, cam: retro.Camera, mut s: retro.Screen) {
     let p = track.samples[0]
     for row in 0u64..2 {
         for col in 0u64..14 {
             let x = row.to_f32() * 0.8
             let z = col.to_f32() - 7.0
-            let color = if (row + col) % 2 == 0 { engine.shade(WHITE, 3) } else { BLACK }
+            let color = if (row + col) % 2 == 0 { retro.shade(WHITE, 3) } else { BLACK }
             s.face(cam, patch(p.x, p.z, p.dx, p.dz, x, x + 0.8, z, z + 1.0), color, false)
         }
     }
 }
 
-priv fn paint_roadside(race: Race, cam: engine.Camera, seen: Vec<u64>, mut s: engine.Screen) {
+priv fn paint_roadside(race: Race, cam: retro.Camera, seen: Vec<u64>, mut s: retro.Screen) {
     let circuit = race.circuit
     for i in seen {
         let a = race.track.samples[i]
         let b = race.track.samples[(i + 1) % SAMPLES]
         let ramp = if i / 3 % 4 == 0 { RED } else if circuit == CITY && i / 3 % 4 == 2 { YELLOW } else { WALLS }
         for side in [-WALL, WALL] {
-            let color = engine.shade(ramp, if side < 0.0 { 2 } else { 3 })
+            let color = retro.shade(ramp, if side < 0.0 { 2 } else { 3 })
             s.face(cam, [a.beside(side, 0.0), a.beside(side, 0.95), b.beside(side, 0.95), b.beside(side, 0.0)], color, true)
         }
         // Arrows on the outside of tight corners. A mirror would only show their backs.
@@ -255,15 +255,15 @@ priv fn paint_roadside(race: Race, cam: engine.Camera, seen: Vec<u64>, mut s: en
         if on_straight && i % 6 == 0 {
             s.sprite(cam, STAND, a.beside(27.0, 0.0), 9.0, ink)
         } else if i % 3 == 0 {
-            let chance = engine.scatter(i * 3 + circuit.to_u64() * 7919)
-            let away = 23.0 + 24.0 * engine.scatter(i * 5 + 11)
+            let chance = retro.scatter(i * 3 + circuit.to_u64() * 7919)
+            let away = 23.0 + 24.0 * retro.scatter(i * 5 + 11)
             let at = a.beside(if i / 3 % 2 == 0 { -away } else { away }, 0.0)
             plant(circuit, chance, at, cam, mut s)
         }
     }
 }
 
-priv fn countdown(arrows: u32, right: bool, at: engine.Vec3, cam: engine.Camera, mut s: engine.Screen) {
+priv fn countdown(arrows: u32, right: bool, at: geo.Vec3, cam: retro.Camera, mut s: retro.Screen) {
     let tall: f32 = 2.9
     if right {
         match arrows {
@@ -280,7 +280,7 @@ priv fn countdown(arrows: u32, right: bool, at: engine.Vec3, cam: engine.Camera,
     }
 }
 
-priv fn plant(circuit: u32, chance: f32, at: engine.Vec3, cam: engine.Camera, mut s: engine.Screen) {
+priv fn plant(circuit: u32, chance: f32, at: geo.Vec3, cam: retro.Camera, mut s: retro.Screen) {
     if circuit == COAST {
         if chance < 0.55 { s.sprite(cam, PALM, at, 8.0 + chance * 4.0, ink) } else if chance < 0.85 { s.sprite(cam, BUSH, at, 2.2, ink) }
     } else if circuit == FOREST {
@@ -290,18 +290,18 @@ priv fn plant(circuit: u32, chance: f32, at: engine.Vec3, cam: engine.Camera, mu
     }
 }
 
-priv fn paint_shadow(car: Car, cam: engine.Camera, mut s: engine.Screen) {
+priv fn paint_shadow(car: Car, cam: retro.Camera, mut s: retro.Screen) {
     let spot = patch(car.x, car.z, std.f32.cos(car.heading), std.f32.sin(car.heading), -2.4, 2.4, -1.05, 1.2)
-    s.face(cam, spot, engine.shade(ROAD, 0), false)
+    s.face(cam, spot, retro.shade(ROAD, 0), false)
 }
 
 /// A rectangle on the ground, measured ahead and to the right of a point that faces (dx, dz).
-priv fn patch(x: f32, z: f32, dx: f32, dz: f32, back: f32, front: f32, left: f32, right: f32) -> [engine.Vec3; 4] {
+priv fn patch(x: f32, z: f32, dx: f32, dz: f32, back: f32, front: f32, left: f32, right: f32) -> [geo.Vec3; 4] {
     [
-        engine.vec(x + dx * back - dz * left, 0.0, z + dz * back + dx * left),
-        engine.vec(x + dx * front - dz * left, 0.0, z + dz * front + dx * left),
-        engine.vec(x + dx * front - dz * right, 0.0, z + dz * front + dx * right),
-        engine.vec(x + dx * back - dz * right, 0.0, z + dz * back + dx * right),
+        geo.vec3(x + dx * back - dz * left, 0.0, z + dz * back + dx * left),
+        geo.vec3(x + dx * front - dz * left, 0.0, z + dz * front + dx * left),
+        geo.vec3(x + dx * front - dz * right, 0.0, z + dz * front + dx * right),
+        geo.vec3(x + dx * back - dz * right, 0.0, z + dz * back + dx * right),
     ]
 }
 
@@ -314,7 +314,7 @@ pub fn gear(car: Car) -> str {
 }
 
 /// A thin bar, filled from the left.
-priv fn meter(x: i32, y: i32, value: f32, color: u8, mut s: engine.Screen) {
+priv fn meter(x: i32, y: i32, value: f32, color: u8, mut s: retro.Screen) {
     s.rect(x, y, 88, 3, BLACK)
     s.rect(x + 1, y + 1, (value * 86.0).to_i32(), 1, color)
 }
@@ -336,9 +336,9 @@ priv fn digits(n: u64, width: u64) -> str {
 }
 
 /// A dark plate that keeps the readouts legible over any scenery.
-priv fn plate(x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+priv fn plate(x: i32, y: i32, w: i32, h: i32, mut s: retro.Screen) {
     s.rect(x, y, w, h, PANEL)
-    s.frame(x, y, w, h, engine.shade(METAL, 0))
+    s.frame(x, y, w, h, retro.shade(METAL, 0))
 }
 
 /// Where the readouts can go. Shares of the screen's height that buttons take in the top corners.
@@ -352,11 +352,11 @@ pub struct Layout {
     pub small: u32 = 0
 }
 
-pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = Layout {}) {
+pub fn paint_hud(race: Race, view: u32, mut s: retro.Screen, layout: Layout = Layout {}) {
     let touch = layout.right > 0.0
     let car = race.cars[PLAYER]
-    let white = engine.shade(WHITE, 3)
-    let yellow = engine.shade(YELLOW, 3)
+    let white = retro.shade(WHITE, 3)
+    let yellow = retro.shade(YELLOW, 3)
     // Readouts go to the corners of a wide screen, small where there is room to read them.
     s.zoom(if layout.small == 1 { std.num.max(s.grain - 1, 1) } else { s.grain })
     let tall = (s.height / s.unit).to_f32()
@@ -375,7 +375,7 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = L
         s.label(108, d + 34, "BEST ${clock_text(car.best_lap)}", yellow, BLACK, 1)
     }
     if car.penalty > 0.0 {
-        s.label(l + 6, d + 44, "PEN +${car.penalty.to_u32()}S", engine.shade(RED, 3), BLACK, 1)
+        s.label(l + 6, d + 44, "PEN +${car.penalty.to_u32()}S", retro.shade(RED, 3), BLACK, 1)
     }
     if view == BEHIND {
         // One line below the car, on a see-through patch, so that the road stays in view.
@@ -383,10 +383,10 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = L
         let y = s.height / s.unit - 24
         s.veil(112, y - 3, 96, 27, BLACK)
         s.label(116, y, gear(car), if car.shifting > 0.0 { white } else { yellow }, BLACK, 2)
-        s.label(180 - engine.text_width(speed, 2), y, speed, white, BLACK, 2)
+        s.label(180 - retro.text_width(speed, 2), y, speed, white, BLACK, 2)
         s.label(185, y + 7, "KMH", white, BLACK, 1)
-        meter(116, y + 16, car.revs, if car.revs > 0.93 { engine.shade(RED, 3) } else { yellow }, mut s)
-        meter(116, y + 20, car.energy, if car.energy > 0.25 { CYAN } else { engine.shade(RED, 3) }, mut s)
+        meter(116, y + 16, car.revs, if car.revs > 0.93 { retro.shade(RED, 3) } else { yellow }, mut s)
+        meter(116, y + 20, car.energy, if car.energy > 0.25 { CYAN } else { retro.shade(RED, 3) }, mut s)
     }
     paint_map(race.track, r + 250, d + 6, 62, 50, mut s)
     for k in 0..CARS {
@@ -394,7 +394,7 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = L
         let i = CARS - 1 - k
         let dot = on_map(race.track, race.cars[i].x, race.cars[i].z, r + 250, d + 6, 62, 50)
         let size = if i == PLAYER { 4 } else { 3 }
-        s.rect(dot.0 - 1, dot.1 - 1, size, size, if i == PLAYER { yellow } else { engine.shade(TEAM + i.to_u8(), 3) })
+        s.rect(dot.0 - 1, dot.1 - 1, size, size, if i == PLAYER { yellow } else { retro.shade(TEAM + i.to_u8(), 3) })
     }
     s.zoom(s.grain)
     paint_lights(race, touch, mut s)
@@ -410,26 +410,26 @@ pub fn paint_hud(race: Race, view: u32, mut s: engine.Screen, layout: Layout = L
             _ => "GO!"
         }
         s.band(56, 26, PANEL)
-        s.band(56, 1, if bad { engine.shade(RED, 3) } else { yellow })
-        s.band(81, 1, if bad { engine.shade(RED, 3) } else { yellow })
-        s.title(160, 62, words, if bad { engine.shade(RED, 3) } else { yellow }, BLACK, 2)
+        s.band(56, 1, if bad { retro.shade(RED, 3) } else { yellow })
+        s.band(81, 1, if bad { retro.shade(RED, 3) } else { yellow })
+        s.title(160, 62, words, if bad { retro.shade(RED, 3) } else { yellow }, BLACK, 2)
     }
 }
 
-priv fn paint_lights(race: Race, touch: bool, mut s: engine.Screen) {
+priv fn paint_lights(race: Race, touch: bool, mut s: retro.Screen) {
     if race.clock >= 0.0 {
         return
     }
     // The controls, while there is time to read them.
     s.rect(54, 88, 212, 13, PANEL)
-    s.title(160, 91, if touch { "WAIT FOR THE LIGHTS TO GO OUT" } else { "W GO   A D STEER   SPACE BRAKE" }, engine.shade(WHITE, 3), BLACK, 1)
+    s.title(160, 91, if touch { "WAIT FOR THE LIGHTS TO GO OUT" } else { "W GO   A D STEER   SPACE BRAKE" }, retro.shade(WHITE, 3), BLACK, 1)
     s.rect(104, 58, 112, 24, BLACK)
-    s.frame(104, 58, 112, 24, engine.shade(METAL, 1))
+    s.frame(104, 58, 112, 24, retro.shade(METAL, 1))
     for i in 0i32..5 {
         let on = i.to_u32() < race.lights()
-        s.disc(118 + i * 21, 70, 8, engine.shade(RED, if on { 3 } else { 0 }))
+        s.disc(118 + i * 21, 70, 8, retro.shade(RED, if on { 3 } else { 0 }))
         if on {
-            s.disc(116 + i * 21, 67, 2, engine.shade(WHITE, 3))
+            s.disc(116 + i * 21, 67, 2, retro.shade(WHITE, 3))
         }
     }
 }
@@ -455,7 +455,7 @@ priv fn bounds(track: Track) -> (f32, f32, f32, f32) {
     out
 }
 
-pub fn paint_map(track: Track, x: i32, y: i32, w: i32, h: i32, mut s: engine.Screen) {
+pub fn paint_map(track: Track, x: i32, y: i32, w: i32, h: i32, mut s: retro.Screen) {
     let thick: i32 = if w > 100 { 3 } else { 1 }
     let step: u64 = if w > 100 { 2 } else { 8 }
     for pass in 0i32..2 {
@@ -466,11 +466,11 @@ pub fn paint_map(track: Track, x: i32, y: i32, w: i32, h: i32, mut s: engine.Scr
             let b = on_map(track, q.x, q.z, x, y, w, h)
             for d in 0..thick {
                 let off = d + 1 - pass
-                s.line((a.0 + off).to_f32(), (a.1 + off).to_f32(), (b.0 + off).to_f32(), (b.1 + off).to_f32(), if pass == 0 { BLACK } else { engine.shade(WHITE, 3) })
+                s.line((a.0 + off).to_f32(), (a.1 + off).to_f32(), (b.0 + off).to_f32(), (b.1 + off).to_f32(), if pass == 0 { BLACK } else { retro.shade(WHITE, 3) })
             }
         }
     }
     let line = track.samples[0]
     let at = on_map(track, line.x, line.z, x, y, w, h)
-    s.rect(at.0, at.1 - 2, thick, 5 + thick, engine.shade(RED, 3))
+    s.rect(at.0, at.1 - 2, thick, 5 + thick, retro.shade(RED, 3))
 }

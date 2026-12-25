@@ -62,7 +62,7 @@ test "two steps that cancel out lead back, in even and odd rows" {
 }
 
 test "every board can be solved, is not solved yet, and has what its level promises" {
-    let dice = engine.dice(5)
+    let dice = retro.dice(5)
     for round in 0u32..1900 {
         let level = round % (HARDEST + 1)
         let b = make_board(level, mut dice)
@@ -93,7 +93,7 @@ test "every board can be solved, is not solved yet, and has what its level promi
 }
 
 test "the hand's advice always ends at home" {
-    let dice = engine.dice(77)
+    let dice = retro.dice(77)
     for round in 0u32..380 {
         let b = make_board(round % (HARDEST + 1), mut dice)
         let taps: u32 = 0
@@ -235,13 +235,13 @@ test "tiles are big enough for a finger and nothing overlaps, in every shape of 
 }
 
 test "every screen can be painted in every shape of window, and leaves nothing behind" {
-    let c = [engine.Canvas {}]
+    let c = [retro.Canvas {}]
     for size in [(422i32, 195i32), (168, 362), (263, 183), (60, 60)] {
         c[0].fit(size.0, size.1)
         for kind in 0..COUNTRIES {
             let g = begun(kind + 2, kind * 3)
             g.land = Country {}
-            let dice = engine.dice(4)
+            let dice = retro.dice(4)
             while g.land.kind != kind { g.land = next_country(1, 0, mut dice) }
             for _ in 0u32..6 { welcome(mut g) }
             for screen in [TITLE, PARTY, BOARD] {

@@ -1,4 +1,4 @@
-namespace slip
+namespace slipstream
 
 priv fn on_grid(mut race: Race, circuit: u32) {
     begin(mut race, circuit, 1, 2, 1)
@@ -243,7 +243,7 @@ test "with hands off, the car keeps straight on" {
         advance(mut race, .Some(Controls { throttle: 0.5 }), 0.0167)
         assert race.cars[PLAYER].steer == 0.0
     }
-    assert std.f32.abs(engine.angle_between(heading, race.cars[PLAYER].heading)) < 0.001
+    assert std.f32.abs(geo.angle_between(heading, race.cars[PLAYER].heading)) < 0.001
 }
 
 test "kerbs reach before each corner and further after it" {

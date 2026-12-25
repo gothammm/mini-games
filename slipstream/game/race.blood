@@ -1,5 +1,5 @@
 /// The rules of a race: lights, laps, places, collisions and penalties.
-namespace slip
+namespace slipstream
 
 pub const PLAYER: u64 = 0
 const TICK: f32 = 1.0 / 120.0
@@ -62,7 +62,7 @@ pub fn begin(mut race: Race, circuit: u32, laps: u32, level: u32, luck: u64) {
     }
     race.circuit = circuit
     race.laps = laps
-    race.lights_from = -(6.0 + engine.scatter(luck) * 1.6)
+    race.lights_from = -(6.0 + retro.scatter(luck) * 1.6)
     race.clock = race.lights_from
     race.spare = 0.0
     race.note = NOTE_NONE
@@ -127,7 +127,7 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
         let mine = i == PLAYER && player.is_some() && car.finished == 0.0
         let controls = if mine {
             player ?? Controls {}
-        } else if race.clock < 0.25 + engine.scatter(i) * 0.2 {
+        } else if race.clock < 0.25 + retro.scatter(i) * 0.2 {
             Controls {}
         } else {
             think(mut car, i, race.cars, race.track, TICK)
@@ -155,7 +155,7 @@ priv fn tick(mut race: Race, player: Option<Controls>) {
     move_sparks(mut race, TICK)
     race.jolt = race.jolt * (1.0 - TICK * 6.0)
     let car = race.cars[PLAYER]
-    race.chase += engine.angle_between(race.chase, car.heading) * std.f32.min(TICK * 9.0, 1.0)
+    race.chase += geo.angle_between(race.chase, car.heading) * std.f32.min(TICK * 9.0, 1.0)
 }
 
 priv fn tell(mut race: Race, note: u32, seconds: f32) {

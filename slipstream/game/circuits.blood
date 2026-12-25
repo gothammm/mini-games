@@ -1,5 +1,5 @@
 /// The three circuits. Each is a closed curve through hand-placed points.
-namespace slip
+namespace slipstream
 
 pub const CIRCUITS: u32 = 3
 pub const COAST: u32 = 0

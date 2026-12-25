@@ -1,5 +1,5 @@
 /// The tune in the menus: lead, chords, bass and drums. It fades out when a race starts.
-namespace slip
+namespace slipstream
 
 /// Seconds for a sixteenth note, at 138 beats a minute.
 const SIXTEENTH: f32 = 0.1086957
@@ -32,17 +32,17 @@ const LEAD: [i32; 128] = [
 @repr(C)
 @derive(Copy)
 pub struct Music {
-    pub beat: engine.Metronome = engine.Metronome {}
-    pub lead: engine.Voice = engine.Voice {}
-    pub chord: engine.Voice = engine.Voice {}
-    pub bass: engine.Voice = engine.Voice {}
-    pub kick: engine.Wave = engine.Wave {}
+    pub beat: retro.Metronome = retro.Metronome {}
+    pub lead: retro.Voice = retro.Voice {}
+    pub chord: retro.Voice = retro.Voice {}
+    pub bass: retro.Voice = retro.Voice {}
+    pub kick: retro.Wave = retro.Wave {}
     /// Seconds since each drum was hit.
     pub kicked: f32 = 9.0
     pub snared: f32 = 9.0
     pub ticked: f32 = 9.0
-    pub noise: engine.Noise = engine.Noise {}
-    pub loud: engine.Follower = engine.Follower {}
+    pub noise: retro.Noise = retro.Noise {}
+    pub loud: retro.Follower = retro.Follower {}
 }
 
 /// Whether this screen has music.
@@ -63,9 +63,9 @@ pub fn Music.next(mut m: Music, on: bool, dt: f32) -> f32 {
     let lead = m.lead.next(0.45, dt) * m.lead.wave.square()
     let chord = m.chord.next(0.09, dt) * m.chord.wave.square()
     let bass = m.bass.next(0.16, dt) * (m.bass.wave.sine() * 1.3 + m.bass.wave.saw() * 0.5)
-    m.kick.step(45.0 + 130.0 * engine.fade(m.kicked, 0.03), dt)
+    m.kick.step(45.0 + 130.0 * retro.fade(m.kicked, 0.03), dt)
     let hiss = m.noise.next()
-    let drums = m.kick.sine() * 0.30 * engine.fade(m.kicked, 0.09) + hiss * (0.13 * engine.fade(m.snared, 0.05) + 0.04 * engine.fade(m.ticked, 0.012))
+    let drums = m.kick.sine() * 0.30 * retro.fade(m.kicked, 0.09) + hiss * (0.13 * retro.fade(m.snared, 0.05) + 0.04 * retro.fade(m.ticked, 0.012))
     m.kicked += dt
     m.snared += dt
     m.ticked += dt

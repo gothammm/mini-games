@@ -11,39 +11,40 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 
 ## Build
 
-You need Blood 0.0.23 and `wasm-ld` (`brew install lld`).
+The games run on [bloodbit](https://github.com/maciej-rosiek/bloodbit), an engine in Blood, which is a Git submodule here. You need Blood 0.0.23, CMake, Node 22, Rust and `wasm-ld` (`brew install lld`).
 
 ```sh
-blood test --release
-sh build.sh
+git clone --recurse-submodules https://github.com/gothammm/mini-games
+cd mini-games
+sh bloodbit/tools/setup.sh   # once
+sh run.sh slipstream         # a game in a window: slipstream, picnic or turtle
+sh test.sh
+sh build.sh                  # the site, in site/
 python3 -m http.server 8080 --bind 127.0.0.1 -d site
 ```
 
-Then open http://127.0.0.1:8080. To build one game, run its own `build.sh`.
+Then open http://127.0.0.1:8080. The browser needs WebGPU: Chrome or Edge, Safari 26, or a new Firefox. A first visit to a game loads about 2 MB.
 
 `sh deploy.sh` tests and builds everything, then publishes `site/` to GitHub Pages.
 
 ## The engine
 
-`engine/` is a Blood package that the games share. A game pays only for what it uses, because the compiler leaves the rest out.
+Each game is a `bloodbit.Game` in its `play.blood`, and uses two of the engine's optional packages:
 
-| Files | What they give a game |
+| Package | What it gives a game |
 |---|---|
-| `screen`, `mesh`, `math`, `text` | a 3D world in 256 colours: camera, models, sprites, text |
-| `canvas`, `letters` | shaded 2D shapes that become outlined characters, at any size and tilt, and thick hexagons for boards |
-| `sound`, `music`, `band` | waves, noise, beeps, tunes, and many notes at once |
-| `input`, `finger` | buttons, tap areas, and one finger that drags |
-| `web/sound.js` | plays a game's samples in the page, and starts afresh after a trip to another app |
-| `dice` | chance that can be repeated, and smooth movement |
+| [`retro`](https://github.com/maciej-rosiek/bloodbit/blob/main/docs/retro.md) | a 3D world in 256 colours, outlined characters drawn from shapes, waves, notes and tunes |
+| [`pixel`](https://github.com/maciej-rosiek/bloodbit/blob/main/docs/pixel.md) | the picture on the window, sharp at any size, and where the finger is on it |
 
-A change to the engine reaches every game, so run all the tests after one.
+To take a newer engine, run `git -C bloodbit pull origin main`, then all the tests, and commit the submodule.
 
 ## Add a game
 
-1. Make a folder with a `game/` package that depends on `../../engine`, with tests, and name it in `workspace.blood`.
-2. Add a `build.sh` that writes a static site to `site/` in that folder, with only relative links.
-3. Add `docs/title.png`, a wide picture of the title screen, and a `README.md`.
-4. Link it from `front/index.html` and from the table above.
+1. Make a folder with a `game/` package, with tests, and name it in `workspace.blood`. Copy the `package.blood` of another game, and give the package its own name.
+2. Put icons, `site.webmanifest` and `head.html` (the title and the like) into `game/web/`. They go onto its page.
+3. Add its name and folder to `build.sh`, and its name to `test.sh` and `run.sh`.
+4. Add `docs/title.png`, a wide picture of the title screen, and a `README.md`.
+5. Link it from `front/index.html` and from the table above.
 
 ## License
 

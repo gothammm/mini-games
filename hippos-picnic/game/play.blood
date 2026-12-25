@@ -1,0 +1,38 @@
+/// The picnic as a game of bloodbit: the window, one finger or the mouse, and the loudspeaker.
+namespace picnic
+
+pub struct Picnic {
+    game: Game
+    canvas: retro.Canvas = retro.Canvas {}
+    picture: pixel.Screen
+    /// Whose scenery is ready.
+    ready: u32 = 0
+}
+
+impl bloodbit.Game for Picnic {
+    fn window() -> bloodbit.Window { bloodbit.Window { title: "Hippo's Picnic" } }
+
+    fn start(mut app: bloodbit.App) -> Picnic { Picnic { game: new_game(app.chance.within(1, 2000000000).to_u32()), picture: pixel.screen(mut app, 320, 180) } }
+
+    fn turn(mut me: Picnic, mut app: bloodbit.App) {
+        let fresh = me.canvas.fill(app)
+        // A tap that is shorter than a turn counts too.
+        let down = app.input.button(.Left) || app.input.clicked(.Left)
+        let at = me.picture.mouse(app)
+        let finger = me.canvas.under(at.x / me.canvas.width.to_f32(), at.y / me.canvas.height.to_f32())
+        step(mut me.game, finger.0, finger.1, down, me.canvas.left, me.canvas.top, std.f32.min(app.seconds, 0.05))
+        let scene = place_of(me.game) + 1
+        if fresh || me.ready != scene {
+            paint_place(mut me.canvas, me.game.luck, scene - 1)
+            me.ready = scene
+        }
+        paint(me.game, mut me.canvas)
+        me.canvas.show(mut me.picture)
+        me.picture.show(mut app)
+        let sound = Vec.filled(app.sounds.wanted(app.seconds), 0.0f32)
+        sing(mut me.game, mut sound, 44100.0)
+        app.sounds.live(sound)
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } { provide { std.Unsafe, bloodbit.Machine } { bloodbit.play<Picnic>() } }

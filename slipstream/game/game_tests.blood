@@ -1,4 +1,4 @@
-namespace slip
+namespace slipstream
 
 /// Presses a key and lets it go.
 priv fn tap(mut game: Game, key: u32) {
@@ -15,23 +15,23 @@ priv fn opened() -> Game {
 test "from the title to the grid: circuit, laps, rivals, then race" {
     let game = opened()
     assert game.screen == TITLE
-    tap(mut game, engine.ENTER)
+    tap(mut game, ENTER)
     assert game.screen == CHOOSE
-    tap(mut game, engine.RIGHT)
+    tap(mut game, RIGHT)
     assert game.circuit == FOREST
-    tap(mut game, engine.LEFT)
-    tap(mut game, engine.LEFT)
+    tap(mut game, LEFT)
+    tap(mut game, LEFT)
     assert game.circuit == CITY
-    tap(mut game, engine.ENTER)
+    tap(mut game, ENTER)
     assert game.screen == SETUP
     // Bots from easy round to hard, and laps from 3 to 5.
-    tap(mut game, engine.DOWN)
-    tap(mut game, engine.LEFT)
-    tap(mut game, engine.DOWN)
-    tap(mut game, engine.RIGHT)
-    tap(mut game, engine.UP)
-    tap(mut game, engine.UP)
-    tap(mut game, engine.ENTER)
+    tap(mut game, DOWN)
+    tap(mut game, LEFT)
+    tap(mut game, DOWN)
+    tap(mut game, RIGHT)
+    tap(mut game, UP)
+    tap(mut game, UP)
+    tap(mut game, ENTER)
     assert game.screen == RACING
     assert game.race.circuit == CITY
     assert game.race.laps == 5
@@ -42,7 +42,7 @@ test "from the title to the grid: circuit, laps, rivals, then race" {
 test "a held key counts once in a menu" {
     let game = opened()
     for _ in 0u64..10 {
-        step(mut game, engine.ENTER, 0.02)
+        step(mut game, ENTER, 0.02)
     }
     assert game.screen == CHOOSE
 }
@@ -60,12 +60,12 @@ test "C switches between first and third person during a race" {
 test "pausing stops the clock, and continuing starts it again" {
     let game = opened()
     start(mut game)
-    tap(mut game, engine.BACK)
+    tap(mut game, BACK)
     assert game.screen == PAUSED
     let clock = game.race.clock
     step(mut game, 0, 0.1)
     assert game.race.clock == clock
-    tap(mut game, engine.ENTER)
+    tap(mut game, ENTER)
     assert game.screen == RACING
     assert game.race.clock > clock
 }
@@ -74,28 +74,28 @@ test "quitting and restarting from the pause menu" {
     let game = opened()
     start(mut game)
     game.race.clock = 50.0
-    tap(mut game, engine.BACK)
-    tap(mut game, engine.DOWN)
-    tap(mut game, engine.ENTER)
+    tap(mut game, BACK)
+    tap(mut game, DOWN)
+    tap(mut game, ENTER)
     assert game.screen == RACING && game.race.clock < 0.0
-    tap(mut game, engine.BACK)
-    tap(mut game, engine.UP)
-    tap(mut game, engine.ENTER)
+    tap(mut game, BACK)
+    tap(mut game, UP)
+    tap(mut game, ENTER)
     assert game.screen == TITLE
 }
 
 test "escape leads back out of every menu" {
     let game = opened()
-    tap(mut game, engine.DOWN)
-    tap(mut game, engine.ENTER)
+    tap(mut game, DOWN)
+    tap(mut game, ENTER)
     assert game.screen == HELP
-    tap(mut game, engine.BACK)
+    tap(mut game, BACK)
     assert game.screen == TITLE
-    tap(mut game, engine.ENTER)
-    tap(mut game, engine.ENTER)
-    tap(mut game, engine.BACK)
+    tap(mut game, ENTER)
+    tap(mut game, ENTER)
+    tap(mut game, BACK)
     assert game.screen == CHOOSE
-    tap(mut game, engine.BACK)
+    tap(mut game, BACK)
     assert game.screen == TITLE
 }
 
@@ -112,20 +112,20 @@ test "after the flag come the results, and then another race" {
     assert game.screen == RESULTS
     assert game.race.place() == 1
     assert game.race.totals[PLAYER] == 99.0
-    tap(mut game, engine.ENTER)
+    tap(mut game, ENTER)
     assert game.screen == RACING && game.race.clock < 0.0
 }
 
 test "W, S, A, D, space and shift drive the car" {
-    let c = controls(engine.Input { down: engine.UP + engine.LEFT + BOOST })
+    let c = controls(Input { down: UP + LEFT + BOOST })
     assert c.throttle == 1.0 && c.steer == -1.0 && c.boost && c.brake == 0.0
-    assert controls(engine.Input { down: BRAKE }).brake == 1.0
-    assert controls(engine.Input { down: engine.DOWN }).brake == 1.0
-    assert controls(engine.Input { down: engine.LEFT + engine.RIGHT }).steer == 0.0
+    assert controls(Input { down: BRAKE }).brake == 1.0
+    assert controls(Input { down: DOWN }).brake == 1.0
+    assert controls(Input { down: LEFT + RIGHT }).steer == 0.0
 }
 
 test "every screen can be painted, in both views, on every circuit" {
-    let s = engine.Screen {}
+    let s = retro.Screen {}
     let game = opened()
     for circuit in 0..CIRCUITS {
         game.circuit = circuit
@@ -145,7 +145,7 @@ test "every screen can be painted, in both views, on every circuit" {
             for i in 0..s.pixels.len() {
                 used[s.pixels[i].to_u64()] = true
             }
-            assert used[PANEL.to_u64()] && used[engine.shade(YELLOW, 3).to_u64()] && !used[NOTHING.to_u64()]
+            assert used[PANEL.to_u64()] && used[retro.shade(YELLOW, 3).to_u64()] && !used[NOTHING.to_u64()]
             game.race.clock = 1.0
             for note in NOTE_JUMP..NOTE_GO + 1 {
                 tell(mut game.race, note, 1.0)
@@ -221,20 +221,6 @@ test "a harder knock is louder, never past the limit, and heard once" {
     assert games[0].race.cars[PLAYER].knock == 0.0
 }
 
-test "the page gets finished colours, and knows when a race is on" {
-    let games = [opened()]
-    let screens: Vec<engine.Screen> = []
-    screens.push(engine.Screen {})
-    let out: [u32; 76800] = [0; 76800]
-    assert game_place(games) == 0
-    start(mut games[0])
-    assert game_place(games) == 2
-    game_draw(games, mut screens, mut out)
-    for i in 0..out.len() {
-        assert out[i] >> 24 == 255
-    }
-}
-
 test "times read as minutes, seconds and thousandths" {
     assert clock_text(83.456) == "1:23.456"
     assert clock_text(5.05) == "0:05.050"
@@ -253,11 +239,11 @@ test "harder bots are faster" {
 }
 
 /// How many pixels of one car's paint show in a mirror's glass.
-priv fn paint_in_glass(s: engine.Screen, team: u8, left: i32) -> u64 {
+priv fn paint_in_glass(s: retro.Screen, team: u8, left: i32) -> u64 {
     let count: u64 = 0
     for y in 133i32..159 {
         for x in left + 1..left + 63 {
-            if s.pixels[(y * engine.WIDTH + x).to_u64()] / 4 == TEAM + team {
+            if s.pixels[(y * retro.WIDTH + x).to_u64()] / 4 == TEAM + team {
                 count += 1
             }
         }
@@ -279,7 +265,7 @@ test "each mirror shows the cars behind on its own side, and nothing from ahead"
         race.cars[i].z = me.z + sin * back + cos * side
         race.cars[i].heading = me.heading
     }
-    let s = engine.Screen {}
+    let s = retro.Screen {}
     paint_cockpit(race, race.cars[PLAYER], mut s)
     assert paint_in_glass(s, 1, 3) > 10
     assert paint_in_glass(s, 2, 253) > 10
@@ -294,7 +280,7 @@ test "the steering wheel turns with the steering" {
     let marks: [i32; 3] = [0; 3]
     for k in 0u64..3 {
         race.cars[PLAYER].steer = k.to_f32() - 1.0
-        let s = engine.Screen {}
+        let s = retro.Screen {}
         paint_cockpit(race, race.cars[PLAYER], mut s)
         // The red mark at the top of the rim: its middle column.
         let sum: i32 = 0
@@ -302,7 +288,7 @@ test "the steering wheel turns with the steering" {
         for y in 146i32..190 {
             for x in 70i32..250 {
                 let away = (x - 160) * (x - 160) + (y - 238) * (y - 238)
-                if away > 84 * 84 && away < 90 * 90 && s.pixels[(y * engine.WIDTH + x).to_u64()] == engine.shade(RED, 3) {
+                if away > 84 * 84 && away < 90 * 90 && s.pixels[(y * retro.WIDTH + x).to_u64()] == retro.shade(RED, 3) {
                     sum += x
                     count += 1
                 }
@@ -339,29 +325,15 @@ test "a tap picks the menu line under the finger" {
     // During the race the picture itself is not a button.
     point(mut game, 160, 101)
     assert game.screen == RACING
-    tap(mut game, engine.BACK)
+    tap(mut game, BACK)
     point(mut game, 160, 101)
     assert game.screen == RACING
-}
-
-test "the picture takes the shape of the window, coarse or sharp" {
-    let games = [Game { touch: 1 }]
-    let screens: Vec<engine.Screen> = []
-    screens.push(engine.Screen {})
-    assert game_fit(mut games, mut screens, 844.0, 390.0, 1, 0) == 520
-    assert game_rows(screens) == 240 && games[0].layout.small == 0
-    assert game_fit(mut games, mut screens, 844.0, 390.0, 3, 0) == 1560
-    assert game_rows(screens) == 720
-    assert game_fit(mut games, mut screens, 400.0, 800.0, 1, 0) == 320
-    assert game_fit(mut games, mut screens, 4000.0, 390.0, 9, 0) == 1680
-    assert game_fit(mut games, mut screens, 1180.0, 820.0, 2, 1) == 692
-    assert games[0].layout.small == 1 && games[0].layout.top > 0.0
 }
 
 test "every pixel is painted, at every size and in both views" {
     let race = Race {}
     begin(mut race, COAST, 3, 0, 5)
-    let s = engine.Screen {}
+    let s = retro.Screen {}
     for view in [COCKPIT, BEHIND] {
         for grain in 1i32..4 {
             for wide in [320.0f32, 520.0, 560.0] {

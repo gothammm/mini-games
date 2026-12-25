@@ -1,0 +1,78 @@
+/// The race as a game of bloodbit: the window, the keys, a gamepad, fingers and the loudspeaker.
+namespace slipstream
+
+pub struct Slipstream {
+    game: Game = Game {}
+    screen: retro.Screen = retro.Screen {}
+    picture: pixel.Screen
+    /// Pixels to a unit. A device that cannot keep up gets fewer.
+    sharp: i32 = 3
+    slow: f32 = 0.0
+}
+
+const BUTTONS: [(str, u32); 9] = [("left", LEFT), ("right", RIGHT), ("up", UP), ("down", DOWN), ("brake", BRAKE), ("boost", BOOST), ("enter", ENTER), ("back", BACK), ("camera", CAMERA)]
+
+/// The buttons that are down, or went down since the last turn.
+fn buttons_of(input: bloodbit.Input) -> u32 {
+    let sum: u32 = 0
+    for (name, button) in BUTTONS { if input.does(name) || input.did(name) { sum = sum | button } }
+    let stick = input.stick(.Left)
+    if stick.x < -0.35 { sum = sum | LEFT }
+    if stick.x > 0.35 { sum = sum | RIGHT }
+    sum
+}
+
+/// Takes the shape of the window, given in points.
+fn Slipstream.fit(mut me: Slipstream, size: geo.Vec2) {
+    me.screen.fit(size.x, size.y, me.sharp)
+    me.game.layout = Layout { right: if me.game.touch == 1 { 132.0 / size.y } else { 0.0 }, small: if size.y >= 600.0 { 1 } else { 0 } }
+}
+
+/// Makes the picture coarser after a second of slow turns.
+fn Slipstream.watch(mut me: Slipstream, seconds: f32) {
+    me.slow = std.f32.max(me.slow + if seconds > 0.024 { seconds } else { -seconds }, 0.0)
+    if me.slow > 1.0 && me.sharp > 1 { me.sharp -= 1; me.slow = 0.0 }
+}
+
+impl bloodbit.Game for Slipstream {
+    fn window() -> bloodbit.Window { bloodbit.Window { title: "Slipstream" } }
+
+    fn start(mut app: bloodbit.App) -> Slipstream {
+        app.input.bind("left", bloodbit.Means { keys: [.A, .Left], pad: [.Left] })
+        app.input.bind("right", bloodbit.Means { keys: [.D, .Right], pad: [.Right] })
+        app.input.bind("up", bloodbit.Means { keys: [.W, .Up], pad: [.South, .Up] })
+        app.input.bind("down", bloodbit.Means { keys: [.S, .Down], pad: [.East, .Down] })
+        app.input.bind("brake", bloodbit.Means { keys: [.Space], pad: [.LeftShoulder] })
+        app.input.bind("boost", bloodbit.Means { keys: [.Shift], pad: [.West, .RightShoulder] })
+        app.input.bind("enter", bloodbit.Means { keys: [.Enter], pad: [.South] })
+        app.input.bind("back", bloodbit.Means { keys: [.Escape, .P], pad: [.Start] })
+        app.input.bind("camera", bloodbit.Means { keys: [.C], pad: [.North, .Back] })
+        app.touch([(.South, "GO"), (.East, "BRAKE"), (.West, "BOOST"), (.Start, "II"), (.Back, "CAM")])
+        let me = Slipstream { picture: pixel.screen(mut app, 320, 240) }
+        me.picture.whole = false
+        open(mut me.game)
+        me
+    }
+
+    fn turn(mut me: Slipstream, mut app: bloodbit.App) {
+        me.game.touch = if app.input.pad_here() { 1 } else { 0 }
+        me.watch(app.seconds)
+        me.fit(app.size())
+        if app.input.clicked(.Left) {
+            let at = me.picture.mouse(app)
+            let unit = me.screen.under(at.x / me.picture.width.to_f32(), at.y / me.picture.height.to_f32())
+            point(mut me.game, unit.0, unit.1)
+        }
+        step(mut me.game, buttons_of(app.input), std.f32.min(app.seconds, 0.1))
+        paint(me.game, mut me.screen)
+        let colours: [u8; 768] = [0; 768]
+        paint_palette(me.game.circuit, mut colours)
+        me.screen.show(mut me.picture, colours)
+        me.picture.show(mut app)
+        let sound = Vec.filled(app.sounds.wanted(app.seconds), 0.0f32)
+        sing(mut me.game, mut sound, 44100.0)
+        app.sounds.live(sound)
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } { provide { std.Unsafe, bloodbit.Machine } { bloodbit.play<Slipstream>() } }

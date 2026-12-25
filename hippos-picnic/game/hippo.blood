@@ -48,9 +48,9 @@ pub fn Hippo.live(mut h: Hippo, want: f32, x: f32, y: f32, dt: f32) {
     } else {
         want
     }
-    h.open = engine.ease(h.open, open, 16.0, dt)
-    h.look_x = engine.ease(h.look_x, std.f32.clamp(x, -1.0, 1.0), 10.0, dt)
-    h.look_y = engine.ease(h.look_y, std.f32.clamp(y, -1.0, 1.0), 10.0, dt)
+    h.open = retro.ease(h.open, open, 16.0, dt)
+    h.look_x = retro.ease(h.look_x, std.f32.clamp(x, -1.0, 1.0), 10.0, dt)
+    h.look_y = retro.ease(h.look_y, std.f32.clamp(y, -1.0, 1.0), 10.0, dt)
 }
 
 /// Sprites change this many times a second, as they did on old consoles.
@@ -62,19 +62,19 @@ pub fn stepped(age: f32) -> f32 {
 }
 
 /// Draws the hippo sitting, with its mouth at `x`, `y`, and stamps it.
-pub fn paint_hippo(mut c: engine.Canvas, h: Hippo, x: f32, y: f32, size: f32) {
+pub fn paint_hippo(mut c: retro.Canvas, h: Hippo, x: f32, y: f32, size: f32) {
     let age = stepped(h.age)
     let bouncy = h.dancing || h.joy > 0.0 || h.laugh > 0.0
     let hop = if bouncy { std.f32.abs(std.f32.sin(age * 7.0)) } else { 0.0 }
     let sway = if h.dancing { std.f32.sin(age * 3.5) * 14.0 } else { 0.0 }
     // It breathes by lifting its head one pixel.
     let breath = if std.f32.sin(age * 2.4) > 0.2 { 1.0 / (c.scale * size) } else { 0.0 }
-    let s = c.snap(engine.Spot { x: x + sway * size, y: y - hop * 26.0 * size, wide: size, tall: size })
+    let s = c.snap(retro.Spot { x: x + sway * size, y: y - hop * 26.0 * size, wide: size, tall: size })
     let wide = 104.0 + h.full * 10.0
     c.oval(s, 0.0, 136.0, wide, 94.0, SKIN)
     c.oval(s, 0.0, 150.0, wide * 0.68, 70.0, 0xecdcf6, true)
     // Its chin shades the top of the tummy.
-    c.oval(s, 0.0, 62.0, 52.0, 20.0, engine.tint(SKIN, 0.80), true)
+    c.oval(s, 0.0, 62.0, 52.0, 20.0, retro.tint(SKIN, 0.80), true)
     // The soles of its feet, since it is sitting.
     for side in [-1.0f32, 1.0] {
         c.oval(s, side * 82.0, 208.0, 42.0, 38.0, SKIN)
@@ -146,7 +146,7 @@ pub fn paint_hippo(mut c: engine.Canvas, h: Hippo, x: f32, y: f32, size: f32) {
 }
 
 /// What it wears in each country: nothing in the meadow, a sun hat at the beach, and so on.
-priv fn paint_hat(mut c: engine.Canvas, s: engine.Spot, hat: u32) {
+priv fn paint_hat(mut c: retro.Canvas, s: retro.Spot, hat: u32) {
     match hat {
         1 => {
             c.oval(s, 0.0, -170.0, 94.0, 17.0, 0xfcd870)

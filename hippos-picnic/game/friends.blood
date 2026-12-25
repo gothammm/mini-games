@@ -71,17 +71,17 @@ pub fn friend_of(luck: u32, number: u32, k: u32) -> Look {
         look.coat = rainbow_color(round, 0.35 + d.roll(30).to_f32() / 100.0, 0.98)
         look.arm = look.coat
         look.belly = mix(look.coat, 0xffffff, 0.68)
-        look.foot = engine.tint(look.coat, 0.72)
+        look.foot = retro.tint(look.coat, 0.72)
         look.ear = 0
         if look.shell != 0 { look.shell = rainbow_color(round + 0.4, 0.6, 0.8) }
-        if look.stripes != 0 { look.stripes = engine.tint(look.coat, 0.5) }
+        if look.stripes != 0 { look.stripes = retro.tint(look.coat, 0.5) }
         if d.roll(3) > 0 {
             let other = look_of(d.roll(SPECIES.to_u64()).to_u32())
             look.ears = other.ears
             look.low = other.low
         }
         match d.roll(5) {
-            0 => { look.stripes = engine.tint(look.coat, 0.55) }
+            0 => { look.stripes = retro.tint(look.coat, 0.55) }
             1 | 2 => { look.spots = mix(look.coat, 0xffffff, 0.5) }
             _ => ()
         }
@@ -138,10 +138,10 @@ priv fn look_of(who: u32) -> Look {
 }
 
 /// Draws a friend standing with its feet at `x`, `y`. `cheer` makes it jump.
-pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
+pub fn paint_friend(mut c: retro.Canvas, f: Look, x: f32, y: f32, size: f32, age: f32, cheer: bool) {
     let beat = stepped(age) * if cheer { 8.0 } else { 2.4 } + f.beat
     let hop = if cheer { std.f32.abs(std.f32.sin(beat)) } else { 0.0 }
-    let s = c.snap(engine.spot(x, y - hop * 30.0 * size, size))
+    let s = c.snap(retro.spot(x, y - hop * 30.0 * size, size))
     if f.shell != 0 {
         c.oval(s, 0.0, -50.0, 60.0, 54.0, f.shell)
         c.stamp(INK)
@@ -149,7 +149,7 @@ pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, ag
     if f.ears == MANE {
         for k in 0u64..11 {
             let turn = k.to_f32() * std.f32.TAU / 11.0
-            c.oval(s, std.f32.cos(turn) * 52.0, -116.0 + std.f32.sin(turn) * 46.0, 22.0, 22.0, engine.tint(f.coat, 0.66))
+            c.oval(s, std.f32.cos(turn) * 52.0, -116.0 + std.f32.sin(turn) * 46.0, 22.0, 22.0, retro.tint(f.coat, 0.66))
         }
         c.stamp(INK)
     }
@@ -160,7 +160,7 @@ pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, ag
         // Claws.
         if f.claws {
             c.oval(s, hand.0 + side * 6.0, hand.1 - 6.0, 19.0, 17.0, f.coat)
-            c.stick(s, hand.0 + side * 6.0, hand.1 - 10.0, hand.0 + side * 9.0, hand.1 - 24.0, 2.0, 5.0, engine.tint(f.coat, 0.6), true)
+            c.stick(s, hand.0 + side * 6.0, hand.1 - 10.0, hand.0 + side * 9.0, hand.1 - 24.0, 2.0, 5.0, retro.tint(f.coat, 0.6), true)
         }
         match f.ears {
             2 => {
@@ -249,7 +249,7 @@ pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, ag
             c.oval(s, 0.0, -98.0, 22.0, 13.0, 0xf98a24)
             c.stick(s, -14.0, -98.0, 14.0, -98.0, 2.0, 2.0, 0xc05c10, true)
         }
-        2 => { c.curve(s, -22.0, -102.0, 0.0, -82.0, 22.0, -102.0, 3.6, if f.square { 0x385890 } else { engine.tint(f.coat, 0.45) }) }
+        2 => { c.curve(s, -22.0, -102.0, 0.0, -82.0, 22.0, -102.0, 3.6, if f.square { 0x385890 } else { retro.tint(f.coat, 0.45) }) }
         3 => {
             c.stamp(INK)
             c.curve(s, 0.0, -112.0, -4.0, -70.0, 26.0, -64.0, 12.0, f.coat, false)
@@ -261,7 +261,7 @@ pub fn paint_friend(mut c: engine.Canvas, f: Look, x: f32, y: f32, size: f32, ag
         }
     }
     c.stamp(INK)
-    let dark = engine.tint(f.cloth, 0.7)
+    let dark = retro.tint(f.cloth, 0.7)
     match f.wears {
         1 => {
             // A scarf.

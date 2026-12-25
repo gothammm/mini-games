@@ -24,41 +24,27 @@ Three circuits, seven bots with three levels, first and third person views, coll
 | C | first or third person |
 | Esc | pause |
 
-The arrow keys work too. Phones get buttons for both thumbs, and menus answer to taps. On an iPhone, full screen needs Share, then Add to Home Screen.
+The arrow keys work too. A gamepad works, and phones get a stick and buttons. Menus answer to taps. On an iPhone, full screen needs Share, then Add to Home Screen.
 
 Moving before the lights go out, running into the car ahead, and every third trip off the track each add five seconds to your time.
 
 ## Build
 
-You need Blood 0.0.23 and `wasm-ld` (`brew install lld`).
+Set up the engine once, as the [README of all games](../README.md#build) says. Then, in the folder above this one:
 
 ```sh
-blood test --release
-cd slipstream
-sh build.sh
-python3 -m http.server 8080 --bind 127.0.0.1 -d site
-```
-
-Then open http://127.0.0.1:8080. `site/` is plain static files, so any web server can host it.
-
-## Coverage
-
-[Bloodwork](https://github.com/gothammm/bloodwork) measures which lines the tests run: 93.8% of them, when this game had a repository to itself. It takes a few minutes, and needs a larger stack than usual because it cannot measure optimized code:
-
-```sh
-ulimit -s hard
-bloodwork
+sh run.sh slipstream
 ```
 
 ## Layout
 
 | Folder | Contents |
 |---|---|
-| [`../engine/`](../engine/) | the engine all the games share. This one uses its 3D screen |
+| [`../bloodbit/`](https://github.com/maciej-rosiek/bloodbit) | the engine. This game uses its 3D screen in 256 colours, from the package `retro` |
 | `game/` | circuits, cars, bots, race rules, menus and pictures |
-| `web/` | the page, and the loader that passes keys and touches to the game, and its pixels and sound samples back |
+| `game/web/` | the icons, and what the game adds to the page of the engine |
 
-Blood makes everything, down to the colour of each pixel and every sample of sound. WebAssembly cannot reach the browser by itself, so `web/loader.js` starts it, passes input in and shows what comes out. It also handles the phone's buttons, turning and full screen.
+Blood makes everything, down to the colour of each pixel and every sample of sound.
 
 ## License
 

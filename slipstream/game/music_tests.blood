@@ -1,4 +1,4 @@
-namespace slip
+namespace slipstream
 
 test "the menus have music, without drowning anything or cutting off" {
     let games = [Game {}]
@@ -48,12 +48,12 @@ test "the note on the title turns the music off and on, by keys and by tapping" 
     games[0].screen = CHOOSE
     assert listen(mut games, 0.2).0 == 0.0
     games[0].screen = TITLE
-    for key in [engine.LEFT, engine.RIGHT, engine.ENTER] {
+    for key in [LEFT, RIGHT, ENTER] {
         assert games[0].quiet
         step(mut games[0], key, 0.01)
         step(mut games[0], 0, 0.01)
         assert games[0].screen == TITLE
-        assert games[0].cursor == if key == engine.LEFT { 1 } else { 2 }
+        assert games[0].cursor == if key == LEFT { 1 } else { 2 }
     }
     assert !games[0].quiet
     assert listen(mut games, 0.5).0 > 0.05

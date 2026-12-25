@@ -21,7 +21,7 @@ pub struct Country {
 }
 
 /// The first country is the green one. Later ones are any but the last, in colours that are new each time.
-pub fn next_country(trip: u32, last: u32, mut dice: engine.Dice) -> Country {
+pub fn next_country(trip: u32, last: u32, mut dice: retro.Dice) -> Country {
     if trip == 0 { return Country {} }
     let kind = (last + 1 + dice.roll((COUNTRIES - 1).to_u64()).to_u32()) % COUNTRIES
     let c = match kind {
@@ -47,28 +47,28 @@ pub fn shade_of(row: i32, col: i32) -> f32 {
 }
 
 /// Paints one tile, `wide` across, with its middle at `x`, `y`.
-pub fn paint_tile(mut c: engine.Canvas, x: f32, y: f32, wide: f32, color: u32, side: u32) {
-    let s = engine.Spot { x, y, wide: 1.0, tall: SQUASH }
+pub fn paint_tile(mut c: retro.Canvas, x: f32, y: f32, wide: f32, color: u32, side: u32) {
+    let s = retro.Spot { x, y, wide: 1.0, tall: SQUASH }
     c.prism(s, 0.0, 0.0, wide * 0.97, wide * DEEP, side)
     // A layer of what grows on top hangs over the edge.
-    c.prism(s, 0.0, 0.0, wide * 0.97, wide * 0.07, engine.tint(color, 0.86))
+    c.prism(s, 0.0, 0.0, wide * 0.97, wide * 0.07, retro.tint(color, 0.86))
     c.hexagon(s, 0.0, 0.0, wide * 0.97, mix(color, 0xffffff, 0.45))
     c.hexagon(s, 0.0, wide * 0.02, wide * 0.90, color)
-    c.stamp(engine.tint(side, 0.55))
+    c.stamp(retro.tint(side, 0.55))
 }
 
 /// Water, or whatever is around the tiles.
-pub fn paint_water(mut c: engine.Canvas, land: Country) {
+pub fn paint_water(mut c: retro.Canvas, land: Country) {
     for y in 0..c.height {
         for x in 0..c.width {
             let ux = c.left + x.to_f32() / c.scale
             let uy = c.top + y.to_f32() / c.scale
             let row = std.f32.floor(uy / 15.0)
             let wave = land.kind != 6 && std.f32.rem_euclid(uy, 15.0) < 1.8 && std.f32.sin(ux * 0.085 + row * 2.4) > 0.75
-            c.pixels[(y * c.width + x).to_u64()] = engine.stored(if wave { land.foam } else { land.water })
+            c.pixels[(y * c.width + x).to_u64()] = retro.stored(if wave { land.foam } else { land.water })
         }
     }
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     let wide = c.right() - c.left
     let tall = c.bottom() - c.top
     // Stars, drifting clouds, or lily pads.
@@ -92,9 +92,9 @@ pub fn paint_water(mut c: engine.Canvas, land: Country) {
 }
 
 /// What stands in the way: a bush, coral, a pine, a lollipop, a thundercloud, a mushroom or a crystal.
-pub fn paint_block(mut c: engine.Canvas, land: Country, x: f32, y: f32, size: f32) {
-    let s = engine.spot(x, y, size)
-    let ink = engine.tint(land.leaf, 0.42)
+pub fn paint_block(mut c: retro.Canvas, land: Country, x: f32, y: f32, size: f32) {
+    let s = retro.spot(x, y, size)
+    let ink = retro.tint(land.leaf, 0.42)
     match land.kind {
         0 => {
             for p in [(-20.0f32, -12.0f32, 18.0f32), (20.0, -12.0, 18.0), (0.0, -24.0, 24.0), (0.0, -8.0, 20.0)] { c.oval(s, p.0, p.1, p.2, p.2 * 0.92, land.leaf) }

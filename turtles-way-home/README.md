@@ -43,23 +43,18 @@ On an iPad or iPhone, use Share, then Add to Home Screen, for a full screen.
 
 ## Build
 
-You need Blood 0.0.23 and `wasm-ld` (`brew install lld`).
+Set up the engine once, as the [README of all games](../README.md#build) says. Then, in the folder above this one:
 
 ```sh
-blood test --release
-cd turtles-way-home
-sh build.sh
-python3 -m http.server 8080 --bind 127.0.0.1 -d site
+sh run.sh turtle
 ```
-
-Then open http://127.0.0.1:8080. `site/` is plain static files, so any web server can host it.
 
 ## Layout
 
 | Folder | What is in it |
 |---|---|
-| [`../engine/`](../engine/) | the engine all the games share. This one uses its canvas and its hexagons |
+| [`../bloodbit/`](https://github.com/maciej-rosiek/bloodbit) | the engine. This game uses its canvas and its hexagons, from the package `retro` |
 | `game/` | the board and its rules, turtles, countries, tune and pictures |
-| `web/` | the page, and the little JavaScript that connects it to the game |
+| `game/web/` | the icons, and what the game adds to the page of the engine |
 
 All the pictures and sounds are made by the code. There are no image or audio files in the game, apart from its icon.

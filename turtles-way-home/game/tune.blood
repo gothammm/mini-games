@@ -13,7 +13,7 @@ const CHORDS: [i32; 16] = [48, 48, 43, 43, 48, 53, 43, 48, 53, 48, 53, 48, 43, 4
 
 @repr(C)
 pub struct Tune {
-    pub band: engine.Band = engine.Band {}
+    pub band: retro.Band = retro.Band {}
     /// Seconds until the next eighth note, and how many there have been.
     pub wait: f32 = 0.0
     pub count: u64 = 0
@@ -29,12 +29,12 @@ pub fn Tune.next(mut t: Tune, up: i32, on: bool, lively: bool, dt: f32) -> f32 {
         t.wait += if lively { 0.19 } else { 0.27 }
         let k = t.count % 96
         let root = CHORDS[k / 6] + up
-        if MELODY[k] > 0 { t.band.play(engine.PLUCK, engine.pitch(MELODY[k] + up), engine.pitch(MELODY[k] + up), 0.9, 0.07) }
+        if MELODY[k] > 0 { t.band.play(retro.PLUCK, retro.pitch(MELODY[k] + up), retro.pitch(MELODY[k] + up), 0.9, 0.07) }
         // Oom, pah, pah.
         if k % 6 == 0 {
-            t.band.play(engine.ROUND, engine.pitch(root), engine.pitch(root), 0.45, 0.10)
+            t.band.play(retro.ROUND, retro.pitch(root), retro.pitch(root), 0.45, 0.10)
         } else if k % 2 == 0 {
-            for step in [12i32, 16, 19] { t.band.play(engine.PLUCK, engine.pitch(root + step), engine.pitch(root + step), 0.3, 0.02) }
+            for step in [12i32, 16, 19] { t.band.play(retro.PLUCK, retro.pitch(root + step), retro.pitch(root + step), 0.3, 0.02) }
         }
         t.count += 1
     }

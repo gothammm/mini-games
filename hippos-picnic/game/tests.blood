@@ -48,7 +48,7 @@ priv fn finish_picnic(mut g: Game) {
 }
 
 test "each ask has one answer, and nothing on the menu is there twice" {
-    let dice = engine.dice(5)
+    let dice = retro.dice(5)
     let last: u64 = 0
     for round in 0u32..15600 {
         let kind = round.to_u64() % KINDS
@@ -75,7 +75,7 @@ test "each ask has one answer, and nothing on the menu is there twice" {
 }
 
 test "sums are right, stay small, and start with things to count" {
-    let dice = engine.dice(9)
+    let dice = retro.dice(9)
     for round in 0u32..3900 {
         let level = round % 13
         let add = think_of(ADD, level, 0, mut dice)
@@ -99,7 +99,7 @@ test "sums are right, stay small, and start with things to count" {
 }
 
 test "a row repeats, and the gap takes the food it wants" {
-    let dice = engine.dice(13)
+    let dice = retro.dice(13)
     for round in 0u32..1300 {
         let level = round % 13
         let a = think_of(PATTERN, level, 0, mut dice)
@@ -112,7 +112,7 @@ test "a row repeats, and the gap takes the food it wants" {
 }
 
 test "all plates but one hold what is crossed out" {
-    let dice = engine.dice(14)
+    let dice = retro.dice(14)
     for round in 0u32..2600 {
         let a = think_of(NOT, round % 13, 0, mut dice)
         let left: u32 = 0
@@ -129,7 +129,7 @@ test "all plates but one hold what is crossed out" {
 }
 
 test "foods to remember are all on the menu, and must come in order" {
-    let dice = engine.dice(15)
+    let dice = retro.dice(15)
     for round in 0u32..1300 {
         let a = think_of(MEMORY, round % 13, 0, mut dice)
         assert a.row[0] == a.food && a.plates.to_u32() > a.need
@@ -199,7 +199,7 @@ test "every picnic has its own order, and no sum comes twice in a row" {
 }
 
 test "a picnic can be only puzzles or only numbers" {
-    let dice = engine.dice(4)
+    let dice = retro.dice(4)
     let s = Skill {}
     for level in 0u32..HARDEST + 1 {
         for kind in 0..KINDS { s.level[kind] = level }
@@ -226,7 +226,7 @@ test "a picnic can be only puzzles or only numbers" {
 
 test "a picnic is mostly puzzles, and sums wait until numbers go well" {
     let s = Skill {}
-    let dice = engine.dice(3)
+    let dice = retro.dice(3)
     for _ in 0u32..50 {
         assert s.choose(0, BOTH, mut dice) < COUNT && s.choose(1, BOTH, mut dice) == COUNT && s.choose(2, BOTH, mut dice) == PATTERN
         assert s.choose(4, BOTH, mut dice) == PILE && s.choose(5, BOTH, mut dice) == MEMORY
@@ -482,7 +482,7 @@ test "no noise is loud enough to hurt" {
 }
 
 test "every screen can be painted in every shape of window, and leaves nothing behind" {
-    let c = [engine.Canvas {}]
+    let c = [retro.Canvas {}]
     for size in [(633i32, 293i32), (293, 633), (330, 330)] {
         c[0].fit(size.0, size.1)
         paint_place(mut c[0], 2, 0)

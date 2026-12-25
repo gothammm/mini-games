@@ -1,5 +1,0 @@
-/// The engine that every game here shares. It has two ways to make a picture: `Screen`, a 3D world
-/// in 256 colours with models, sprites and text, and `Canvas`, shaded shapes that become outlined
-/// characters. Sound, music, chance and input are here too. It knows nothing about
-/// any one game, or about browsers.
-Package { name: "engine" }

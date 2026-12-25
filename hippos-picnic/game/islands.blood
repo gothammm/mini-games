@@ -65,7 +65,7 @@ priv fn far_edge(x: f32, isle: Isle) -> f32 {
 }
 
 /// Paints an island, or the map, as the scenery behind everything.
-pub fn paint_place(mut c: engine.Canvas, luck: u32, place: u32) {
+pub fn paint_place(mut c: retro.Canvas, luck: u32, place: u32) {
     if place >= SEA {
         paint_sea(mut c, luck, place - SEA)
     } else {
@@ -74,7 +74,7 @@ pub fn paint_place(mut c: engine.Canvas, luck: u32, place: u32) {
     for i in 0..(c.width * c.height).to_u64() { c.scenery[i] = c.pixels[i] }
 }
 
-priv fn paint_island(mut c: engine.Canvas, isle: Isle) {
+priv fn paint_island(mut c: retro.Canvas, isle: Isle) {
     let t = isle.theme
     let sky: [u32; 8] = [0; 8]
     for i in 0u64..8 { sky[i] = mix(t.top, t.low, i.to_f32() / 7.0) }
@@ -106,7 +106,7 @@ priv fn paint_island(mut c: engine.Canvas, isle: Isle) {
                 else if luck % 5 == 0 && inside.0 < 2.0 && inside.1 < 3.5 { t.tuft }
                 else { t.ground }
             }
-            c.pixels[(y * c.width + x).to_u64()] = engine.stored(color)
+            c.pixels[(y * c.width + x).to_u64()] = retro.stored(color)
         }
     }
     paint_sky(mut c, isle)
@@ -119,9 +119,9 @@ priv fn paint_island(mut c: engine.Canvas, isle: Isle) {
     }
 }
 
-priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
+priv fn paint_sky(mut c: retro.Canvas, isle: Isle) {
     let island = isle.country
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     if isle.light == NIGHT {
         for i in 0u64..90 {
             let k = i.to_f32()
@@ -138,7 +138,7 @@ priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
         for p in [(16.0f32, 82.0f32, 8.0f32, 6.0f32), (32.0, 92.0, 7.0, 8.0), (20.0, 99.0, 6.0, 4.0)] { c.oval(plain, p.0, p.1, p.2, p.3, 0x74cc68, true) }
         c.stamp(0x283878)
         for x in [70.0f32, 420.0] {
-            let s = engine.Spot { x, y: if x < 100.0 { -110.0 } else { 46.0 }, turn: -0.3 }
+            let s = retro.Spot { x, y: if x < 100.0 { -110.0 } else { 46.0 }, turn: -0.3 }
             c.oval(s, 0.0, 0.0, 36.0, 6.0, 0xffd890, true)
             c.oval(s, 0.0, -2.0, 20.0, 19.0, 0xf49878)
             c.stick(s, -20.0, 4.0, 20.0, 4.0, 2.2, 2.2, 0xffd890, true)
@@ -158,7 +158,7 @@ priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
     c.stamp(sun.1)
     let cloud: u32 = if warm { 0xffd8b8 } else if island == 7 { 0xffd0e8 } else { 0xffffff }
     for p in [(-70.0f32, 40.0f32, 1.0f32), (20.0, -84.0, 0.8), (330.0, 96.0, 0.9), (400.0, 30.0, 1.1), (-190.0, 88.0, 0.9), (250.0, -96.0, 1.0), (70.0, -150.0, 1.1)] {
-        let s = engine.spot(p.0, p.1, p.2)
+        let s = retro.spot(p.0, p.1, p.2)
         c.oval(s, -20.0, 4.0, 18.0, 11.0, cloud, true)
         c.oval(s, 0.0, -4.0, 20.0, 17.0, cloud, true)
         c.oval(s, 21.0, 4.0, 19.0, 11.0, cloud, true)
@@ -170,7 +170,7 @@ priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
         1 => {
             // Two boats on the sea.
             for x in [-40.0f32, 326.0] {
-                let s = engine.spot(x, 176.0, 1.0)
+                let s = retro.spot(x, 176.0, 1.0)
                 c.stick(s, -11.0, 0.0, 11.0, 0.0, 4.0, 4.0, 0xd8604c)
                 c.stick(s, 0.0, -2.0, 0.0, -32.0, 1.2, 1.2, 0x8a5a3c, true)
                 for k in 0i32..12 { c.stick(s, 3.0, -30.0 + k.to_f32() * 2.0, 3.0 + k.to_f32() * 1.3, -30.0 + k.to_f32() * 2.0, 1.1, 1.1, 0xffffff, true) }
@@ -191,7 +191,7 @@ priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
         4 | 7 | 9 => {
             // A balloon.
             for p in [(236.0f32, -96.0f32), (386.0, 84.0)] {
-                let s = engine.spot(p.0, p.1, 1.0)
+                let s = retro.spot(p.0, p.1, 1.0)
                 c.oval(s, 0.0, 0.0, 24.0, 27.0, isle.leaf)
                 c.oval(s, 0.0, 0.0, 12.0, 27.0, 0xfff0d0, true)
                 c.stick(s, -8.0, 25.0, -5.0, 38.0, 0.8, 0.8, 0x8a5a3c, true)
@@ -205,9 +205,9 @@ priv fn paint_sky(mut c: engine.Canvas, isle: Isle) {
 }
 
 /// A tree, a palm, a pine, a jungle tree, a thorn tree or a rocket, with its foot at `x`, `y`.
-pub fn paint_landmark(mut c: engine.Canvas, country: u32, leaf: u32, x: f32, y: f32, size: f32) {
-    let s = engine.spot(x, y, size)
-    let ink = engine.tint(leaf, 0.5)
+pub fn paint_landmark(mut c: retro.Canvas, country: u32, leaf: u32, x: f32, y: f32, size: f32) {
+    let s = retro.spot(x, y, size)
+    let ink = retro.tint(leaf, 0.5)
     match country {
         0 => {
             c.stick(s, 0.0, -74.0, 0.0, -2.0, 9.0, 12.0, 0x9a6a44)
@@ -304,7 +304,7 @@ pub fn paint_landmark(mut c: engine.Canvas, country: u32, leaf: u32, x: f32, y: 
 }
 
 /// The sea with all the islands, and a dotted line from each to the next.
-priv fn paint_sea(mut c: engine.Canvas, luck: u32, sea: u32) {
+priv fn paint_sea(mut c: retro.Canvas, luck: u32, sea: u32) {
     let d = dice_for(luck, sea, 3)
     let hue = if sea == 0 { 0x54b8e4 } else { rainbow_color(0.43 + d.roll(32).to_f32() / 100.0, 0.62, 0.9) }
     let foam = mix(hue, 0xffffff, 0.45)
@@ -314,10 +314,10 @@ priv fn paint_sea(mut c: engine.Canvas, luck: u32, sea: u32) {
             let uy = c.top + y.to_f32() / c.scale
             let row = std.f32.floor(uy / 16.0)
             let wave = std.f32.rem_euclid(uy, 16.0) < 1.9 && std.f32.sin(ux * 0.09 + row * 2.4) > 0.72
-            c.pixels[(y * c.width + x).to_u64()] = engine.stored(if wave { foam } else { hue })
+            c.pixels[(y * c.width + x).to_u64()] = retro.stored(if wave { foam } else { hue })
         }
     }
-    let plain = engine.spot(0.0, 0.0, 1.0)
+    let plain = retro.spot(0.0, 0.0, 1.0)
     for i in 0..ISLANDS - 1 {
         let a = isle_of(luck, sea * ISLANDS + i)
         let b = isle_of(luck, sea * ISLANDS + i + 1)
@@ -342,7 +342,7 @@ priv fn paint_sea(mut c: engine.Canvas, luck: u32, sea: u32) {
 }
 
 /// Six bands of a big circle, down to the hills.
-priv fn paint_rainbow(mut c: engine.Canvas, isle: Isle) {
+priv fn paint_rainbow(mut c: retro.Canvas, isle: Isle) {
     let bands: [u32; 6] = [0xf48c88, 0xf8b880, 0xfce694, 0xa8dc90, 0x94c8f4, 0xc0a4e4]
     for y in 0..c.height {
         for x in 0..c.width {
@@ -350,7 +350,7 @@ priv fn paint_rainbow(mut c: engine.Canvas, isle: Isle) {
             let uy = c.top + y.to_f32() / c.scale
             let far = std.f32.hypot(ux - 150.0, uy - 150.0)
             if uy < far_edge(ux, isle) && far < 212.0 && far >= 176.0 {
-                c.pixels[(y * c.width + x).to_u64()] = engine.stored(bands[((212.0 - far) / 6.0).to_u64()])
+                c.pixels[(y * c.width + x).to_u64()] = retro.stored(bands[((212.0 - far) / 6.0).to_u64()])
             }
         }
     }

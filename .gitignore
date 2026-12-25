@@ -2,3 +2,5 @@
 .beamline/
 site/
 .DS_Store
+dist/
+.cache/

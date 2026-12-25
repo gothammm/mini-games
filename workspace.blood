@@ -1,1 +1,4 @@
-Workspace { members: ["engine", "slipstream/game", "hippos-picnic/game", "turtles-way-home/game"] }
+Workspace {
+    members: ["slipstream/game", "hippos-picnic/game", "turtles-way-home/game", "bloodbit/packages/*"]
+    toolchain: "0.0.23"
+}

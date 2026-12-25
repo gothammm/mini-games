@@ -1,8 +1,7 @@
-/// The game: a hungry hippo, its food, its friends and what it asks for. `web.blood` is all the page can call.
+/// The game: the hippo, its puzzles, friends and islands. `play.blood` connects it to bloodbit.
 Package {
     name: "picnic"
-    deps: [Dep { name: "engine", source: .Path { path: "../../engine" } }]
-    ffi: Ffi {
-        symbols: ["game_size", "game_start", "game_step", "game_point", "game_fit", "game_draw", "game_sound"]
-    }
+    entry: "picnic.main"
+    deps: [Dep { name: "bloodbit", allow_ffi: true }, Dep { name: "geo" }, Dep { name: "pixel", allow_ffi: true }, Dep { name: "retro", allow_ffi: true }]
+    ffi: Ffi { symbols: [] }
 }
