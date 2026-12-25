@@ -11,7 +11,7 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 
 ## Build
 
-You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
+You need Blood 0.0.23 and `wasm-ld` (`brew install lld`).
 
 ```sh
 blood test --release

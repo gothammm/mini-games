@@ -30,7 +30,7 @@ Moving before the lights go out, running into the car ahead, and every third tri
 
 ## Build
 
-You need Blood 0.0.19 and `wasm-ld` (`brew install lld`).
+You need Blood 0.0.23 and `wasm-ld` (`brew install lld`).
 
 ```sh
 blood test --release
