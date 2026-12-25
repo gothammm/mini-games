@@ -1,0 +1,51 @@
+/// What each part of a turn costs, without a window: `blood build slipstream.measure.main --release -o dist/measure`.
+namespace slipstream.measure
+
+const TURNS: u64 = 200
+
+fn say(what: str, from_: u64) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("  $what: ${(std.perf.now_ns() - from_) / TURNS / 1000} us") }
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let game = slipstream.Game {}
+    slipstream.open(mut game)
+    for _ in 0..3 { slipstream.step(mut game, slipstream.ENTER, 0.0166667); slipstream.step(mut game, 0, 0.0166667) }
+    let screen = retro.Screen {}
+    screen.fit(1280.0, 720.0, 3)
+    let picture = pixel.sheet(1280, 720)
+    let colours: [u8; 768] = [0; 768]
+    slipstream.paint_palette(0, mut colours)
+    for _ in 0..500 { slipstream.step(mut game, slipstream.UP, 0.0166667) }
+    for view in [slipstream.COCKPIT, slipstream.BEHIND] {
+        game.view = view
+        std.sys.Stdio.eprintln("view $view, ${screen.width} x ${screen.height}")
+        let one = std.perf.now_ns()
+        for _ in 0..TURNS { slipstream.step(mut game, slipstream.UP, 0.0166667) }
+        say("step", one)
+        let two = std.perf.now_ns()
+        for _ in 0..TURNS { slipstream.paint(game, mut screen) }
+        say("paint", two)
+        let three = std.perf.now_ns()
+        for _ in 0..TURNS { screen.show(mut picture, colours) }
+        say("palette", three)
+        let four = std.perf.now_ns()
+        let sound = Vec.filled(735, 0.0f32)
+        for _ in 0..TURNS { slipstream.sing(mut game, mut sound, 44100.0) }
+        say("sound", four)
+    }
+    for circuit in 0u32..3 {
+        game.circuit = circuit
+        game.race = slipstream.Race {}
+        slipstream.open(mut game)
+        for _ in 0..3 { slipstream.step(mut game, slipstream.ENTER, 0.0166667); slipstream.step(mut game, 0, 0.0166667) }
+        let sum: u64 = 0
+        for turn in 0..60 {
+            for _ in 0..20 { slipstream.step(mut game, slipstream.UP | if turn % 7 == 0 { slipstream.LEFT } else { 0 }, 0.0166667) }
+            game.view = if turn % 2 == 0 { slipstream.COCKPIT } else { slipstream.BEHIND }
+            screen.fit(1280.0, 720.0, (turn % 3 + 1).to_i32())
+            slipstream.paint(game, mut screen)
+            for value in screen.pixels { sum = std.u64.wrapping_add(std.u64.wrapping_mul(sum, 1099511628211), value.to_u64() + 1) }
+        }
+        std.sys.Stdio.eprintln("circuit $circuit: pictures $sum")
+    }
+    0
+}

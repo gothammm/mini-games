@@ -75,7 +75,10 @@ pub fn paint_world(race: Race, cam: retro.Camera, inside: bool, mut s: retro.Scr
 
 // ── The world ──
 
-priv fn paint_sky(circuit: u32, cam: retro.Camera, mut s: retro.Screen) {
+priv fn paint_sky(circuit: u32, cam: retro.Camera, mut s: retro.Screen) { fill_sky(circuit, cam, s.width, mut s.pixels[0..]) }
+
+/// Takes the pixels by themselves: a loop over the whole screen would look up where they are for each one.
+priv fn fill_sky(circuit: u32, cam: retro.Camera, width: i32, mut pixels: [u8]) {
     let horizon = cam.horizon.to_i32()
     let tall = (horizon - cam.top).to_f32()
     let middle = (cam.left + cam.right).to_f32() * 0.5
@@ -132,7 +135,7 @@ priv fn paint_sky(circuit: u32, cam: retro.Camera, mut s: retro.Screen) {
                 color = retro.shade(FAR, if up > far - 2.0 { 3 } else { 2 })
                 if circuit == CITY && window(angle * 70.0, up, 3) { color = LIT }
             }
-            s.pixels[(y * s.width + x).to_u64()] = color
+            pixels[(y * width + x).to_u64()] = color
         }
     }
 }
@@ -153,17 +156,23 @@ priv fn paint_ground(circuit: u32, cam: retro.Camera, mut s: retro.Screen) {
     let size: f32 = if circuit == CITY { 7.0 } else { 14.0 }
     for y in cam.horizon.to_i32()..cam.bottom {
         let far = cam.focal * cam.at.y / (y.to_f32() + 0.5 - cam.horizon)
-        for x in cam.left..cam.right {
-            let across = (x.to_f32() + 0.5 - middle) * far / cam.focal * if cam.mirror { -1.0 } else { 1.0 }
-            let color = if far > 170.0 {
-                if (x + y) % 2 == 0 { light } else { dark }
-            } else {
-                let gx = std.f32.floor((cam.at.x + cos * far - sin * across) / size)
-                let gz = std.f32.floor((cam.at.z + sin * far + cos * across) / size)
-                if (gx + gz).to_i32() % 2 == 0 { light } else { dark }
-            }
-            s.pixels[(y * s.width + x).to_u64()] = color
-        }
+        let from = (y * s.width).to_u64()
+        let row = Row { first: cam.left.to_f32() + 0.5 - middle, far, wide: far / cam.focal * if cam.mirror { -1.0 } else { 1.0 }, odd: cam.left + y }
+        mow(row, cam.at, cos, sin, size, light, dark, mut s.pixels[from + cam.left.to_u64()..from + cam.right.to_u64()])
+    }
+}
+
+/// One row of the ground: the middle of its first pixel, how far away it is, and how wide a pixel is there.
+@derive(Copy) struct Row { first: f32, far: f32, wide: f32, odd: i32 }
+
+priv fn mow(row: Row, at: geo.Vec3, cos: f32, sin: f32, size: f32, light: u8, dark: u8, mut pixels: [u8]) {
+    for i in 0..pixels.len() {
+        let x = i.to_i32()
+        if row.far > 170.0 { pixels[i] = if (x + row.odd) % 2 == 0 { light } else { dark }; continue }
+        let across = (x.to_f32() + row.first) * row.wide
+        let gx = std.f32.floor((at.x + cos * row.far - sin * across) / size)
+        let gz = std.f32.floor((at.z + sin * row.far + cos * across) / size)
+        pixels[i] = if (gx + gz).to_i32() % 2 == 0 { light } else { dark }
     }
 }
 
