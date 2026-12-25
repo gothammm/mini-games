@@ -8,21 +8,39 @@ pub struct Slipstream {
     /// Pixels to a unit. A device that cannot keep up gets fewer.
     sharp: i32 = 3
     slow: f32 = 0.0
+    /// Which buttons for fingers are on the glass, see `glass_of`.
+    glass: u32 = NO_GLASS
+}
+
+const NO_GLASS: u32 = 0
+const BACK_GLASS: u32 = 1
+const RACE_GLASS: u32 = 2
+
+/// The title needs no buttons, the other menus one to go back, and only a race has those that drive.
+fn glass_of(screen: u32) -> u32 { if screen == TITLE { NO_GLASS } else if screen == RACING { RACE_GLASS } else { BACK_GLASS } }
+
+fn lay_glass(mut app: bloodbit.App, glass: u32) {
+    if glass == RACE_GLASS {
+        app.touch([(.South, "GO"), (.East, "BRAKE"), (.West, "BOOST"), (.Left, "◀\u{fe0e}"), (.Right, "▶\u{fe0e}"), (.Start, "II"), (.Back, "CAM")], false)
+    } else if glass == BACK_GLASS { app.touch([(.Start, "BACK")], false) } else { app.touch([], false) }
 }
 
 const BUTTONS: [(str, u32); 9] = [("left", LEFT), ("right", RIGHT), ("up", UP), ("down", DOWN), ("brake", BRAKE), ("boost", BOOST), ("enter", ENTER), ("back", BACK), ("camera", CAMERA)]
 
 /// The buttons that are down, or went down since the last turn.
-fn buttons_of(input: bloodbit.Input) -> u32 {
+fn buttons_of(input: bloodbit.Input, racing: bool) -> u32 {
     let sum: u32 = 0
     for (name, button) in BUTTONS { if input.does(name) || input.did(name) { sum = sum | button } }
+    // The lower buttons of a gamepad drive in a race, and choose and go back in a menu.
+    if input.does("south") || input.did("south") { sum = sum | if racing { UP } else { ENTER } }
+    if input.does("east") || input.did("east") { sum = sum | if racing { DOWN } else { BACK } }
     let stick = input.stick(.Left)
     if stick.x < -0.35 { sum = sum | LEFT }
     if stick.x > 0.35 { sum = sum | RIGHT }
     sum
 }
 
-/// Takes the shape of the window, given in points.
+/// Takes the shape of the window, given as a page counts it, so that text and the map stay clear of the buttons on a dense screen.
 fn Slipstream.fit(mut me: Slipstream, size: geo.Vec2) {
     me.screen.fit(size.x, size.y, me.sharp)
     me.game.layout = Layout { right: if me.game.touch == 1 { 132.0 / size.y } else { 0.0 }, small: if size.y >= 600.0 { 1 } else { 0 } }
@@ -40,14 +58,16 @@ impl bloodbit.Game for Slipstream {
     fn start(mut app: bloodbit.App) -> Slipstream {
         app.input.bind("left", bloodbit.Means { keys: [.A, .Left], pad: [.Left] })
         app.input.bind("right", bloodbit.Means { keys: [.D, .Right], pad: [.Right] })
-        app.input.bind("up", bloodbit.Means { keys: [.W, .Up], pad: [.South, .Up] })
-        app.input.bind("down", bloodbit.Means { keys: [.S, .Down], pad: [.East, .Down] })
+        app.input.bind("up", bloodbit.Means { keys: [.W, .Up], pad: [.Up] })
+        app.input.bind("down", bloodbit.Means { keys: [.S, .Down], pad: [.Down] })
         app.input.bind("brake", bloodbit.Means { keys: [.Space], pad: [.LeftShoulder] })
         app.input.bind("boost", bloodbit.Means { keys: [.Shift], pad: [.West, .RightShoulder] })
-        app.input.bind("enter", bloodbit.Means { keys: [.Enter], pad: [.South] })
+        app.input.bind("enter", bloodbit.Means { keys: [.Enter] })
+        app.input.bind("south", bloodbit.Means { pad: [.South] })
+        app.input.bind("east", bloodbit.Means { pad: [.East] })
         app.input.bind("back", bloodbit.Means { keys: [.Escape, .P], pad: [.Start] })
         app.input.bind("camera", bloodbit.Means { keys: [.C], pad: [.North, .Back] })
-        app.touch([(.South, "GO"), (.East, "BRAKE"), (.West, "BOOST"), (.Start, "II"), (.Back, "CAM")])
+        lay_glass(mut app, NO_GLASS)
         let me = Slipstream { picture: pixel.screen(mut app, 320, 240) }
         me.picture.whole = false
         open(mut me.game)
@@ -57,13 +77,15 @@ impl bloodbit.Game for Slipstream {
     fn turn(mut me: Slipstream, mut app: bloodbit.App) {
         me.game.touch = if app.input.pad_here() { 1 } else { 0 }
         me.watch(app.seconds)
-        me.fit(app.size())
+        me.fit(app.size().scale(1.0 / app.dense()))
         if app.input.clicked(.Left) {
             let at = me.picture.mouse(app)
             let unit = me.screen.under(at.x / me.picture.width.to_f32(), at.y / me.picture.height.to_f32())
             point(mut me.game, unit.0, unit.1)
         }
-        step(mut me.game, buttons_of(app.input), std.f32.min(app.seconds, 0.1))
+        step(mut me.game, buttons_of(app.input, me.game.screen == RACING), std.f32.min(app.seconds, 0.1))
+        let glass = glass_of(me.game.screen)
+        if glass != me.glass { me.glass = glass; lay_glass(mut app, glass) }
         paint(me.game, mut me.screen)
         let colours: [u8; 768] = [0; 768]
         paint_palette(me.game.circuit, mut colours)

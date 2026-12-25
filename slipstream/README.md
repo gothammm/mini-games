@@ -24,7 +24,7 @@ Three circuits, seven bots with three levels, first and third person views, coll
 | C | first or third person |
 | Esc | pause |
 
-The arrow keys work too. A gamepad works, and phones get a stick and buttons. Menus answer to taps. On an iPhone, full screen needs Share, then Add to Home Screen.
+The arrow keys work too. A gamepad works, and phones get buttons for both thumbs. Menus answer to taps. On an iPhone, full screen needs Share, then Add to Home Screen.
 
 Moving before the lights go out, running into the car ahead, and every third trip off the track each add five seconds to your time.
 

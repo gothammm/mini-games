@@ -53,3 +53,22 @@ test "a slow device gets a coarser picture, and a quick one keeps it sharp" {
         assert trial.game.sharp == 2
     }
 }
+
+test "fingers get the buttons that drive only in a race" {
+    assert glass_of(TITLE) == NO_GLASS && glass_of(RACING) == RACE_GLASS
+    for menu in [CHOOSE, SETUP, HELP, PAUSED, RESULTS] { assert glass_of(menu) == BACK_GLASS }
+}
+
+test "the lower button of a gamepad starts the game and does not move to the next line" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<Slipstream>()
+        trial.wait(0.2)
+        let quiet = trial.game.game.quiet
+        for _ in 0..3 {
+            trial.app.input.bind("south", bloodbit.Means { keys: [.G] })
+            trial.press(.G)
+            trial.wait(0.1)
+        }
+        assert trial.game.game.screen == RACING && trial.game.game.quiet == quiet
+    }
+}
