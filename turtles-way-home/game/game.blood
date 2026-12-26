@@ -15,10 +15,19 @@ pub const DONE: u32 = 3
 pub const TRIP: u32 = 5
 /// Little ones that can be shown at once.
 pub const CROWD: u32 = 6
+/// What a turtle in trouble thinks of.
+const WISH_BERRY: u32 = 1
+const WISH_KEY: u32 = 2
+const WISH_HOME: u32 = 3
+const WISH_OUT: u32 = 4
 /// Seconds for a step, for the picture to close or open, and to be glad at home.
 const STEP: f32 = 0.42
 const WIPE: f32 = 0.35
 const GLAD: f32 = 2.6
+/// Steps of a walk that are remembered.
+const PATH: u64 = 96
+/// What marks a mistake.
+const WRONG: u32 = 0xf0386c
 const PLAY_X: f32 = 150.0
 const PLAY_Y: f32 = 224.0
 const STAGE_Y: f32 = 279.0
@@ -78,12 +87,16 @@ pub struct Game {
     pub ended: [u32; 2] = [0; 2]
     /// How far the step has come, from 0 to 1.
     pub part: f32 = 0.0
-    /// Where they went the last time, as bits, which shows as footprints.
-    pub trail: [u32; 2] = [0; 2]
+    /// Where they went the last time, which shows as footprints: for each a row of cell * 8 + heading, and its length.
+    pub path: [u32; 192] = [0; 192]
+    pub long: [u64; 2] = [0; 2]
+    /// What went wrong the last time, until something on the board changes, and the things that were missing, as bits.
+    pub fault: [u32; 2] = [0; 2]
+    pub missed: u32 = 0
     /// How often it went wrong on this board.
     pub misses: u32 = 0
     /// Where each arrow seems to point while it swings round, in sixths of a turn.
-    pub swing: [f32; 25] = [0.0; 25]
+    pub swing: [f32; 30] = [0.0; 30]
     /// The little ones who have joined, the newest last.
     pub crowd: [Coat; 6] = [Coat {}; 6]
     pub joined: u32 = 0
@@ -185,7 +198,8 @@ priv fn set_board(mut g: Game) {
     // Never the same start twice in a row.
     if g.board.start[0] == old.start[0] && g.board.heading[0] == old.heading[0] { g.board = make_board(g.level, mut g.dice) }
     for i in 0..CELLS { g.swing[i] = g.board.way[i].to_f32() }
-    g.trail = [0; 2]
+    g.long = [0; 2]
+    g.fault = [FINE; 2]
     g.misses = 0
     ready(mut g)
 }
@@ -204,9 +218,61 @@ priv fn go(mut g: Game) {
     g.phase = WALKING
     g.time = 0.0
     g.part = 0.0
-    g.trail = [0; 2]
+    g.long = [0; 2]
+    g.fault = [FINE; 2]
     say_go(mut g.band)
-    for who in 0..g.board.turtles.to_u64() { g.next[who] = g.board.ahead(g.walkers[who]) }
+    for who in 0..g.board.turtles.to_u64() {
+        remember(mut g, who)
+        g.next[who] = g.board.ahead(g.walkers[who])
+    }
+}
+
+priv fn remember(mut g: Game, who: u64) {
+    if g.long[who] == PATH { return }
+    g.path[who * PATH + g.long[who]] = g.walkers[who].cell.to_u32() * 8 + g.walkers[who].heading
+    g.long[who] += 1
+}
+
+/// Where in its path a dizzy turtle began to go round. For others it is the end of the path.
+priv fn round_from(g: Game, who: u64) -> u64 {
+    let long = g.long[who]
+    if g.fault[who] != DIZZY || long == 0 { return long }
+    let last = g.path[who * PATH + long - 1]
+    let from = long - 1
+    while from > 0 {
+        from -= 1
+        if g.path[who * PATH + from] == last { return from }
+    }
+    0
+}
+
+/// Whether a turtle goes round and round over this cell.
+priv fn in_round(g: Game, cell: u64) -> bool {
+    for who in 0u64..2 {
+        for k in round_from(g, who)..g.long[who] {
+            if (g.path[who * PATH + k] >> 3).to_u64() == cell { return true }
+        }
+    }
+    false
+}
+
+/// What a turtle in trouble thinks of, or 0.
+priv fn wish_of(g: Game, who: u64) -> u32 {
+    let w = g.walkers[who]
+    if g.fault[who] == HUNGRY { return WISH_BERRY }
+    if g.fault[who] == DIZZY { return WISH_OUT }
+    if g.fault[who] != BUMP { return 0 }
+    let to = g.board.cell_at(g.board.target(w.cell, w.heading))
+    if g.board.thing[to] == GATE { WISH_KEY } else if g.board.kind[to] == HOME { WISH_HOME } else { 0 }
+}
+
+/// Seconds to look at what went wrong.
+priv fn pause_of(g: Game) -> f32 {
+    let long: f32 = 1.5
+    for who in 0u64..2 {
+        if g.fault[who] == DIZZY { long = 2.8 } else if wish_of(g, who) != 0 { long = std.f32.max(long, 2.3) }
+    }
+    long
 }
 
 /// Lets `dt` seconds pass, with the finger at `x`, `y`.
@@ -269,19 +335,19 @@ priv fn at_title(mut g: Game) {
         return
     }
     for i in 0..STAGES {
-        if f.near(stage_x(i), STAGE_Y, 22.0) {
+        if f.near(stage_x(i), STAGE_Y, 18.2) {
             if stage_of(g.level) != i {
                 g.level = begin_of(i)
                 g.easy = 0
             }
-            say_turn(mut g.band, i)
+            say_turn(mut g.band, i % 6)
             leave(mut g, BOARD)
         }
     }
 }
 
 priv fn stage_x(stage: u32) -> f32 {
-    150.0 + (stage.to_f32() - 2.5) * 47.0
+    150.0 + (stage.to_f32() - 3.5) * 36.4
 }
 
 priv fn at_board(mut g: Game, v: View, dt: f32) {
@@ -306,16 +372,23 @@ priv fn at_board(mut g: Game, v: View, dt: f32) {
         }
         if best != NOWHERE {
             g.board.turn(best)
+            g.fault = [FINE; 2]
             if g.board.kind[best] == LOG { say_pop(mut g.band) } else { say_turn(mut g.band, g.board.way[best]) }
         }
     } else if g.phase == WALKING {
+        // The same button stops the walk, which is no mistake.
+        if f.pressed && g.time > 0.3 && f.near(l.go_x, l.go_y, 32.0) {
+            say_pop(mut g.band)
+            ready(mut g)
+            return
+        }
         g.part += dt / STEP
         if g.part >= 1.0 {
             g.part -= 1.0
             take_step(mut g)
         }
     } else if g.phase == TROUBLE {
-        if g.time > 1.5 { ready(mut g) }
+        if g.time > pause_of(g) || f.pressed && g.time > 0.5 { ready(mut g) }
     } else if g.time > GLAD {
         g.done += 1
         g.total += 1
@@ -345,14 +418,17 @@ priv fn take_step(mut g: Game) {
     let trouble = false
     for who in 0..g.board.turtles.to_u64() {
         if g.ended[who] != FINE { continue }
-        g.trail[who] = g.trail[who] | 1 << g.walkers[who].cell.to_u32()
         let what = g.next[who]
         if what != FINE {
             g.ended[who] = what
-            if what == ARRIVED { say_home(mut g.band) } else { trouble = true }
+            if what == ARRIVED {
+                say_home(mut g.band)
+            } else {
+                trouble = true
+                g.fault[who] = what
+            }
             if what == SPLASH { say_splash(mut g.band) }
             if what == BUMP { say_bump(mut g.band) }
-            if what == DIZZY { say_dizzy(mut g.band) }
             if what == HUNGRY { say_hungry(mut g.band) }
             continue
         }
@@ -361,14 +437,34 @@ priv fn take_step(mut g: Game) {
         let now = g.walkers[who]
         if now.berries > before.berries { say_berry(mut g.band, now.berries) }
         if now.key && !before.key { say_key(mut g.band) }
-        say_step(mut g.band, now.steps)
+        remember(mut g, who)
+        match g.board.kind[now.cell] {
+            TUNNEL => { say_tunnel(mut g.band) }
+            SPRING => { say_spring(mut g.band) }
+            _ => { say_step(mut g.band, now.steps) }
+        }
         g.next[who] = g.board.ahead(now)
         still = true
+        // It need not take one more step to know.
+        if g.next[who] == DIZZY {
+            g.ended[who] = DIZZY
+            g.fault[who] = DIZZY
+            trouble = true
+            say_dizzy(mut g.band)
+        }
     }
     if trouble {
         g.phase = TROUBLE
         g.time = 0.0
         g.misses += 1
+        g.missed = 0
+        for who in 0u64..2 {
+            let wish = wish_of(g, who)
+            for i in 0..CELLS {
+                let wanted = g.board.thing[i] == BERRY && wish == WISH_BERRY || g.board.thing[i] == KEY && wish == WISH_KEY
+                if wanted && g.walkers[who].taken >> i.to_u32() & 1 == 0 { g.missed = g.missed | 1 << i.to_u32() }
+            }
+        }
     } else if !still {
         g.phase = DONE
         g.time = 0.0
@@ -470,7 +566,7 @@ priv fn paint_title(g: Game, mut c: retro.Canvas) {
         c.write(150.0 - retro.written_width(text, 0.42, 7.0) * 0.5, 7.0 + line.to_f32() * 35.0, 0.42, text, 7.0, color)
     }
     c.stamp(INK)
-    paint_go(mut c, PLAY_X, PLAY_Y, g.age, 1.0, false)
+    paint_go(mut c, PLAY_X, PLAY_Y, g.age, 1.0, READY)
     for i in 0..STAGES { paint_stage(mut c, i, stage_of(g.level) == i, g.age) }
 }
 
@@ -479,7 +575,7 @@ priv fn paint_party(g: Game, mut c: retro.Canvas) {
     c.shadow(150.0, 209.0, 50.0, 8.0)
     paint_turtle(mut c, coat_of(0), 150.0, 210.0, 0.78, g.age, true)
     paint_confetti(g, mut c)
-    if g.shown > 2.0 { paint_go(mut c, PLAY_X, PLAY_Y + 34.0, g.age, 1.0, false) }
+    if g.shown > 2.0 { paint_go(mut c, PLAY_X, PLAY_Y + 34.0, g.age, 1.0, READY) }
 }
 
 /// The little ones to both sides. At a party the newest hops in.
@@ -504,11 +600,19 @@ priv fn paint_board(g: Game, mut c: retro.Canvas) {
     let point = hint(g)
     for i in 0..CELLS {
         let p = l.cell(i)
+        if b.kind[i] == TUNNEL { paint_tunnel(mut c, p.0, p.1, size, tunnel_color(b, i)) }
+        if b.kind[i] == SPRING { paint_spring(mut c, p.0, p.1, size, bounce_of(g, i)) }
+        if b.turns(i) && b.kind[i] != LOG && in_round(g, i) {
+            // One of these has to change.
+            let s = retro.Spot { x: p.0, y: p.1, wide: 1.0, tall: SQUASH }
+            c.hexagon(s, 0.0, 0.0, l.wide * (0.95 + 0.05 * std.f32.sin(stepped(g.age) * 7.0)), WRONG)
+            c.stamp_plain()
+        }
         if b.kind[i] == LOG { paint_log(g, l, i, mut c) }
         if b.kind[i] == ARROW { paint_arrow(g, i, p.0, p.1, l.wide, mut c) }
         if b.kind[i] == BEND { paint_bend(g, i, p.0, p.1, l.wide, mut c) }
     }
-    if g.phase == PLANNING { paint_trail(g, l, mut c) }
+    paint_trail(g, l, mut c)
     // From the far row to the near one, so that things stand in front of each other.
     for row in 0..b.rows.to_i32() {
         for col in 0..b.cols.to_i32() {
@@ -536,9 +640,9 @@ priv fn paint_board(g: Game, mut c: retro.Canvas) {
             if b.thing[at] == GATE && !(g.walkers[0].key) { paint_gate(mut c, p.0, p.1 + 8.0 * size, size * 0.92) }
         }
     }
+    paint_faults(g, l, mut c)
     for who in 0..b.turtles { paint_walker(g, l, who, mut c) }
-    let ready = g.phase == PLANNING
-    paint_go(mut c, l.go_x, l.go_y, if point == CELLS { g.age * 2.0 } else { g.age }, 0.86, !ready)
+    paint_go(mut c, l.go_x, l.go_y, if point == CELLS { g.age * 2.0 } else { g.age }, 0.86, match g.phase { PLANNING => READY, WALKING => STOP, _ => BUSY })
     if point != NOWHERE {
         let p = if point == CELLS { (l.go_x, l.go_y) } else { l.cell(point) }
         // It dips to tap.
@@ -634,28 +738,83 @@ priv fn paint_log(g: Game, l: Layout, cell: u64, mut c: retro.Canvas) {
     c.stamp(INK)
 }
 
-/// Footprints where they went the last time, so that one can see what went wrong.
+/// Footprints where they went, so that one can see what went wrong. Those of a circle run round in it.
 priv fn paint_trail(g: Game, l: Layout, mut c: retro.Canvas) {
     let plain = retro.spot(0.0, 0.0, 1.0)
     let size = l.wide / 90.0
-    for who in 0..g.board.turtles {
-        if g.trail[who.to_u64()] == 0 { continue }
-        let color = retro.tint(coat_of(who).shell, 0.8)
-        let w = g.board.walker(who)
-        for _ in 0u32..60 {
-            if g.trail[who.to_u64()] >> w.cell.to_u32() & 1 == 0 { break }
-            let p = l.cell(w.cell)
-            let what = g.board.ahead(w)
-            for k in 0u32..3 {
-                let q = along(p.0, p.1, w.heading.to_f32(), l.wide * (0.36 + k.to_f32() * 0.14))
-                let side = along(0.0, 0.0, w.heading.to_f32() + 1.5, if k % 2 == 0 { 5.0 * size } else { -5.0 * size })
-                c.oval(plain, q.0 + side.0, q.1 + side.1, 5.0 * size, 4.0 * size, color, true)
+    for who in 0..g.board.turtles.to_u64() {
+        // The step that is being made leaves no prints yet.
+        let long = if g.phase == WALKING && g.long[who] > 0 { g.long[who] - 1 } else { g.long[who] }
+        let round = round_from(g, who)
+        let color = retro.tint(coat_of(who.to_u32()).shell, 0.8)
+        for one in [false, true] {
+            for i in 0..long {
+                // The last place of a circle is its first one again.
+                if i >= round != one || one && i + 1 == g.long[who] { continue }
+                let cell = (g.path[who * PATH + i] >> 3).to_u64()
+                let way = g.path[who * PATH + i] & 7
+                let p = l.cell(g.board.out(cell))
+                let to = g.board.target(cell, way)
+                let q = l.at(to.0, to.1)
+                let high = if g.board.kind[cell] == SPRING { 40.0 * size } else { 0.0 }
+                for k in 0u64..3 {
+                    let t = 0.36 + k.to_f32() * 0.14
+                    let side = along(0.0, 0.0, way.to_f32() + 1.5, if k % 2 == 0 { 5.0 * size } else { -5.0 * size })
+                    let runs = one && (i * 3 + k) % 6 == (stepped(g.age) * 9.0).to_u64() % 6
+                    let big = if runs { 1.5 } else { 1.0 }
+                    let up = std.f32.sin(t * std.f32.TAU * 0.5) * high
+                    c.oval(plain, p.0 + (q.0 - p.0) * t + side.0, p.1 + (q.1 - p.1) * t + side.1 - up, 5.0 * size * big, 4.0 * size * big, if one { WRONG } else { color }, true)
+                }
             }
-            if what != FINE { break }
-            g.board.advance(mut w)
+            c.stamp(0xffffff)
         }
-        c.stamp(0xffffff)
     }
+}
+
+/// Rings round the place where it went wrong and round what was missing, until the plan changes.
+priv fn paint_faults(g: Game, l: Layout, mut c: retro.Canvas) {
+    for who in 0..g.board.turtles.to_u64() {
+        let what = g.fault[who]
+        if g.long[who] == 0 || what != SPLASH && what != BUMP { continue }
+        let last = g.path[who * PATH + g.long[who] - 1]
+        let to = g.board.target((last >> 3).to_u64(), last & 7)
+        let p = l.at(to.0, to.1)
+        paint_ring(g, p.0, p.1, l.wide, mut c)
+    }
+    if g.fault[0] == FINE && g.fault[1] == FINE { return }
+    for i in 0..CELLS {
+        if g.missed >> i.to_u32() & 1 == 0 { continue }
+        let p = l.cell(i)
+        paint_ring(g, p.0, p.1, l.wide, mut c)
+    }
+}
+
+priv fn paint_ring(g: Game, x: f32, y: f32, wide: f32, mut c: retro.Canvas) {
+    let plain = retro.spot(0.0, 0.0, 1.0)
+    let far = wide * (0.43 + 0.04 * std.f32.sin(stepped(g.age) * 7.0))
+    for k in 0u32..12 {
+        let p = along(x, y, k.to_f32() * 0.5, far)
+        c.oval(plain, p.0, p.1, wide * 0.045, wide * 0.036, WRONG, true)
+    }
+    c.stamp(0xffffff)
+}
+
+/// Both ends of a tunnel have the same colour.
+priv fn tunnel_color(b: Board, cell: u64) -> u32 {
+    let first = std.num.min(cell, b.pair[cell])
+    for i in 0..first {
+        if b.kind[i] == TUNNEL { return 0x40c0c8 }
+    }
+    0xa868e0
+}
+
+/// How far a spring is pressed down, from -1 to 1.
+priv fn bounce_of(g: Game, cell: u64) -> f32 {
+    if g.phase != WALKING { return 0.0 }
+    for who in 0..g.board.turtles.to_u64() {
+        if g.walkers[who].cell == cell && g.ended[who] == FINE { return std.f32.cos(g.part * 14.0) * (1.0 - g.part) }
+    }
+    0.0
 }
 
 /// Where a turtle is now, and how it feels.
@@ -663,8 +822,8 @@ priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: retro.Canvas) {
     let i = who.to_u64()
     let w = g.walkers[i]
     let size = l.wide / 90.0
-    let here = l.cell(w.cell)
-    let ahead = beside(row_of(w.cell), col_of(w.cell), w.heading)
+    let here = l.cell(g.board.out(w.cell))
+    let ahead = g.board.target(w.cell, w.heading)
     let there = l.at(ahead.0, ahead.1)
     let ended = g.ended[i]
     // At home it is inside.
@@ -679,7 +838,8 @@ priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: retro.Canvas) {
     if what == BUMP && g.phase != PLANNING { t = if ended == BUMP { std.f32.max(0.42 - g.time * 1.4, 0.0) } else { t * 0.42 } }
     if what == HUNGRY && g.phase != PLANNING { t = t * 0.55 }
     let x = here.0 + (there.0 - here.0) * t
-    let y = here.1 + (there.1 - here.1) * t
+    let ground = here.1 + (there.1 - here.1) * t
+    let y = ground - if g.board.kind[w.cell] == SPRING { std.f32.sin(t * std.f32.TAU * 0.5) * 46.0 * size } else { 0.0 }
     if ended == SPLASH {
         paint_splash(g, x, y, size, mut c)
         return
@@ -692,12 +852,16 @@ priv fn paint_walker(g: Game, l: Layout, who: u32, mut c: retro.Canvas) {
     }
     if ended == DIZZY { turn += g.time * 9.0 }
     if g.phase == WALKING && what == ARRIVED && t > 0.5 { big *= 1.6 - t * 1.2 }
-    c.shadow(x, y + 7.0 * size, 35.0 * size * big, 22.0 * size * big)
+    // Out of one hole, and into another.
+    if g.board.kind[w.cell] == TUNNEL && t < 0.4 { big *= 0.25 + t / 0.4 * 0.75 }
+    let to = g.board.cell_at(ahead)
+    if to != NOWHERE && g.board.kind[to] == TUNNEL && t > 0.6 { big *= 1.0 - (t - 0.6) / 0.4 * 0.75 }
+    c.shadow(x, ground + 7.0 * size, 35.0 * size * big, 22.0 * size * big)
     let moving = g.phase == WALKING && ended == FINE
     paint_walking(mut c, coat_of(who), x, y - 4.0 * size, size * big, turn, if moving { g.part * std.f32.TAU * 1.5 } else { 0.0 }, g.phase == DONE)
     if g.walkers[i].key { paint_key(mut c, x, y - 44.0 * size, size * 0.5) }
     if ended == BUMP || ended == DIZZY { paint_stars(g, x, y - 34.0 * size, size, mut c) }
-    if ended == HUNGRY { paint_wish(g, x, y - 62.0 * size, size, mut c) }
+    if g.phase == TROUBLE && g.time > 0.4 { paint_wish(g, wish_of(g, i), who, x, std.f32.max(y - 78.0 * size, c.top + 30.0 * size), size, mut c) }
 }
 
 priv fn paint_splash(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
@@ -735,13 +899,31 @@ priv fn paint_stars(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
     c.stamp(INK)
 }
 
-/// It thinks of the berries it has not found.
-priv fn paint_wish(g: Game, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
+/// It thinks of what it needs.
+priv fn paint_wish(g: Game, wish: u32, who: u32, x: f32, y: f32, size: f32, mut c: retro.Canvas) {
+    if wish == 0 { return }
     let s = retro.spot(x, y, size)
+    let sway = std.f32.sin(stepped(g.age) * 8.0) * 2.0 * size
     c.oval(s, 0.0, 0.0, 34.0, 27.0, 0xffffff, true)
     c.oval(s, -12.0, 32.0, 6.0, 5.0, 0xffffff, true)
     c.stamp(INK)
-    paint_berry(mut c, x, y + std.f32.sin(stepped(g.age) * 8.0) * 2.0 * size, size * 1.05)
+    match wish {
+        WISH_BERRY => { paint_berry(mut c, x, y + sway, size * 1.05) }
+        WISH_KEY => { paint_key(mut c, x - 3.0 * size, y + sway, size * 0.95) }
+        WISH_HOME => { paint_house(mut c, x, y + 19.0 * size + sway * 0.5, size * 0.46, coat_of(who).shell, false, g.age) }
+        _ => {
+            // An arrow that goes round into itself.
+            let turn = stepped(g.age) * 5.0
+            for k in 0u32..14 {
+                let a = turn + k.to_f32() * 0.36
+                c.oval(s, std.f32.cos(a) * 14.0, std.f32.sin(a) * 14.0, 3.4, 3.4, WRONG, true)
+            }
+            let a = turn + 14.0 * 0.36
+            let tip = (std.f32.cos(a + 0.45) * 14.0, std.f32.sin(a + 0.45) * 14.0)
+            c.stick(s, std.f32.cos(a) * 14.0, std.f32.sin(a) * 14.0, tip.0, tip.1, 8.0, 1.0, WRONG, true)
+            c.stamp_plain()
+        }
+    }
 }
 
 priv fn paint_hearts(g: Game, l: Layout, mut c: retro.Canvas) {
@@ -758,15 +940,23 @@ priv fn paint_hearts(g: Game, l: Layout, mut c: retro.Canvas) {
     c.stamp(INK)
 }
 
-/// The button with an arrow, which means go to someone who cannot read. Grey while they walk.
-priv fn paint_go(mut c: retro.Canvas, x: f32, y: f32, age: f32, size: f32, busy: bool) {
-    let s = retro.spot(x, y, size * if busy { 0.94 } else { 1.0 + 0.05 * std.f32.sin(age * 4.0) })
-    c.oval(s, 0.0, 3.0, 31.0, 31.0, if busy { 0x5c8068 } else { 0x2c8c44 }, true)
-    c.oval(s, 0.0, 0.0, 31.0, 30.0, if busy { 0x88b090 } else { 0x54c85c })
+const READY: u32 = 0
+const STOP: u32 = 1
+const BUSY: u32 = 2
+
+/// The button with an arrow, which means go to someone who cannot read. While they walk it is red with a square and stops them.
+priv fn paint_go(mut c: retro.Canvas, x: f32, y: f32, age: f32, size: f32, state: u32) {
+    let s = retro.spot(x, y, size * if state == READY { 1.0 + 0.05 * std.f32.sin(age * 4.0) } else { 0.94 })
+    c.oval(s, 0.0, 3.0, 31.0, 31.0, match state { READY => 0x2c8c44, STOP => 0xa83048, _ => 0x5c8068 }, true)
+    c.oval(s, 0.0, 0.0, 31.0, 30.0, match state { READY => 0x54c85c, STOP => 0xf05c6c, _ => 0x88b090 })
     c.stamp(INK)
-    for k in 0i32..13 {
-        let up = k.to_f32() - 6.0
-        c.stick(s, -8.0, up * 1.9, 12.0 - std.f32.abs(up) * 3.1, up * 1.9, 2.4, 2.4, 0xffffff, true)
+    if state == STOP {
+        c.box(s, 0.0, 0.0, 22.0, 22.0, 4.0, 0xffffff)
+    } else {
+        for k in 0i32..13 {
+            let up = k.to_f32() - 6.0
+            c.stick(s, -8.0, up * 1.9, 12.0 - std.f32.abs(up) * 3.1, up * 1.9, 2.4, 2.4, 0xffffff, true)
+        }
     }
     c.stamp_plain()
 }
@@ -775,7 +965,7 @@ priv fn paint_go(mut c: retro.Canvas, x: f32, y: f32, age: f32, size: f32, busy:
 priv fn paint_stage(mut c: retro.Canvas, stage: u32, chosen: bool, age: f32) {
     let x = stage_x(stage)
     let y = STAGE_Y - if chosen { 2.0 + std.f32.abs(std.f32.sin(stepped(age) * 3.0)) * 3.0 } else { 0.0 }
-    let s = retro.spot(x, y, 1.0)
+    let s = retro.spot(x, y, 0.86)
     c.hexagon(s, 0.0, 3.0, 40.0, if chosen { 0xc8701c } else { 0x7c94b4 })
     c.hexagon(s, 0.0, 0.0, 40.0, if chosen { 0xffc040 } else { 0xe4f0fc })
     c.stamp(INK)
@@ -785,7 +975,7 @@ priv fn paint_stage(mut c: retro.Canvas, stage: u32, chosen: bool, age: f32) {
             for k in 0i32..8 { c.stick(s, 2.0 + k.to_f32() * 1.2, -8.0 + k.to_f32() * 1.1, 2.0 + k.to_f32() * 1.2, 8.0 - k.to_f32() * 1.1, 0.9, 0.9, 0x3c8cc8, true) }
             c.stamp_plain()
         }
-        1 => { paint_berry(mut c, x, y + 1.0, 0.55) }
+        1 => { paint_berry(mut c, x, y + 1.0, 0.48) }
         2 => {
             c.curve(s, -12.0, 0.0, 0.0, 0.0, 7.0, -12.0, 5.0, 0xb07040)
             c.curve(s, -12.0, 0.0, 0.0, 0.0, 7.0, -12.0, 3.0, 0xfff0cc)
@@ -798,10 +988,12 @@ priv fn paint_stage(mut c: retro.Canvas, stage: u32, chosen: bool, age: f32) {
             }
             c.stamp(INK)
         }
-        4 => { paint_key(mut c, x, y, 0.52) }
+        4 => { paint_key(mut c, x, y, 0.45) }
+        5 => { paint_tunnel(mut c, x, y, 0.38, 0xa868e0) }
+        6 => { paint_spring(mut c, x, y + 3.0, 0.40, 0.0) }
         _ => {
-            paint_walking(mut c, coat_of(0), x - 5.0, y - 6.0, 0.24, 0.0, 0.0, false)
-            paint_walking(mut c, coat_of(1), x + 4.0, y + 8.0, 0.24, 0.0, 0.0, false)
+            paint_walking(mut c, coat_of(0), x - 5.0, y - 6.0, 0.21, 0.0, 0.0, false)
+            paint_walking(mut c, coat_of(1), x + 4.0, y + 8.0, 0.21, 0.0, 0.0, false)
         }
     }
 }

@@ -63,7 +63,7 @@ test "two steps that cancel out lead back, in even and odd rows" {
 
 test "every board can be solved, is not solved yet, and has what its level promises" {
     let dice = retro.dice(5)
-    for round in 0u32..1900 {
+    for round in 0u32..2460 {
         let level = round % (HARDEST + 1)
         let b = make_board(level, mut dice)
         let good = b.solved()
@@ -75,6 +75,8 @@ test "every board can be solved, is not solved yet, and has what its level promi
         let turns: u32 = 0
         let berries: u32 = 0
         let logs: u32 = 0
+        let holes: u32 = 0
+        let springs: u32 = 0
         for i in 0..CELLS {
             if b.kind[i] == ARROW || b.kind[i] == BEND { turns += 1 }
             if b.kind[i] == LOG {
@@ -82,19 +84,25 @@ test "every board can be solved, is not solved yet, and has what its level promi
                 assert b.way[i] + b.way[b.pair[i]] == 1 && b.pair[b.pair[i]] == i
             }
             if b.thing[i] == BERRY { berries += 1 }
+            if b.kind[i] == SPRING { springs += 1 }
+            if b.kind[i] == TUNNEL {
+                holes += 1
+                assert b.kind[b.pair[i]] == TUNNEL && b.pair[b.pair[i]] == i && b.pair[i] != i
+            }
             if b.kind[i] == ARROW || b.kind[i] == BEND { assert b.ways[i] >> b.way[i] & 1 == 1 && b.ways[i] >> b.right[i] & 1 == 1 }
         }
         assert berries == b.berries
         if level < HARDEST {
             let plan = plan_of(level)
             assert turns >= plan.arrows * plan.turtles + plan.straight && logs == plan.logs * 2 && b.turtles == plan.turtles
+            assert holes == plan.tunnels * 2 && springs == plan.springs
         }
     }
 }
 
 test "the hand's advice always ends at home" {
     let dice = retro.dice(77)
-    for round in 0u32..380 {
+    for round in 0u32..410 {
         let b = make_board(round % (HARDEST + 1), mut dice)
         let taps: u32 = 0
         while b.first_wrong() != NOWHERE {
@@ -145,6 +153,105 @@ test "water, rocks, gates, hunger and circles all stop a walk" {
     assert b.outcome() == DIZZY
 }
 
+/// A row of five plain tiles with a house at its end.
+priv fn row_home() -> Board {
+    let b = Board { cols: 6, rows: 1 }
+    for i in 0u64..5 { b.kind[i] = PLAIN }
+    b.kind[5] = HOME
+    b
+}
+
+test "a circle ends as soon as it is one, and not before" {
+    let b = row_home()
+    b.kind[1] = ARROW
+    b.kind[3] = ARROW
+    b.way[3] = 3
+    let w = b.walker(0)
+    while b.ahead(w) == FINE { b.advance(mut w) }
+    // To 3 and back to 1, which sends it off as the first time.
+    assert b.ahead(w) == DIZZY && w.steps == 5
+    // To come over a tile again the other way is no circle.
+    b.start[0] = 3
+    b.heading[0] = 3
+    b.kind[3] = PLAIN
+    assert b.walk(0) == ARRIVED
+}
+
+test "a tunnel leads out of its other end, and a spring throws over one tile" {
+    let b = row_home()
+    b.kind[1] = TUNNEL
+    b.kind[2] = ROCK
+    b.kind[3] = TUNNEL
+    b.pair[1] = 3
+    b.pair[3] = 1
+    assert b.outcome() == ARRIVED
+    let s = row_home()
+    s.kind[1] = SPRING
+    s.kind[2] = WATER
+    assert s.outcome() == ARRIVED
+    s.kind[3] = ROCK
+    assert s.outcome() == BUMP
+    // Over the edge.
+    s.kind[3] = PLAIN
+    s.kind[4] = SPRING
+    assert s.outcome() == SPLASH
+}
+
+/// A game at a board of our own.
+priv fn at(b: Board) -> Game {
+    let g = begun(5, 0)
+    g.board = b
+    ready(mut g)
+    wait(mut g, 0.4)
+    g
+}
+
+test "a circle is told within seconds, marks its arrows, and the mark goes when one turns" {
+    let b = row_home()
+    b.kind[1] = ARROW
+    b.ways[1] = 63
+    b.kind[2] = ARROW
+    b.ways[2] = 63
+    b.way[2] = 3
+    let g = at(b)
+    press_go(mut g)
+    wait(mut g, STEP * 5.0)
+    assert g.phase == TROUBLE && g.fault[0] == DIZZY && wish_of(g, 0) == WISH_OUT
+    assert in_round(g, 1) && in_round(g, 2) && !in_round(g, 0)
+    // A tap ends the pause.
+    tap(mut g, -500.0, -500.0)
+    assert g.phase == PLANNING && in_round(g, 2)
+    let p = layout_of(g.board, View {}).cell(2)
+    tap(mut g, p.0, p.1)
+    assert !in_round(g, 2) && g.fault[0] == FINE && g.long[0] > 0
+}
+
+test "a turtle thinks of what it needs" {
+    let b = row_home()
+    b.thing[2] = GATE
+    b.rows = 2
+    b.kind[8] = PLAIN
+    b.thing[8] = KEY
+    let g = at(b)
+    press_go(mut g)
+    wait(mut g, 2.0)
+    assert g.phase == TROUBLE && wish_of(g, 0) == WISH_KEY && g.missed == 256
+    b.thing[2] = 0
+    b.way[5] = 1
+    g = at(b)
+    press_go(mut g)
+    wait(mut g, 2.8)
+    assert g.phase == TROUBLE && wish_of(g, 0) == WISH_HOME
+}
+
+test "the button stops a walk, and that is no mistake" {
+    let g = at(row_home())
+    press_go(mut g)
+    wait(mut g, 1.0)
+    press_go(mut g)
+    assert g.phase == PLANNING && g.misses == 0 && g.walkers[0].cell == g.board.start[0]
+}
+
 test "a trip has five boards and a party with one more little one, and then goes somewhere else" {
     let g = begun(3, 0)
     let before = g.joined
@@ -171,11 +278,11 @@ test "a wrong plan changes nothing on the board, and enough of them bring help" 
         for k in 1u32..4 {
             press_go(mut g)
             assert g.phase == WALKING
-            for _ in 0u32..100 {
+            for _ in 0u32..200 {
                 if g.phase == PLANNING { break }
                 wait(mut g, 0.3)
             }
-            assert g.phase == PLANNING && g.misses == k && g.trail[0] != 0
+            assert g.phase == PLANNING && g.misses == k && g.long[0] != 0 && (g.fault[0] != FINE || g.fault[1] != FINE)
         }
         for i in 0..CELLS { assert g.board.way[i] == was.way[i] }
         wait(mut g, 1.2)
@@ -185,14 +292,14 @@ test "a wrong plan changes nothing on the board, and enough of them bring help" 
 }
 
 test "it gets easier after a hard time, but stays in its stage" {
-    let g = begun(8, 5)
+    let g = begun(8, 6)
     g.misses = 5
     learn(mut g)
     learn(mut g)
     learn(mut g)
-    assert g.level == 4 && stage_of(4) == 1
+    assert g.level == 5 && stage_of(5) == 1 && stage_of(4) == 0
     g.misses = 0
-    for _ in 0u32..60 { learn(mut g) }
+    for _ in 0u32..90 { learn(mut g) }
     assert g.level == HARDEST
 }
 
@@ -239,7 +346,7 @@ test "every screen can be painted in every shape of window, and leaves nothing b
     for size in [(422i32, 195i32), (168, 362), (263, 183), (60, 60)] {
         c[0].fit(size.0, size.1)
         for kind in 0..COUNTRIES {
-            let g = begun(kind + 2, kind * 3)
+            let g = begun(kind + 2, 4 + kind * 6)
             g.land = Country {}
             let dice = retro.dice(4)
             while g.land.kind != kind { g.land = next_country(1, 0, mut dice) }

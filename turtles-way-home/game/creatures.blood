@@ -225,6 +225,32 @@ pub fn paint_gate(mut c: retro.Canvas, x: f32, y: f32, size: f32) {
     c.stamp(INK)
 }
 
+/// A hole in the ground with a coloured rim, round the middle of a tile.
+pub fn paint_tunnel(mut c: retro.Canvas, x: f32, y: f32, size: f32, color: u32) {
+    let s = retro.spot(x, y, size)
+    c.oval(s, 0.0, 0.0, 36.0, 24.0, color)
+    c.oval(s, 0.0, -1.0, 33.0, 21.0, mix(color, WHITE, 0.45), true)
+    c.oval(s, 0.0, 1.0, 27.0, 17.0, retro.tint(color, 0.45), true)
+    c.oval(s, 0.0, 5.0, 23.0, 12.0, INK, true)
+    c.stamp(INK)
+}
+
+/// A cushion on a coil. `down` presses it from -1 to 1.
+pub fn paint_spring(mut c: retro.Canvas, x: f32, y: f32, size: f32, down: f32) {
+    let s = retro.spot(x, y, size)
+    let top = -14.0 + down * 9.0
+    c.oval(s, 0.0, 9.0, 27.0, 13.0, 0x7888a8)
+    for k in 0u32..3 { c.oval(s, 0.0, 6.0 + (top - 6.0) * (k.to_f32() + 0.5) / 3.0, 17.0, 7.0, if k % 2 == 0 { 0xdce4f0 } else { 0xa8b4cc }, true) }
+    c.stamp(INK)
+    c.oval(s, 0.0, top + 4.0, 31.0, 17.0, 0xc83c50, true)
+    c.oval(s, 0.0, top, 31.0, 17.0, 0xf46474)
+    // Two signs for up.
+    for k in [-5.0f32, 4.0] {
+        for side in [-1.0f32, 1.0] { c.stick(s, 0.0, top + k - 4.0, side * 10.0, top + k + 2.0, 2.4, 2.4, WHITE, true) }
+    }
+    c.stamp(INK)
+}
+
 /// A hand that points at `x`, `y`.
 pub fn paint_hand(mut c: retro.Canvas, x: f32, y: f32) {
     let s = retro.Spot { x, y, turn: -0.35 }

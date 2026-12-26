@@ -3,14 +3,14 @@
 namespace turtle
 
 /// The most tiles across, and down.
-pub const MOST: u32 = 5
-pub const CELLS: u64 = 25
+pub const MOST: u32 = 6
+pub const CELLS: u64 = 30
 pub const NOWHERE: u64 = 99
 /// Steps of difficulty, counted from 0.
-pub const HARDEST: u32 = 22
-/// Where each of the six stages begins: arrows, berries, bends, logs, keys and two turtles.
-pub const STAGES: u32 = 6
-const BEGINS: [u32; 6] = [0, 4, 7, 14, 16, 18]
+pub const HARDEST: u32 = 40
+/// Where each of the eight stages begins: arrows, berries, bends, logs, keys, tunnels, springs and two turtles.
+pub const STAGES: u32 = 8
+const BEGINS: [u32; 8] = [0, 5, 10, 18, 22, 26, 30, 34]
 
 /// What a cell is. Water is where there is no tile.
 pub const WATER: u32 = 0
@@ -22,6 +22,10 @@ pub const HOME: u32 = 4
 pub const BEND: u32 = 5
 /// Two places in the water that share one floating log.
 pub const LOG: u32 = 6
+/// Two holes. Who goes into one comes out of the other and walks on the same way.
+pub const TUNNEL: u32 = 7
+/// Throws the turtle over the next tile.
+pub const SPRING: u32 = 8
 
 /// What lies on it.
 pub const BERRY: u32 = 1
@@ -34,17 +38,17 @@ pub const GATE: u32 = 3
 pub struct Board {
     pub cols: u32 = 3
     pub rows: u32 = 3
-    pub kind: [u32; 25] = [0; 25]
-    pub thing: [u32; 25] = [0; 25]
+    pub kind: [u32; 30] = [0; 30]
+    pub thing: [u32; 30] = [0; 30]
     /// Where each arrow points, where it can point as bits, and where it should. A bend joins the
     /// side `way` to the one `bend` further round. At a log, 1 says that it floats here. At a home
     /// `way` says whose it is.
-    pub way: [u32; 25] = [0; 25]
-    pub ways: [u32; 25] = [0; 25]
-    pub right: [u32; 25] = [0; 25]
-    pub bend: [u32; 25] = [0; 25]
-    /// The other place of a log.
-    pub pair: [u64; 25] = [0; 25]
+    pub way: [u32; 30] = [0; 30]
+    pub ways: [u32; 30] = [0; 30]
+    pub right: [u32; 30] = [0; 30]
+    pub bend: [u32; 30] = [0; 30]
+    /// The other place of a log, or the other end of a tunnel.
+    pub pair: [u64; 30] = [0; 30]
     pub turtles: u32 = 1
     pub start: [u64; 2] = [0; 2]
     pub heading: [u32; 2] = [0; 2]
@@ -67,6 +71,9 @@ pub struct Plan {
     pub bends: bool = false
     pub straight: u32 = 0
     pub turtles: u32 = 1
+    /// On the way of the first turtle.
+    pub tunnels: u32 = 0
+    pub springs: u32 = 0
 }
 
 /// The stage a level belongs to.
@@ -88,26 +95,43 @@ pub fn plan_of(level: u32) -> Plan {
         1 => Plan { cols: 3, rows: 3, arrows: 1, choices: 3 }
         2 => Plan { cols: 3, rows: 3, arrows: 2, choices: 2 }
         3 => Plan { cols: 4, rows: 3, arrows: 2, choices: 3 }
-        4 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, berries: 1 }
-        5 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, berries: 1 }
-        6 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, berries: 2, astray: 1 }
+        4 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3 }
+        5 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, berries: 1 }
+        6 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, berries: 1 }
+        7 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, berries: 2, astray: 1 }
+        8 => Plan { cols: 5, rows: 4, arrows: 4, choices: 3, berries: 2, astray: 1 }
+        9 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, berries: 3, astray: 2 }
         // One straight piece, then a bend, and only then more of them.
-        7 => Plan { cols: 3, rows: 3, arrows: 0, choices: 3, bends: true, straight: 1 }
-        8 => Plan { cols: 3, rows: 3, arrows: 1, choices: 2, bends: true }
-        9 => Plan { cols: 3, rows: 3, arrows: 1, choices: 3, bends: true }
-        10 => Plan { cols: 3, rows: 3, arrows: 2, choices: 3, bends: true }
-        11 => Plan { cols: 4, rows: 3, arrows: 2, choices: 3, bends: true, straight: 1 }
-        12 => Plan { cols: 4, rows: 4, arrows: 2, choices: 6, bends: true, straight: 1 }
-        13 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, bends: true, straight: 1, berries: 1 }
-        14 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, logs: 1 }
-        15 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, logs: 1, berries: 1 }
-        16 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, gate: true }
-        17 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, gate: true, berries: 1, astray: 1 }
-        18 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, turtles: 2 }
-        19 => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, turtles: 2 }
-        20 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, logs: 1, berries: 2, astray: 1 }
-        21 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, logs: 1 }
-        _ => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, bends: true, turtles: 2, astray: 1 }
+        10 => Plan { cols: 3, rows: 3, arrows: 0, choices: 3, bends: true, straight: 1 }
+        11 => Plan { cols: 3, rows: 3, arrows: 1, choices: 2, bends: true }
+        12 => Plan { cols: 3, rows: 3, arrows: 1, choices: 3, bends: true }
+        13 => Plan { cols: 3, rows: 3, arrows: 2, choices: 3, bends: true }
+        14 => Plan { cols: 4, rows: 3, arrows: 2, choices: 3, bends: true, straight: 1 }
+        15 => Plan { cols: 4, rows: 4, arrows: 2, choices: 6, bends: true, straight: 1 }
+        16 => Plan { cols: 4, rows: 4, arrows: 3, choices: 6, bends: true, straight: 1, berries: 1 }
+        17 => Plan { cols: 5, rows: 4, arrows: 4, choices: 6, bends: true, straight: 1, berries: 1 }
+        18 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, logs: 1 }
+        19 => Plan { cols: 4, rows: 4, arrows: 3, choices: 3, logs: 1, berries: 1 }
+        20 => Plan { cols: 5, rows: 4, arrows: 3, choices: 6, logs: 2 }
+        21 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, logs: 2, berries: 2, astray: 1 }
+        22 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, gate: true }
+        23 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, gate: true, berries: 1, astray: 1 }
+        24 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, gate: true, logs: 1, berries: 1 }
+        25 => Plan { cols: 5, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, logs: 1 }
+        26 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, tunnels: 1 }
+        27 => Plan { cols: 4, rows: 4, arrows: 2, choices: 3, tunnels: 1 }
+        28 => Plan { cols: 5, rows: 4, arrows: 3, choices: 6, tunnels: 1, berries: 1 }
+        29 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, tunnels: 2, berries: 1, astray: 1 }
+        30 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, springs: 1 }
+        31 => Plan { cols: 5, rows: 4, arrows: 2, choices: 3, springs: 1 }
+        32 => Plan { cols: 5, rows: 5, arrows: 3, choices: 6, springs: 1, berries: 1, astray: 1 }
+        33 => Plan { cols: 6, rows: 5, arrows: 3, choices: 6, springs: 2, tunnels: 1, berries: 1 }
+        34 => Plan { cols: 4, rows: 4, arrows: 1, choices: 3, turtles: 2 }
+        35 => Plan { cols: 5, rows: 5, arrows: 2, choices: 6, turtles: 2 }
+        36 => Plan { cols: 6, rows: 5, arrows: 2, choices: 6, turtles: 2, tunnels: 1 }
+        37 => Plan { cols: 6, rows: 5, arrows: 2, choices: 6, bends: true, turtles: 2, astray: 1 }
+        38 => Plan { cols: 6, rows: 5, arrows: 5, choices: 6, springs: 1, logs: 1, berries: 2, astray: 2 }
+        _ => Plan { cols: 6, rows: 5, arrows: 4, choices: 6, bends: true, straight: 1, gate: true, tunnels: 1, springs: 1 }
     }
 }
 
@@ -132,10 +156,26 @@ pub fn col_of(cell: u64) -> i32 {
     (cell % MOST.to_u64()).to_i32()
 }
 
+/// The cell at a row and column, or NOWHERE past the edge.
+pub fn Board.cell_at(b: Board, p: (i32, i32)) -> u64 {
+    if p.0 < 0 || p.1 < 0 || p.0 >= b.rows.to_i32() || p.1 >= b.cols.to_i32() { NOWHERE } else { (p.0 * MOST.to_i32() + p.1).to_u64() }
+}
+
 /// The cell one step away, or NOWHERE past the edge.
 pub fn Board.next(b: Board, cell: u64, way: u32) -> u64 {
-    let p = beside(row_of(cell), col_of(cell), way)
-    if p.0 < 0 || p.1 < 0 || p.0 >= b.rows.to_i32() || p.1 >= b.cols.to_i32() { NOWHERE } else { (p.0 * MOST.to_i32() + p.1).to_u64() }
+    b.cell_at(beside(row_of(cell), col_of(cell), way))
+}
+
+/// Where somebody stands who has come to this cell: at the other end of a tunnel, or right here.
+pub fn Board.out(b: Board, cell: u64) -> u64 {
+    if b.kind[cell] == TUNNEL { b.pair[cell] } else { cell }
+}
+
+/// The row and column where the next step from this cell ends, which may lie past the edge.
+pub fn Board.target(b: Board, cell: u64, way: u32) -> (i32, i32) {
+    let from = b.out(cell)
+    let p = beside(row_of(from), col_of(from), way)
+    if b.kind[cell] == SPRING { beside(p.0, p.1, way) } else { p }
 }
 
 /// Whether a tap changes something here.
@@ -185,6 +225,10 @@ pub struct Walker {
     pub berries: u32 = 0
     pub key: bool = false
     pub steps: u32 = 0
+    /// The headings it had in each cell since it last took something, as bits. When one comes again,
+    /// all the rest comes again too.
+    pub seen: [u32; 30] = [0; 30]
+    pub round: bool = false
 }
 
 /// What the next step brings.
@@ -198,45 +242,49 @@ pub const HUNGRY: u32 = 4
 pub const DIZZY: u32 = 5
 
 pub fn Board.walker(b: Board, who: u32) -> Walker {
-    Walker { who, cell: b.start[who.to_u64()], heading: b.heading[who.to_u64()] }
+    let w = Walker { who, cell: b.start[who.to_u64()], heading: b.heading[who.to_u64()] }
+    w.seen[w.cell] = 1 << w.heading
+    w
 }
 
 /// What will happen when it takes a step from here.
 pub fn Board.ahead(b: Board, w: Walker) -> u32 {
-    let to = b.next(w.cell, w.heading)
+    if w.round { return DIZZY }
+    let to = b.cell_at(b.target(w.cell, w.heading))
     if to == NOWHERE || b.kind[to] == WATER || b.kind[to] == LOG && b.way[to] == 0 { return SPLASH }
     if b.kind[to] == ROCK || b.thing[to] == GATE && !w.key { return BUMP }
     if b.kind[to] == BEND && b.through(to, w.heading) == 9 { return BUMP }
     // Somebody else's door stays shut.
     if b.kind[to] == HOME && b.way[to] != w.who { return BUMP }
     if b.kind[to] == HOME { return if w.berries < b.berries { HUNGRY } else { ARRIVED } }
-    if w.steps > 40 { DIZZY } else { FINE }
+    FINE
 }
 
 /// Takes the step, picks up what lies there, and turns if an arrow says so.
 pub fn Board.advance(b: Board, mut w: Walker) {
-    let to = b.next(w.cell, w.heading)
+    let to = b.cell_at(b.target(w.cell, w.heading))
     if to == NOWHERE { return }
     w.cell = to
     w.steps += 1
     if w.taken >> to.to_u32() & 1 == 0 {
         if b.thing[to] == BERRY { w.berries += 1 }
         if b.thing[to] == KEY { w.key = true }
-        if b.thing[to] != 0 { w.taken = w.taken | 1 << to.to_u32() }
+        if b.thing[to] != 0 {
+            w.taken = w.taken | 1 << to.to_u32()
+            w.seen = [0; 30]
+        }
     }
     if b.kind[to] == ARROW { w.heading = b.way[to] }
     if b.kind[to] == BEND { w.heading = b.through(to, w.heading) }
+    w.round = w.seen[to] >> w.heading & 1 == 1
+    w.seen[to] = w.seen[to] | 1 << w.heading
 }
 
 /// How one turtle's walk ends with the board as it is.
 pub fn Board.walk(b: Board, who: u32) -> u32 {
     let w = b.walker(who)
-    for _ in 0u32..60 {
-        let what = b.ahead(w)
-        if what != FINE { return what }
-        b.advance(mut w)
-    }
-    DIZZY
+    while b.ahead(w) == FINE { b.advance(mut w) }
+    b.ahead(w)
 }
 
 /// ARRIVED when all get home, or else what goes wrong first.
@@ -276,7 +324,7 @@ pub fn Board.first_wrong(b: Board) -> u64 {
 /// A board that can be solved and is not solved yet. It lays the way home first and puts the rest around it.
 pub fn make_board(level: u32, mut dice: retro.Dice) -> Board {
     // At the end anything hard can come.
-    let plan = plan_of(if level >= HARDEST { 15 + dice.roll(8).to_u32() } else { level })
+    let plan = plan_of(if level >= HARDEST { 24 + dice.roll(16).to_u32() } else { level })
     let b = Board {}
     for _ in 0u32..40000 {
         if try_board(mut b, plan, mut dice) { return b }
@@ -287,8 +335,8 @@ pub fn make_board(level: u32, mut dice: retro.Dice) -> Board {
 /// What is known while a board is made: the cells in use, and the plain ones on the way in the
 /// order the turtle comes to them.
 struct Draft {
-    used: [bool; 25] = [false; 25]
-    free: [u64; 25] = [0; 25]
+    used: [bool; 30] = [false; 30]
+    free: [u64; 30] = [0; 30]
     count: u64 = 0
 }
 
@@ -301,7 +349,32 @@ priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: retro.Di
     b.heading[who.to_u64()] = heading
     b.kind[cell] = PLAIN
     d.used[cell] = true
+    let tunnels = if who == 0 { plan.tunnels } else { 0 }
+    let springs = if who == 0 { plan.springs } else { 0 }
     for part in 0..plan.arrows + 1 {
+        let left = tunnels + springs
+        if left > 0 && dice.roll((plan.arrows + 1 - part).to_u64()) < left.to_u64() {
+            let to = b.next(cell, heading)
+            if to == NOWHERE || d.used[to] { return false }
+            d.used[to] = true
+            if dice.roll(left.to_u64()) < tunnels.to_u64() {
+                tunnels -= 1
+                cell = dice.roll(plan.rows.to_u64()) * MOST.to_u64() + dice.roll(plan.cols.to_u64())
+                if d.used[cell] { return false }
+                b.kind[to] = TUNNEL
+                b.kind[cell] = TUNNEL
+                b.pair[to] = cell
+                b.pair[cell] = to
+            } else {
+                springs -= 1
+                b.kind[to] = SPRING
+                // It flies over this one.
+                cell = b.next(to, heading)
+                if cell == NOWHERE || d.used[cell] { return false }
+                if dice.roll(2) == 0 { b.kind[cell] = ROCK }
+            }
+            d.used[cell] = true
+        }
         let long = 1 + dice.roll(if plan.cols > 3 { 3 } else { 2 })
         for k in 0..long {
             let to = b.next(cell, heading)
@@ -335,7 +408,7 @@ priv fn lay(mut b: Board, mut d: Draft, plan: Plan, who: u32, mut dice: retro.Di
             }
         }
     }
-    true
+    tunnels + springs == 0
 }
 
 /// A plain cell on the way with nothing on it yet, or NOWHERE.
