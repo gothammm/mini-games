@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mini Games</title>
+<meta name="description" content="Small pixel-art games written in Blood. Play them in your browser.">
+<meta name="theme-color" content="#1c1830">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left)); background: #1c1830; color: #f4f0e8; font: 1.0625rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 64rem; margin: auto; }
+  h1 { margin: 0 0 1.5rem; font-size: 2rem; line-height: 1.2; }
+  ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.5rem; margin: 0; padding: 0; list-style: none; }
+  li a { display: block; height: 100%; border: 4px solid #f4f0e8; background: #2c2648; color: inherit; text-decoration: none; }
+  li a:hover, li a:focus-visible { border-color: #ffcc3c; outline: none; }
+  img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  h2 { margin: 1rem 1rem .25rem; font-size: 1.25rem; }
+  li p { margin: 0 1rem 1rem; }
+  footer { margin-top: 2rem; }
+  footer a { color: #ffcc3c; }
+</style>
+<main>
+  <h1>Mini Games</h1>
+  <ul>
+    <li><a href="slipstream/"><img src="slipstream/title.png" alt=""><h2>Slipstream</h2><p>Grand Prix racing on three circuits, in the style of the late 80s. Phones are held sideways.</p></a></li>
+    <li><a href="hippos-picnic/"><img src="hippos-picnic/title.png" alt=""><h2>Hippo's Picnic</h2><p>Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out.</p></a></li>
+    <li><a href="turtles-way-home/"><img src="turtles-way-home/title.png" alt=""><h2>Turtle's Way Home</h2><p>Turn the arrows on a board of hexagons, press go, and see whether the turtle gets home.</p></a></li>
+  </ul>
+  <footer><a href="https://github.com/gothammm/mini-games">See the code</a></footer>
+</main>
+</html>

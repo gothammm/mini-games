@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+    html, body { height: 100%; margin: 0; background: #1b1d21; color: #ced4da; font: 16px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100dvh; }
+    canvas { display: block; flex: 1; width: 100vw; min-height: 0; touch-action: none; }
+    footer { padding: .5em 1em; font-size: .875em; }
+    footer:empty { display: none; }
+    a { color: inherit; }
+    @media (pointer: coarse) { .keys { display: none; } }
+    .glass { position: fixed; display: grid; place-items: center; text-align: center; line-height: 1.1; box-sizing: border-box; border: 2px solid #fff8; border-radius: 50%; background: #0003; color: #fffd; font-size: 14px; font-weight: 600; pointer-events: none; user-select: none; -webkit-user-select: none; }
+    .glass.held { background: #fff5; }
+    .stick::after { content: ""; width: 56px; height: 56px; border-radius: 50%; background: #fff8; transform: translate(var(--x, 0), var(--y, 0)); }
+    .steer { border-radius: 16px; }
+    .above { font-size: 12px; }
+    #message { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: min(36em, 80vw); padding: 1em; border-radius: .5em; background: #1b1d21cc; pointer-events: none; }
+    #spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #message:empty { display: none; }
+    #start-demo { width: min(28rem, 80vw); background: #22262d; color: #f1f3f5; border: 1px solid #49515b; border-radius: 12px; padding: 1.4rem; line-height: 1.5; }
+    #start-demo::backdrop { background: #101318; }
+    #start-demo h1 { margin: 0; font-size: 1.35rem; }
+    #start-demo form { display: grid; gap: .6rem; }
+    #start-demo button { font: inherit; padding: .65rem; color: inherit; background: #343b46; border: 1px solid #647083; border-radius: 6px; cursor: pointer; }
+    #start-demo button:focus-visible { outline: 2px solid #8ccaff; }
+</style>
+<title>Hippo's Picnic</title>
+<meta name="description" content="A gentle puzzle game: feed the hippo the answers.">
+<meta name="theme-color" content="#74c4f0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="site.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>body { background: #74c4f0; }</style>
+<link rel="modulepreload" href="gpu.js">
+<link rel="modulepreload" href="keep.js">
+<link rel="modulepreload" href="memory.js">
+<link rel="modulepreload" href="window.js">
+<link rel="preload" as="fetch" crossorigin href="code-0b539163026a31b1.pack">
+<link rel="preload" as="fetch" crossorigin href="engine-f291204b6a0e4539.pack">
+<link rel="preload" as="fetch" crossorigin href="shaders-47595256d2337560.pack">
+<script id="files" type="application/json">{"code":{"path":"code-0b539163026a31b1.pack","size":1341014},"packs":[{"path":"engine-f291204b6a0e4539.pack","size":569374},{"path":"shaders-47595256d2337560.pack","size":575657}],"variables":{}}</script>
+<canvas></canvas>
+<footer></footer>
+<div id="spoken" role="log" aria-live="polite"></div>
+<p id="message">Loading. The game needs JavaScript.</p>
+<script type="module" src="bloodbit.js"></script>
+</html>
