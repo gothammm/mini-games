@@ -62,7 +62,7 @@ sh run.sh turtle
 
 | Folder | What is in it |
 |---|---|
-| [`../bloodbit/`](https://github.com/maciej-rosiek/bloodbit) | the engine. This game uses its canvas and its hexagons, from the package `retro` |
+| [`../bloodbit/`](https://github.com/anything-that-has-blood/bloodbit) | the engine. This game uses its canvas and its hexagons, from the package `retro` |
 | `game/` | the board and its rules, turtles, countries, tune and pictures |
 | `game/web/` | the icons, and what the game adds to the page of the engine |
 

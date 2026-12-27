@@ -75,7 +75,7 @@ sh run.sh picnic
 
 | Folder | What is in it |
 |---|---|
-| [`../bloodbit/`](https://github.com/maciej-rosiek/bloodbit) | the engine. This game uses its canvas of outlined characters, from the package `retro` |
+| [`../bloodbit/`](https://github.com/anything-that-has-blood/bloodbit) | the engine. This game uses its canvas of outlined characters, from the package `retro` |
 | `game/` | the hippo, foods, friends, islands, questions, tune and rules |
 | `game/web/` | the icons, and what the game adds to the page of the engine |
 

@@ -2,7 +2,7 @@
 # Builds the whole site into site/: the front page, and every game in a folder of its own.
 set -eu
 cd "$(dirname "$0")"
-sh bloodbit/tools/web.sh slipstream picnic turtle
+bloodbit/tools/bit web slipstream picnic turtle
 rm -rf site
 mkdir site
 cp front/* site/

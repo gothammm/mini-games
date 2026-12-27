@@ -11,7 +11,7 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 
 ## Build
 
-The games run on [bloodbit](https://github.com/maciej-rosiek/bloodbit), an engine in Blood, which is a Git submodule here. You need Blood 0.0.23, CMake, Node 22, Rust and `wasm-ld` (`brew install lld`).
+The games run on [bloodbit](https://github.com/anything-that-has-blood/bloodbit), an engine in Blood, which is a Git submodule here. You need Blood 0.0.25, CMake, Node 22, Rust and `wasm-ld` (`brew install lld`).
 
 ```sh
 git clone --recurse-submodules https://github.com/gothammm/mini-games
@@ -33,8 +33,8 @@ Each game is a `bloodbit.Game` in its `play.blood`, and uses two of the engine's
 
 | Package | What it gives a game |
 |---|---|
-| [`retro`](https://github.com/maciej-rosiek/bloodbit/blob/main/docs/retro.md) | a 3D world in 256 colours, outlined characters drawn from shapes, waves, notes and tunes |
-| [`pixel`](https://github.com/maciej-rosiek/bloodbit/blob/main/docs/pixel.md) | the picture on the window, sharp at any size, and where the finger is on it |
+| [`retro`](https://github.com/anything-that-has-blood/bloodbit/blob/main/docs/retro.md) | a 3D world in 256 colours, outlined characters drawn from shapes, waves, notes and tunes |
+| [`pixel`](https://github.com/anything-that-has-blood/bloodbit/blob/main/docs/pixel.md) | the picture on the window, sharp at any size, and where the finger is on it |
 
 To take a newer engine, run `git -C bloodbit pull origin main`, then all the tests, and commit the submodule.
 

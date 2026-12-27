@@ -40,7 +40,7 @@ sh run.sh slipstream
 
 | Folder | Contents |
 |---|---|
-| [`../bloodbit/`](https://github.com/maciej-rosiek/bloodbit) | the engine. This game uses its 3D screen in 256 colours, from the package `retro` |
+| [`../bloodbit/`](https://github.com/anything-that-has-blood/bloodbit) | the engine. This game uses its 3D screen in 256 colours, from the package `retro` |
 | `game/` | circuits, cars, bots, race rules, menus and pictures |
 | `game/web/` | the icons, and what the game adds to the page of the engine |
 
