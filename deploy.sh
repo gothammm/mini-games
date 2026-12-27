@@ -1,9 +1,12 @@
 #!/bin/sh
 # Tests, builds and publishes every game: site/ becomes the whole of the gh-pages branch.
+# `sh deploy.sh built` only publishes what is in site/. GitHub does that for each push to main.
 set -eu
 cd "$(dirname "$0")"
-sh test.sh
-sh build.sh
+if [ "${1:-}" != built ]; then
+    sh test.sh
+    sh build.sh
+fi
 touch site/.nojekyll
 # A second index, so that nothing you have staged is touched. In a worktree the two folders of Git differ.
 GIT_DIR=$(git rev-parse --absolute-git-dir)

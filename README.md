@@ -25,7 +25,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 -d site
 
 Then open http://127.0.0.1:8080. The browser needs WebGPU: Chrome or Edge, Safari 26, or a new Firefox. A first visit to a game loads about 2.4 MB.
 
-`sh deploy.sh` tests and builds everything, then publishes `site/` to GitHub Pages.
+Each push to `main` is tested, built and published to GitHub Pages by `.github/workflows/games.yml`. `sh deploy.sh` does the same from your computer.
 
 ## The engine
 

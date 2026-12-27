@@ -1,0 +1,66 @@
+# Tests and builds all games for each push and pull request. What is on main and right goes to GitHub Pages.
+name: games
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push replaces a run that is still going, except on main, where it could stop a publication halfway.
+concurrency:
+  group: games-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - name: Install the linker for WebAssembly
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends lld
+      # Gets the version of Blood that the engine names, and checks what it downloads.
+      - name: Install Blood and the libraries of the engine
+        run: |
+          sh bloodbit/tools/setup.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: sh test.sh
+      - run: sh build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: site
+          path: site
+          retention-days: 1
+
+  # A job of its own, so that nothing else here can write to the repository.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          sh deploy.sh built
+      # A push with the token of a workflow does not start a build of the pages by itself.
+      - name: Put the pages online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
