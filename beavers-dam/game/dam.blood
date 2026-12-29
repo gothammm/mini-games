@@ -9,17 +9,25 @@ pub const PILE: u32 = 9
 /// No log.
 pub const NOTHING: u64 = 99
 
-/// The parts of the river that can be played.
+/// What `advice` says besides a gap and PILE: saw this log, or begin this dam anew.
+pub const SAW: u32 = 8
+pub const ANEW: u64 = 98
+
+/// The parts of the river.
 pub const STREAM: u32 = 0
 pub const MEADOW: u32 = 1
-pub const STAGES: u32 = 2
-const LEVELS: [u32; 2] = [8, 10]
+pub const FOREST: u32 = 2
+pub const RAPIDS: u32 = 3
+pub const MILL: u32 = 4
+pub const LAKE: u32 = 5
+pub const STAGES: u32 = 6
+const LEVELS: [u32; 6] = [8, 10, 12, 12, 12, 10]
 
 /// What a level asks for.
 @derive(Copy)
 pub struct Plan {
     pub rows: u32 = 1
-    /// The shortest and the longest gap.
+    /// The shortest and the longest gap, in whole units.
     pub low: u32 = 3
     pub high: u32 = 3
     /// Logs for a gap. Odd gaps, counted from the top, get `more` besides.
@@ -31,14 +39,20 @@ pub struct Plan {
     pub far: u32 = 2
     /// Whether the first log lies in its gap already.
     pub given: bool = false
+    /// Into how many parts a unit is cut: 2 for halves, 4 for quarters.
+    pub grain: u32 = 1
+    /// How often something has to be sawn.
+    pub cuts: u32 = 0
+    /// Whether a gap can be closed in a way that leaves the wrong logs for the others.
+    pub traps: bool = false
 }
 
 pub fn levels_of(stage: u32) -> u32 { LEVELS[stage.to_u64()] }
 
 pub fn plan_of(stage: u32, level: u32) -> Plan {
-    if stage == STREAM {
+    match stage {
         // One log for each gap.
-        return match level {
+        0 => match level {
             0 => Plan { low: 3, high: 3, near: 2, far: 2 }
             1 => Plan { low: 3, high: 4, spares: 2, near: 1, far: 2 }
             2 => Plan { low: 4, high: 6, spares: 2, near: 1, far: 2 }
@@ -48,26 +62,86 @@ pub fn plan_of(stage: u32, level: u32) -> Plan {
             6 => Plan { rows: 3, low: 3, high: 7, spares: 1 }
             _ => Plan { rows: 3, low: 4, high: 8, spares: 2, far: 1 }
         }
-    }
-    // Two or three logs together.
-    match level {
-        0 => Plan { low: 4, high: 5, parts: 2, spares: 0, given: true }
-        1 => Plan { low: 5, high: 6, parts: 2, given: true }
-        2 => Plan { low: 6, high: 7, parts: 2, spares: 1 }
-        3 => Plan { low: 10, high: 10, parts: 2, given: true, spares: 2 }
-        4 => Plan { rows: 2, low: 5, high: 7, parts: 2, spares: 0 }
-        5 => Plan { low: 7, high: 9, parts: 3, spares: 1 }
-        6 => Plan { rows: 2, low: 10, high: 10, parts: 2, given: true, spares: 1 }
-        7 => Plan { rows: 2, low: 7, high: 9, parts: 2, more: 1, spares: 1 }
-        8 => Plan { rows: 3, low: 5, high: 8, parts: 2, spares: 0 }
-        _ => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 1 }
+        // Two or three logs together.
+        1 => match level {
+            0 => Plan { low: 4, high: 5, parts: 2, spares: 0, given: true }
+            1 => Plan { low: 5, high: 6, parts: 2, given: true }
+            2 => Plan { low: 6, high: 7, parts: 2, spares: 1 }
+            3 => Plan { low: 10, high: 10, parts: 2, given: true, spares: 2 }
+            4 => Plan { rows: 2, low: 5, high: 7, parts: 2, spares: 0 }
+            5 => Plan { low: 7, high: 9, parts: 3, spares: 1 }
+            6 => Plan { rows: 2, low: 10, high: 10, parts: 2, given: true, spares: 1 }
+            7 => Plan { rows: 2, low: 7, high: 9, parts: 2, more: 1, spares: 1 }
+            8 => Plan { rows: 3, low: 5, high: 8, parts: 2, spares: 0 }
+            _ => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 1 }
+        }
+        // Each log has to go where nothing else would do.
+        2 => match level {
+            0 => Plan { rows: 2, low: 4, high: 6, parts: 2, traps: true }
+            1 => Plan { rows: 2, low: 5, high: 7, parts: 2, traps: true }
+            2 => Plan { rows: 2, low: 6, high: 8, parts: 2, traps: true }
+            3 => Plan { rows: 3, low: 4, high: 7, parts: 2, spares: 0, traps: true }
+            4 => Plan { rows: 2, low: 7, high: 9, parts: 2, more: 1, traps: true }
+            5 => Plan { rows: 3, low: 5, high: 8, parts: 2, spares: 0, traps: true }
+            6 => Plan { rows: 2, low: 8, high: 10, parts: 3, traps: true }
+            7 => Plan { rows: 3, low: 6, high: 9, parts: 2, spares: 0, traps: true }
+            8 => Plan { rows: 3, low: 6, high: 9, parts: 2, more: 1, spares: 0, traps: true }
+            9 => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 0, traps: true }
+            10 => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, traps: true }
+            _ => Plan { rows: 3, low: 8, high: 10, parts: 3, spares: 0, traps: true }
+        }
+        // The saw.
+        3 => match level {
+            0 => Plan { low: 3, high: 4, spares: 0, cuts: 1 }
+            1 => Plan { rows: 2, low: 2, high: 4, spares: 0, cuts: 1 }
+            2 => Plan { rows: 2, low: 3, high: 5, spares: 1, cuts: 1 }
+            3 => Plan { rows: 2, low: 4, high: 7, parts: 2, spares: 0, cuts: 1 }
+            4 => Plan { rows: 3, low: 3, high: 6, spares: 0, cuts: 1 }
+            5 => Plan { rows: 2, low: 5, high: 8, parts: 2, spares: 1, cuts: 1 }
+            6 => Plan { rows: 3, low: 3, high: 7, more: 1, spares: 1, cuts: 1 }
+            7 => Plan { rows: 2, low: 5, high: 8, parts: 2, spares: 0, cuts: 2 }
+            8 => Plan { rows: 3, low: 5, high: 8, parts: 2, spares: 0, cuts: 1 }
+            9 => Plan { rows: 3, low: 6, high: 9, parts: 2, spares: 1, cuts: 1 }
+            10 => Plan { rows: 3, low: 6, high: 9, parts: 2, spares: 0, cuts: 2 }
+            _ => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 0, cuts: 2 }
+        }
+        // Halves, and then quarters.
+        4 => match level {
+            0 => Plan { low: 2, high: 2, parts: 2, spares: 0, given: true, grain: 2 }
+            1 => Plan { low: 2, high: 3, parts: 2, grain: 2 }
+            2 => Plan { low: 3, high: 3, parts: 3, grain: 2 }
+            3 => Plan { rows: 2, low: 2, high: 3, parts: 2, spares: 0, grain: 2 }
+            4 => Plan { rows: 2, low: 3, high: 4, parts: 2, grain: 2 }
+            5 => Plan { rows: 2, low: 3, high: 4, parts: 2, more: 1, grain: 2 }
+            6 => Plan { low: 1, high: 1, parts: 2, spares: 1, far: 1, grain: 4 }
+            7 => Plan { low: 2, high: 2, parts: 2, spares: 1, grain: 4 }
+            8 => Plan { low: 2, high: 2, parts: 3, spares: 1, grain: 4 }
+            9 => Plan { rows: 2, low: 1, high: 2, parts: 2, spares: 0, grain: 4 }
+            10 => Plan { rows: 2, low: 2, high: 3, parts: 2, more: 1, grain: 4 }
+            _ => Plan { rows: 3, low: 1, high: 3, parts: 2, grain: 4 }
+        }
+        // Everything together.
+        _ => match level {
+            0 => Plan { rows: 3, low: 7, high: 10, parts: 2, traps: true }
+            1 => Plan { rows: 2, low: 8, high: 10, parts: 2, more: 1, spares: 0, cuts: 1 }
+            2 => Plan { rows: 2, low: 3, high: 5, parts: 2, more: 1, grain: 2 }
+            3 => Plan { rows: 3, low: 6, high: 9, parts: 2, spares: 1, cuts: 1 }
+            4 => Plan { rows: 3, low: 2, high: 4, parts: 2, grain: 2, traps: true }
+            5 => Plan { rows: 2, low: 2, high: 3, parts: 2, more: 1, grain: 4 }
+            6 => Plan { rows: 2, low: 2, high: 4, parts: 2, spares: 0, grain: 2, cuts: 1 }
+            7 => Plan { rows: 3, low: 8, high: 10, parts: 2, more: 1, traps: true }
+            8 => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 0, cuts: 2 }
+            _ => Plan { rows: 3, low: 3, high: 5, parts: 2, more: 1, spares: 0, grain: 2, cuts: 1 }
+        }
     }
 }
 
+/// All lengths count in grains: the parts that a unit is cut into. Mostly that is 1.
 @derive(Copy)
 pub struct Dam {
     pub rows: u64 = 0
-    /// How many units wide each gap is.
+    pub grain: u32 = 1
+    /// How wide each gap is.
     pub gap: [u32; 3] = [0; 3]
     pub logs: u64 = 0
     pub long: [u32; 10] = [0; 10]
@@ -77,6 +151,18 @@ pub struct Dam {
     /// When each log was put in. Those in one gap lie in this order.
     pub turn: [u32; 10] = [0; 10]
     pub turns: u32 = 0
+    /// How often one may still saw. For a log that has to be sawn: where, and the right places of both pieces.
+    pub cuts: u32 = 0
+    pub cut: [u32; 10] = [0; 10]
+    pub cut_left: [u32; 10] = [9; 10]
+    pub cut_right: [u32; 10] = [9; 10]
+    /// Whether the wrong thing was sawn, so that the way that was planned is gone.
+    pub lost: bool = false
+    /// The pile as it was at first. Pieces stay where their log lay: its number, and how far from its left end.
+    pub slots: u64 = 0
+    pub slot_long: [u32; 10] = [0; 10]
+    pub slot: [u64; 10] = [0; 10]
+    pub off: [u32; 10] = [0; 10]
 }
 
 priv fn Dam.add(mut d: Dam, long: u32, right: u32) {
@@ -90,13 +176,78 @@ priv fn Dam.has(d: Dam, long: u32) -> bool {
     false
 }
 
-/// A new dam. Its gaps are cut into logs first and then emptied, so that it can always be built.
+/// Two logs change everything but their lengths, places and turns: what they are meant for.
+priv fn Dam.swap_aims(mut d: Dam, i: u64, j: u64) {
+    let (right, cut, left, other) = (d.right[i], d.cut[i], d.cut_left[i], d.cut_right[i])
+    d.right[i] = d.right[j]
+    d.cut[i] = d.cut[j]
+    d.cut_left[i] = d.cut_left[j]
+    d.cut_right[i] = d.cut_right[j]
+    d.right[j] = right
+    d.cut[j] = cut
+    d.cut_left[j] = left
+    d.cut_right[j] = other
+}
+
+/// A new dam. After the last level of the lake come others for ever.
 pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
     let plan = plan_of(stage, level)
-    let d = Dam { rows: plan.rows.to_u64() }
+    if stage == LAKE && level >= levels_of(LAKE) {
+        let from = FOREST + dice.roll(4).to_u32()
+        plan = plan_of(from, 5 + dice.roll((levels_of(from) - 5).to_u64()).to_u32())
+    }
+    let d = try_dam(plan, mut dice)
+    for _ in 0u32..60 {
+        if d.suits(plan) { break }
+        d = try_dam(plan, mut dice)
+    }
+    d
+}
+
+/// Whether a dam has the difficulty that its level is about.
+pub fn Dam.suits(d: Dam, plan: Plan) -> bool {
+    if plan.grain > 1 {
+        let broken = false
+        for i in 0..d.logs { if d.right[i] != PILE && d.long[i] % d.grain != 0 { broken = true } }
+        if !broken { return false }
+    }
+    let rows = (1u32 << d.rows.to_u32()) - 1
+    let logs = (1u32 << d.logs.to_u32()) - 1
+    if plan.cuts > 0 && d.closes(rows, logs) { return false }
+    if !plan.traps { return true }
+    for row in 0..d.rows {
+        for some in 1u32..logs + 1 {
+            if d.sum(some) == d.gap[row] && !d.closes(rows ^ 1 << row.to_u32(), logs ^ some) { return true }
+        }
+    }
+    false
+}
+
+/// The length of some logs, given as bits.
+priv fn Dam.sum(d: Dam, some: u32) -> u32 {
+    let sum: u32 = 0
+    for i in 0..d.logs { if some >> i.to_u32() & 1 == 1 { sum += d.long[i] } }
+    sum
+}
+
+/// Whether these gaps can be closed with these logs, without a saw. Both are given as bits.
+pub fn Dam.closes(d: Dam, rows: u32, logs: u32) -> bool {
+    if rows == 0 { return true }
+    let row: u32 = 0
+    while rows >> row & 1 == 0 { row += 1 }
+    for some in 1u32..(1u32 << d.logs.to_u32()) {
+        if some & logs == some && d.sum(some) == d.gap[row.to_u64()] && d.closes(rows ^ 1 << row, logs ^ some) { return true }
+    }
+    false
+}
+
+/// The gaps are cut into logs first and then emptied, so that every dam can be built.
+priv fn try_dam(plan: Plan, mut dice: retro.Dice) -> Dam {
+    let d = Dam { rows: plan.rows.to_u64(), grain: plan.grain, cuts: plan.cuts }
+    let most = if plan.grain == 1 { 9 } else { 12u32 }
     for row in 0..d.rows {
         for _ in 0u32..20 {
-            d.gap[row] = plan.low + dice.roll((plan.high - plan.low + 1).to_u64()).to_u32()
+            d.gap[row] = (plan.low + dice.roll((plan.high - plan.low + 1).to_u64()).to_u32()) * plan.grain
             // Different gaps, where there are enough lengths for that.
             let twin = false
             for other in 0..row { if d.gap[other] == d.gap[row] { twin = true } }
@@ -111,6 +262,7 @@ pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
             rest -= piece
         }
     }
+    for _ in 0..plan.cuts { d.join(mut dice) }
     let needed = d.logs
     for _ in 0..plan.spares {
         let long: u32 = 0
@@ -118,7 +270,7 @@ pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
             let by = plan.near + dice.roll((plan.far - plan.near + 1).to_u64()).to_u32()
             let of = d.long[dice.roll(needed)]
             long = if dice.roll(2) == 0 { of + by } else if of > by { of - by } else { 0 }
-            if long >= 1 && long <= 9 && !d.has(long) { break }
+            if long >= 1 && long <= most && !d.has(long) { break }
             long = 0
         }
         // With all lengths taken, any will do.
@@ -127,11 +279,16 @@ pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
     // The pile tells nothing about where a log belongs.
     for i in 1..d.logs {
         let j = dice.roll(i + 1)
-        let (long, right) = (d.long[i], d.right[i])
+        if i == j { continue }
+        let long = d.long[i]
         d.long[i] = d.long[j]
-        d.right[i] = d.right[j]
         d.long[j] = long
-        d.right[j] = right
+        d.swap_aims(i, j)
+    }
+    d.slots = d.logs
+    for i in 0..d.logs {
+        d.slot[i] = i
+        d.slot_long[i] = d.long[i]
     }
     if plan.given {
         for i in 0..d.logs {
@@ -142,6 +299,75 @@ pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
         }
     }
     d
+}
+
+/// Makes one log of two that belong to different gaps, or of one and a piece that is left over. It has to be sawn again.
+priv fn Dam.join(mut d: Dam, mut dice: retro.Dice) {
+    for round in 0u32..60 {
+        let i = dice.roll(d.logs)
+        let j = dice.roll(d.logs)
+        if d.cut[i] > 0 || d.cut[j] > 0 { continue }
+        let alone = d.rows == 1 || round > 40
+        if !alone && (d.right[i] == d.right[j] || d.long[i] + d.long[j] > 10 * d.grain) { continue }
+        d.cut[i] = d.long[i]
+        d.cut_left[i] = d.right[i]
+        d.right[i] = PILE
+        if alone {
+            d.long[i] += 1 + dice.roll(2).to_u32()
+            return
+        }
+        d.cut_right[i] = d.right[j]
+        d.long[i] += d.long[j]
+        // The last one takes the empty place.
+        d.logs -= 1
+        d.long[j] = d.long[d.logs]
+        d.swap_aims(j, d.logs)
+        d.long[d.logs] = 0
+        d.right[d.logs] = PILE
+        d.cut[d.logs] = 0
+        d.cut_left[d.logs] = PILE
+        d.cut_right[d.logs] = PILE
+        return
+    }
+}
+
+/// Saws a log of the pile `at` grains from its left end. False, and nothing changes, when that cannot be.
+pub fn Dam.saw(mut d: Dam, log: u64, at: u32) -> bool {
+    if d.cuts == 0 || d.logs == LOGS || d.place[log] != PILE || at == 0 || at >= d.long[log] { return false }
+    // Another log of this length may be the one that was meant.
+    if d.cut[log] != at && d.long[log] - d.cut[log] != at || d.cut[log] == 0 {
+        for i in 0..d.logs {
+            if d.long[i] == d.long[log] && d.cut[i] > 0 && d.place[i] == PILE && (d.cut[i] == at || d.long[i] - d.cut[i] == at) {
+                d.swap_aims(i, log)
+                break
+            }
+        }
+    }
+    let new = d.logs
+    let whole = d.long[log]
+    d.logs += 1
+    d.cuts -= 1
+    d.long[log] = at
+    d.long[new] = whole - at
+    d.place[new] = PILE
+    d.slot[new] = d.slot[log]
+    d.off[new] = d.off[log] + at
+    if d.cut[log] == at {
+        d.right[log] = d.cut_left[log]
+        d.right[new] = d.cut_right[log]
+    } else if d.cut[log] > 0 && whole - d.cut[log] == at {
+        d.right[log] = d.cut_right[log]
+        d.right[new] = d.cut_left[log]
+    } else {
+        if d.cut[log] > 0 || d.right[log] != PILE { d.lost = true }
+        d.right[log] = PILE
+        d.right[new] = PILE
+    }
+    d.cut[log] = 0
+    let still: u32 = 0
+    for i in 0..d.logs { if d.cut[i] > 0 { still += 1 } }
+    if still > d.cuts { d.lost = true }
+    true
 }
 
 /// Units of a gap that are closed.
@@ -180,12 +406,11 @@ pub fn Dam.put(mut d: Dam, log: u64, row: u64) -> bool {
     d.place[log] = row.to_u32()
     d.turns += 1
     d.turn[log] = d.turns
-    // Logs of one length are as good as each other, so they change their right places.
+    // Logs of one length are as good as each other, so they change what they are meant for.
     if d.right[log] != row.to_u32() {
         for i in 0..d.logs {
             if d.long[i] == d.long[log] && d.right[i] == row.to_u32() && d.place[i] != row.to_u32() {
-                d.right[i] = d.right[log]
-                d.right[log] = row.to_u32()
+                d.swap_aims(i, log)
                 break
             }
         }
@@ -195,10 +420,13 @@ pub fn Dam.put(mut d: Dam, log: u64, row: u64) -> bool {
 
 pub fn Dam.take(mut d: Dam, log: u64) { d.place[log] = PILE }
 
-/// The next thing to do: a log, and the gap it goes to, or PILE. NOTHING when the dam holds.
+/// The next thing to do: a log, and the gap it goes to, or PILE, or SAW. ANEW when the saw took the planned way,
+/// and NOTHING when the dam holds.
 pub fn Dam.advice(d: Dam) -> (u64, u32) {
     if d.holds() { return (NOTHING, PILE) }
+    if d.lost { return (ANEW, PILE) }
     for i in 0..d.logs { if d.place[i] != PILE && d.place[i] != d.right[i] { return (i, PILE) } }
+    for i in 0..d.logs { if d.cut[i] > 0 { return (i, SAW) } }
     for i in 0..d.logs { if d.place[i] != d.right[i] { return (i, d.right[i]) } }
     (NOTHING, PILE)
 }

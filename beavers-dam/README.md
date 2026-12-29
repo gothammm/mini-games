@@ -16,6 +16,12 @@ It is written in [Blood](https://github.com/anomalyco/blood) and runs in the bro
 |---|---|
 | ![A gap with one log in it and more logs on the pile](docs/meadow.png) | ![The beaver cheers, and a duck swims behind the dam](docs/holds.png) |
 
+| The saw cuts a log at one of its rings | Halves and quarters |
+|---|---|
+| ![Two logs whose rings light up red, and the saw button](docs/saw.png) | ![Gaps and logs with short notches for quarters](docs/quarters.png) |
+
+![The map: six parts of a river, each with a bar that fills](docs/map.png)
+
 ## How it plays
 
 - Drag a log into a gap, or tap it. A tap on a log in the dam sends it back to the pile.
@@ -23,16 +29,20 @@ It is written in [Blood](https://github.com/anomalyco/blood) and runs in the bro
 - A log that is too long shows for a moment how far it sticks out, and goes back.
 - The green button lets the water come. What is still open leaks and is marked, and all logs stay where they are.
 - After three leaks, or a long wait, a hand shows the next log. It also shows how the first dam works.
+- In the Rapids and on the Lake there is a saw. Tap it, then tap a ring of a log to cut there. The dots on the button count the cuts that are left. After the last one it turns into an arrow that begins the dam anew.
 - Longer logs sound lower.
 
 | Part of the river | Dams | What is new |
 |---|---|---|
 | The Stream | 8 | one log for each gap, then two and three gaps at once |
 | The Meadow | 10 | two or three logs together make a length, up to ten |
+| The Forest | 12 | each log has to go where no other would do |
+| The Rapids | 12 | logs that have to be sawn |
+| The Old Mill | 12 | halves, and then quarters |
+| The Great Lake | 10 | everything together, and after that new dams without end |
 
-- The map shows how far each part has come. Any open part can be chosen, and a finished one starts over with other dams.
+- The map shows how far each part has come. Any part can be chosen from the start. A finished one starts over with other dams, and the Lake goes on for ever.
 - The game makes up every dam. It cuts the logs from the gaps first, so every dam can be built.
-- Four more parts are on the map and still closed: the Forest, the Rapids, the Old Mill and the Great Lake.
 
 On an iPad or iPhone, use Share, then Add to Home Screen, for a full screen.
 

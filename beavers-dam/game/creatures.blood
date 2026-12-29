@@ -115,15 +115,23 @@ pub fn paint_friend(mut c: retro.Canvas, kind: u32, x: f32, y: f32, size: f32, a
 }
 
 /// A log with its left upper corner at `x`, `y`. A ring in its bark closes each unit, so that it can be counted.
-pub fn paint_log(mut c: retro.Canvas, x: f32, y: f32, long: u32, unit: f32, tall: f32) {
+/// Halves and quarters of a unit have short notches. `unit` is the width of a grain, and `ring` the colour of the marks.
+pub fn paint_log(mut c: retro.Canvas, x: f32, y: f32, long: u32, unit: f32, tall: f32, grain: u32 = 1, ring: u32 = 0xfce8b4) {
     let s = c.snap(retro.spot(x, y, 1.0))
     let wide = long.to_f32() * unit
     c.box(s, wide * 0.5, tall * 0.5, wide - 2.6, tall - 2.6, tall * 0.26, 0xb87840)
     c.box(s, wide * 0.5, tall * 0.26, wide - tall * 0.45, tall * 0.13, 0.0, 0xd89c5c)
     // Each one pixel wide, because uneven lines are hard to count.
-    for k in 1..long { c.box(s, k.to_f32() * unit, tall * 0.5, 1.01 / c.scale, tall - 2.6, 0.0, 0xfce8b4) }
-    c.oval(s, wide - tall * 0.20, tall * 0.5, tall * 0.15, tall * 0.42, 0xf0cc94, true)
-    c.oval(s, wide - tall * 0.20, tall * 0.5, tall * 0.06, tall * 0.18, 0xb87840, true)
+    for k in 1..long {
+        let whole = k % grain == 0
+        // Four quarters have a longer notch in their middle.
+        let high = if whole { tall - 2.6 } else if k % 2 == 0 { tall * 0.5 } else { tall * 0.32 }
+        c.box(s, k.to_f32() * unit, tall - 1.3 - high * 0.5, 1.01 / c.scale, high, 0.0, ring)
+    }
+    // Narrow pieces have a narrow end, so that their notches stay free.
+    let end = std.f32.min(tall * 0.15, unit * 0.2)
+    c.oval(s, wide - end - 1.4, tall * 0.5, end, tall * 0.42, 0xf0cc94, true)
+    if end > 2.4 { c.oval(s, wide - end - 1.4, tall * 0.5, end * 0.4, tall * 0.18, 0xb87840, true) }
     c.stamp(INK)
 }
 

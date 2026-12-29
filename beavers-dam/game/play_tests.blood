@@ -19,7 +19,7 @@ test "a dam that stands is kept" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let trial = bloodbit.trial<River>()
         trial.wait(0.2)
-        trial.game.game.done = [3, 1]
+        trial.game.game.done = [3, 1, 0, 0, 0, 0]
         trial.game.game.news = true
         trial.wait(0.1)
         assert !trial.game.game.news && (trial.app.saved<i64>(KEPT) ?? 0) == 103

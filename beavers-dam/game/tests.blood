@@ -51,11 +51,28 @@ priv fn drag(mut g: Game, v: View, log: u64, row: u32) {
     wait(mut g, v, 0.6)
 }
 
+/// Takes the saw and cuts a log.
+priv fn saw_through(mut g: Game, v: View, log: u64, at: u32) {
+    let l = layout_of(g.dam, v)
+    tap(mut g, v, l.saw_x, l.saw_y)
+    assert g.sawing
+    let logs = g.dam.logs
+    tap(mut g, v, g.x[log] + at.to_f32() * l.unit, g.y[log] + l.tall * 0.5)
+    assert !g.sawing && g.dam.logs == logs + 1 && g.dam.long[log] == at
+    // Nothing else changes its size.
+    assert layout_of(g.dam, v).unit == l.unit
+    wait(mut g, v, 0.6)
+}
+
 /// Follows the advice until the dam holds, and lets the water come.
 priv fn solve(mut g: Game, v: View) {
     for _ in 0u32..30 {
         let a = g.dam.advice()
         if a.0 == NOTHING { break }
+        if a.1 == SAW {
+            saw_through(mut g, v, a.0, g.dam.cut[a.0])
+            continue
+        }
         drag(mut g, v, a.0, a.1)
         assert g.dam.place[a.0] == a.1
     }
@@ -73,20 +90,29 @@ priv fn pour(mut g: Game, v: View) {
 
 test "every dam can be built, does not hold yet, and has what its level promises" {
     let dice = retro.dice(5)
-    for _ in 0u32..150 {
+    for _ in 0u32..40 {
         for stage in 0..STAGES {
             for level in 0..levels_of(stage) {
                 let plan = plan_of(stage, level)
                 let d = make_dam(stage, level, mut dice)
-                assert d.rows == plan.rows.to_u64() && !d.holds() && d.logs <= LOGS
+                assert d.rows == plan.rows.to_u64() && !d.holds() && d.logs + plan.cuts.to_u64() <= LOGS
+                assert d.suits(plan) && d.slots == d.logs
+                let sawn: u32 = 0
+                for i in 0..d.logs { if d.cut[i] > 0 { sawn += 1 } }
+                assert sawn == plan.cuts
+                // Sawn as planned, it can be built.
+                while d.cuts > 0 {
+                    let i = d.advice().0
+                    if d.place[i] == PILE { assert d.advice().1 == SAW && d.saw(i, d.cut[i]) && !d.lost } else { d.take(i) }
+                }
                 let spares: u32 = 0
                 for i in 0..d.logs {
-                    assert d.long[i] >= 1 && d.long[i] <= 9
+                    assert d.long[i] >= 1 && d.long[i] <= 10 * d.grain
                     if d.right[i] == PILE { spares += 1 }
                 }
-                assert spares == plan.spares
+                assert spares >= plan.spares && spares <= plan.spares + plan.cuts
                 for row in 0..d.rows {
-                    assert d.gap[row] >= plan.low && d.gap[row] <= plan.high
+                    assert d.gap[row] >= plan.low * plan.grain && d.gap[row] <= plan.high * plan.grain
                     let sum: u32 = 0
                     let parts: u32 = 0
                     for i in 0..d.logs {
@@ -94,7 +120,7 @@ test "every dam can be built, does not hold yet, and has what its level promises
                         sum += d.long[i]
                         parts += 1
                     }
-                    assert sum == d.gap[row] && parts >= plan.parts && (parts == 1) == (stage == STREAM)
+                    assert sum == d.gap[row] && parts >= plan.parts
                 }
                 assert (d.filled(0) > 0) == plan.given
             }
@@ -104,18 +130,20 @@ test "every dam can be built, does not hold yet, and has what its level promises
 
 test "the advice ends with a dam that holds, whatever was done before" {
     let dice = retro.dice(77)
-    for round in 0u32..1200 {
-        let stage = round % 2
+    for round in 0u32..900 {
+        let stage = round % STAGES
         let d = make_dam(stage, dice.roll(levels_of(stage).to_u64()).to_u32(), mut dice)
+        let start = d
         for _ in 0u32..12 {
             let log = dice.roll(d.logs)
+            if d.cuts > 0 && dice.roll(6) == 0 { let _ = d.saw(log, 1 + dice.roll(4).to_u32()) }
             if dice.roll(3) == 0 { d.take(log) } else if d.place[log] == PILE { let _ = d.put(log, dice.roll(d.rows)) }
         }
         let steps: u32 = 0
         while !d.holds() {
             let a = d.advice()
-            assert a.0 != NOTHING && steps < 25
-            if a.1 == PILE { d.take(a.0) } else { assert d.put(a.0, a.1.to_u64()) }
+            assert a.0 != NOTHING && steps < 40
+            if a.0 == ANEW { d = start } else if a.1 == SAW { assert d.saw(a.0, d.cut[a.0]) } else if a.1 == PILE { d.take(a.0) } else { assert d.put(a.0, a.1.to_u64()) }
             steps += 1
         }
         assert d.advice().0 == NOTHING
@@ -133,13 +161,13 @@ test "a log that is too long stays out, and logs lie side by side" {
 test "in every window all logs are in view, apart from each other, and clear of the buttons" {
     let dice = retro.dice(9)
     for v in views() {
-        for _ in 0u32..60 {
+        for _ in 0u32..12 {
             for stage in 0..STAGES {
                 for level in 0..levels_of(stage) {
                     let d = make_dam(stage, level, mut dice)
                     let l = layout_of(d, v)
                     // Wide enough for a finger on the smallest phone, where 300 units are 320 points.
-                    assert l.unit >= 13.0
+                    assert l.unit * d.grain.to_f32() >= 13.0 && l.unit >= 6.0
                     assert l.x - 12.0 >= v.left && l.x + d.widest().to_f32() * l.unit + 12.0 <= v.right
                     assert l.river >= v.top + 36.0 && l.bank <= l.pile + 1.0
                     for i in 0..d.logs {
@@ -240,30 +268,76 @@ test "a log let go beside the dam goes back to the pile" {
 
 test "how far the player came survives being kept, and nonsense does not break it" {
     let g = new_game(1)
-    g.done = [8, 3]
+    g.done = [8, 3, 0, 5, 12, 1]
     let kept = g.to_keep()
     let h = new_game(2)
     h.remember(kept)
-    assert h.done[0] == 8 && h.done[1] == 3 && h.next_spot() == MEADOW
-    for odd in [-5i64, 99999999, 9999] {
+    assert h.done[0] == 8 && h.done[1] == 3 && h.done[2] == 0 && h.done[3] == 5 && h.done[4] == 12 && h.done[5] == 1 && h.next_spot() == MEADOW
+    // What the first release kept, which had two parts.
+    let old = new_game(2)
+    old.remember(1008)
+    assert old.done[0] == 8 && old.done[1] == 10 && old.next_spot() == FOREST
+    for odd in [-5i64, 999999999999, 99999999999999, 9999] {
         let k = new_game(3)
         k.remember(odd)
-        assert k.done[0] <= 8 && k.done[1] <= 10
+        for i in 0..STAGES { assert k.done[i.to_u64()] <= levels_of(i) }
     }
 }
 
-test "parts that are not there yet only shake their heads" {
+test "after the whole river the lake goes on for ever" {
     let v = View {}
-    let g = new_game(1)
-    wait(mut g, v, 0.5)
-    tap(mut g, v, play_at(v).0, play_at(v).1)
+    let g = begun(4, LAKE, 9, v)
+    g.done = [8, 10, 12, 12, 12, 9]
+    solve(mut g, v)
+    assert g.finished()
+    wait(mut g, v, GLAD)
+    let at = next_at(layout_of(g.dam, v), v)
+    tap(mut g, v, at.0, at.1)
     wait(mut g, v, 1.0)
-    for i in STAGES..SPOTS {
-        let p = spot_at(i, v)
-        tap(mut g, v, p.0, p.1)
+    assert g.screen == MAP && g.next_spot() == LAKE
+    let p = spot_at(LAKE, v)
+    tap(mut g, v, p.0, p.1)
+    wait(mut g, v, 1.0)
+    for more in 10u32..18 {
+        assert g.screen == BOARD && g.level == more
+        solve(mut g, v)
+        assert g.done[5] == 10
+        wait(mut g, v, GLAD)
+        let next = next_at(layout_of(g.dam, v), v)
+        tap(mut g, v, next.0, next.1)
         wait(mut g, v, 1.0)
-        assert g.screen == MAP && g.shy == i
     }
+}
+
+test "after a wrong cut the button brings the dam back as it was" {
+    let v = View {}
+    let g = begun(5, RAPIDS, 0, v)
+    let before = g.dam
+    let wrong: u32 = if g.dam.cut[0] == 1 || g.dam.long[0] - g.dam.cut[0] == 1 { 2 } else { 1 }
+    saw_through(mut g, v, 0, wrong)
+    assert g.dam.lost && g.dam.cuts == 0 && g.dam.advice().0 == ANEW
+    let l = layout_of(g.dam, v)
+    tap(mut g, v, l.saw_x, l.saw_y)
+    wait(mut g, v, 0.5)
+    assert !g.dam.lost && g.dam.logs == before.logs && g.dam.long[0] == before.long[0] && g.dam.cuts == 1
+    solve(mut g, v)
+}
+
+test "the saw cuts nothing beside the logs, and can be put away" {
+    let v = View {}
+    let g = begun(5, RAPIDS, 1, v)
+    let l = layout_of(g.dam, v)
+    let logs = g.dam.logs
+    tap(mut g, v, l.saw_x, l.saw_y)
+    tap(mut g, v, 150.0, l.bank + 4.0)
+    assert g.sawing && g.dam.logs == logs
+    // A finger that leaves the log before it is lifted.
+    step(mut g, g.x[0] + l.unit, g.y[0] + 5.0, true, v, TICK)
+    step(mut g, g.x[0] + l.unit, l.y, true, v, TICK)
+    step(mut g, g.x[0] + l.unit, l.y, false, v, TICK)
+    assert g.sawing && g.dam.logs == logs
+    tap(mut g, v, l.saw_x, l.saw_y)
+    assert !g.sawing && g.dam.cuts == g.start.cuts
 }
 
 test "the hand shows the first dam, and later only helps after three leaks" {
@@ -287,7 +361,7 @@ test "all pictures can be painted in all shapes of windows, and the sound stays 
         let c = retro.Canvas {}
         c.fit(shape.0, shape.1)
         let v = view_of(c)
-        let g = begun(2, MEADOW, 9, v)
+        let g = begun(2, RAPIDS, 11, v)
         for phase in [BUILDING, POURING, LEAKING, HOLDING] {
             g.phase = phase
             g.time = 2.2

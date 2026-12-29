@@ -53,3 +53,12 @@ pub fn say_holds(mut b: retro.Band) {
     let tune: [i32; 8] = [67, 72, 76, 79, 76, 79, 84, 88]
     for k in 0u64..8 { note(mut b, tune[k], 0.9, 0.17, k.to_f32() * 0.13) }
 }
+
+/// To and fro, and the piece falls.
+pub fn say_saw(mut b: retro.Band) {
+    for k in 0u32..4 {
+        let high = if k % 2 == 0 { 2600.0 } else { 1700.0f32 }
+        b.play(retro.HISS, high, high * 0.8, 0.09, 0.30, k.to_f32() * 0.10)
+    }
+    b.play(retro.ROUND, 240.0, 150.0, 0.10, 0.34, 0.42)
+}
