@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+    html, body { height: 100%; margin: 0; background: #1b1d21; color: #ced4da; font: 16px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100dvh; }
+    canvas { display: block; flex: 1; width: 100vw; min-height: 0; touch-action: none; }
+    footer { padding: .5em 1em; font-size: .875em; }
+    footer:empty { display: none; }
+    footer summary { font-weight: 600; cursor: pointer; }
+    a { color: inherit; }
+    @media (pointer: coarse) { .keys { display: none; } }
+    .glass { position: fixed; display: grid; place-items: center; text-align: center; line-height: 1.1; box-sizing: border-box; border: 2px solid #fff8; border-radius: 50%; background: #0003; color: #fffd; font-size: 14px; font-weight: 600; pointer-events: none; user-select: none; -webkit-user-select: none; }
+    .glass.held { background: #fff5; }
+    .stick::after { content: ""; width: 56px; height: 56px; border-radius: 50%; background: #fff8; transform: translate(var(--x, 0), var(--y, 0)); }
+    .steer { border-radius: 16px; }
+    .above { font-size: 12px; }
+    #message { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: min(36em, 80vw); padding: 1em; border-radius: .5em; background: #1b1d21cc; pointer-events: none; }
+    #spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #notch { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    #written { position: fixed; border: 0; padding: 0; opacity: 0; font-size: 16px; pointer-events: none; }
+    #message:empty { display: none; }
+    #start-demo { width: min(28rem, 80vw); background: #22262d; color: #f1f3f5; border: 1px solid #49515b; border-radius: 12px; padding: 1.4rem; line-height: 1.5; }
+    #start-demo::backdrop { background: #101318; }
+    #start-demo h1 { margin: 0; font-size: 1.35rem; }
+    #start-demo form { display: grid; gap: .6rem; }
+    #start-demo button { font: inherit; padding: .65rem; color: inherit; background: #343b46; border: 1px solid #647083; border-radius: 6px; cursor: pointer; }
+    #start-demo button:focus-visible { outline: 2px solid #8ccaff; }
+</style>
+<title>Hippo's Picnic</title>
+<meta name="description" content="A gentle puzzle game: feed the hippo the answers.">
+<meta name="theme-color" content="#74c4f0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="site.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>body { background: #74c4f0; }</style>
+<link rel="modulepreload" href="gpu.js">
+<link rel="modulepreload" href="keep.js">
+<link rel="modulepreload" href="memory.js">
+<link rel="modulepreload" href="messages.js">
+<link rel="modulepreload" href="window.js">
+<link rel="preload" as="fetch" crossorigin href="code-d267b4b82037c7ee.pack">
+<link rel="preload" as="fetch" crossorigin href="engine-6848f292be0c71f2.pack">
+<link rel="preload" as="fetch" crossorigin href="shaders-85186245d323a273.pack">
+<script id="files" type="application/json">{"code":{"path":"code-d267b4b82037c7ee.pack","size":1790195},"packs":[{"path":"engine-6848f292be0c71f2.pack","size":592484},{"path":"shaders-85186245d323a273.pack","size":490067}],"variables":{}}</script>
+<canvas></canvas>
+<footer></footer>
+<div id="spoken" role="log" aria-live="polite"></div>
+<div id="notch"></div>
+<input id="written" type="text" tabindex="-1" aria-hidden="true" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<p id="message">Loading. The game needs JavaScript.</p>
+<script type="module" src="bloodbit.js"></script>
+</html>
