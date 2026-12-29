@@ -1,0 +1,495 @@
+/// The whole game: what is happening, and what a finger does. `pictures.blood` shows it.
+namespace beaver
+
+pub const TITLE: u32 = 0
+pub const MAP: u32 = 1
+pub const BOARD: u32 = 2
+
+/// What goes on at a dam: building, water coming, water running through, and a dam that holds.
+pub const BUILDING: u32 = 0
+pub const POURING: u32 = 1
+pub const LEAKING: u32 = 2
+pub const HOLDING: u32 = 3
+
+/// Seconds for the picture to close or open, for the water to come, to watch it run through, and until the way on opens.
+const WIPE: f32 = 0.35
+const POUR: f32 = 1.3
+const LEAK: f32 = 2.6
+const GLAD: f32 = 1.8
+/// How far down the river the water stands while they build, from 0 to 1.
+const LOW: f32 = 0.30
+/// Seconds that a log which is too long stays in the gap, to see how far it sticks out.
+const BONK: f32 = 0.75
+/// A finger that moves less than this taps.
+const STILL: f32 = 6.0
+/// Places on the river. Only the first `STAGES` can be played so far.
+pub const SPOTS: u32 = 6
+
+/// The part of the world in view.
+@repr(C)
+@derive(Copy)
+pub struct View {
+    pub left: f32 = 0.0
+    pub top: f32 = 0.0
+    pub right: f32 = 300.0
+    pub bottom: f32 = 300.0
+}
+
+pub fn view_of(c: retro.Canvas) -> View { View { left: c.left, top: c.top, right: c.right(), bottom: c.bottom() } }
+
+/// Whether the window lies on its side.
+pub fn lies(v: View) -> bool { v.right - v.left > (v.bottom - v.top) * 1.15 }
+
+/// Where everything at a dam goes. All logs and gaps have units of one width, so that they can be compared.
+@derive(Copy)
+pub struct Layout {
+    pub unit: f32 = 0.0
+    /// The height of a log, and from one gap to the next.
+    pub tall: f32 = 0.0
+    pub step: f32 = 0.0
+    /// The left upper corner of the gaps.
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// The far bank, the foot of the dam, the near bank, and where the pile lies.
+    pub river: f32 = 0.0
+    pub foot: f32 = 0.0
+    pub bank: f32 = 0.0
+    pub pile: f32 = 0.0
+    pub go_x: f32 = 0.0
+    pub go_y: f32 = 0.0
+    pub beaver_x: f32 = 0.0
+    /// The left upper corner of each log in the pile.
+    pub home_x: [f32; 10] = [0.0; 10]
+    pub home_y: [f32; 10] = [0.0; 10]
+}
+
+pub fn layout_of(d: Dam, v: View) -> Layout {
+    let side = lies(v)
+    let unit: f32 = 34.0
+    // As large as there is room for.
+    while unit > 9.0 {
+        let l = try_layout(d, v, side, unit)
+        let left = l.x - 14.0
+        let free = l.pile - if side { 6.0 } else { 74.0 } - l.bank
+        // One long log may be wider than the pile has room for.
+        let near = v.right
+        for i in 0..d.logs { near = std.f32.min(near, l.home_x[i]) }
+        if free >= -0.5 && near >= v.left + 5.0 && left >= v.left + if side { 72.0 } else { 1.0f32 } { return l }
+        unit -= 0.5
+    }
+    try_layout(d, v, side, unit)
+}
+
+priv fn try_layout(d: Dam, v: View, side: bool, unit: f32) -> Layout {
+    let l = Layout { unit, tall: std.f32.clamp(unit * 0.9, 13.0, 27.0) }
+    l.step = l.tall + 3.0
+    // The pile, line by line, each in the middle.
+    let from = v.left + 9.0
+    let to = v.right - if side { 86.0 } else { 9.0 }
+    let x = from
+    let line: f32 = 0.0
+    let first: u64 = 0
+    for i in 0..d.logs + 1 {
+        let wide = if i < d.logs { d.long[i].to_f32() * unit } else { 0.0 }
+        if i == d.logs || x + wide > to && i > first {
+            let spare = (to - (x - 8.0)) * 0.5
+            for k in first..i { l.home_x[k] += spare }
+            first = i
+            x = from
+            if i < d.logs { line += 1.0 }
+        }
+        if i < d.logs {
+            l.home_x[i] = x
+            l.home_y[i] = line * (l.tall + 7.0)
+            x += wide + 8.0
+        }
+    }
+    let high = (line + 1.0) * (l.tall + 7.0)
+    let spare = if side { 0.0 } else { std.f32.min((v.bottom - v.top - 300.0) * 0.12, 34.0) }
+    l.pile = v.bottom - if side { std.f32.max(high + 14.0, 78.0) } else { high + 12.0 + std.f32.max(spare, 0.0) }
+    let gap = if side { (v.bottom - l.pile - high) * 0.5 + 3.0 } else { 9.0 }
+    for i in 0..d.logs { l.home_y[i] += l.pile + gap }
+    // The dam, in the middle of what is left.
+    let deep = d.rows.to_f32() * l.step
+    let top = v.top + 58.0
+    let low = l.pile - if side { 6.0 } else { 74.0 } - deep - 20.0
+    l.y = std.f32.max(top, (top + low) * 0.5)
+    l.x = 150.0 - d.widest().to_f32() * unit * 0.5
+    l.river = l.y - 20.0
+    l.foot = l.y + deep
+    l.bank = l.foot + 20.0
+    l.go_x = v.right - 43.0
+    l.go_y = if side { v.bottom - 40.0 } else { l.pile - 38.0 }
+    l.beaver_x = v.left + if side { 38.0 } else { 46.0 }
+    l
+}
+
+@repr(C)
+pub struct Game {
+    pub screen: u32 = 0
+    pub stage: u32 = 0
+    pub level: u32 = 0
+    /// Dams that stand in each part of the river. `news` when that has to be kept.
+    pub done: [u32; 2] = [0; 2]
+    pub news: bool = false
+    pub phase: u32 = 0
+    pub dam: Dam = Dam {}
+    /// Where each log is drawn, on its way to where it belongs.
+    pub x: [f32; 10] = [0.0; 10]
+    pub y: [f32; 10] = [0.0; 10]
+    /// Logs go straight to their places at the next step.
+    pub fresh: bool = true
+    /// The log in the hand, where it was gripped, and how far the finger has gone. NOTHING is none.
+    pub held: u64 = 99
+    pub grip_x: f32 = 0.0
+    pub grip_y: f32 = 0.0
+    pub from_x: f32 = 0.0
+    pub from_y: f32 = 0.0
+    pub far: f32 = 0.0
+    /// Whether the log in the hand came out of the dam.
+    pub was_in: bool = false
+    /// A log that is too long for a gap, that gap, and the seconds left.
+    pub bonk: u64 = 99
+    pub bonk_row: u64 = 0
+    pub bonk_time: f32 = 0.0
+    /// How far down the river the water stands, from 0 to 1.
+    pub water: f32 = 0.3
+    /// Whether the open places are marked, because water ran through them.
+    pub marked: bool = false
+    pub misses: u32 = 0
+    /// A place on the map that shakes its head, and the seconds left.
+    pub shy: u32 = 9
+    pub shy_time: f32 = 0.0
+    pub finger: retro.Finger = retro.Finger {}
+    pub dice: retro.Dice = retro.Dice {}
+    /// Seconds since this phase began, since the screen opened, and since anyone touched anything.
+    pub time: f32 = 0.0
+    pub shown: f32 = 0.0
+    pub idle: f32 = 0.0
+    pub age: f32 = 0.0
+    /// The picture closes, and then this screen opens. 9 is none.
+    pub coming: u32 = 9
+    pub wipe: f32 = 1.0
+    /// Changes whenever the scenery has to be painted anew.
+    pub scene: u32 = 1
+    pub quiet: bool = false
+    pub band: retro.Band = retro.Band {}
+    pub tune: Tune = Tune {}
+}
+
+pub fn new_game(luck: u32) -> Game { Game { dice: retro.dice(luck) } }
+
+/// How far the player has come, as one number.
+pub fn Game.to_keep(g: Game) -> i64 { (g.done[0] + g.done[1] * 100).to_i64() }
+
+/// Takes that number back. One that cannot be right counts as far as it makes sense.
+pub fn Game.remember(mut g: Game, kept: i64) {
+    if kept < 0 || kept > 9999 { return }
+    g.done[0] = std.num.min((kept % 100).to_u32(), levels_of(0))
+    g.done[1] = std.num.min((kept / 100).to_u32(), levels_of(1))
+}
+
+/// The part of the river to go on with: the first that is not finished.
+pub fn Game.next_spot(g: Game) -> u32 {
+    for i in 0..STAGES { if g.done[i.to_u64()] < levels_of(i) { return i } }
+    NOBODY
+}
+/// No place on the map.
+pub const NOBODY: u32 = 9
+
+/// Where a place of the river is on the map.
+pub fn spot_at(i: u32, v: View) -> (f32, f32) {
+    let places: [(f32, f32); 6] = if lies(v) {
+        [(0.13, 0.78), (0.31, 0.56), (0.48, 0.78), (0.63, 0.46), (0.79, 0.66), (0.85, 0.27)]
+    } else {
+        [(0.20, 0.86), (0.72, 0.76), (0.25, 0.60), (0.74, 0.47), (0.25, 0.35), (0.71, 0.21)]
+    }
+    let p = places[i.to_u64()]
+    (v.left + (v.right - v.left) * p.0, v.top + (v.bottom - v.top) * p.1)
+}
+
+/// How large the places on the map are.
+pub fn spot_size(v: View) -> f32 { if lies(v) { 1.0 } else { std.f32.min((v.bottom - v.top) / 520.0, 1.0) } }
+
+// ── What happens ──
+
+/// Closes the picture and opens another screen.
+priv fn leave(mut g: Game, screen: u32) {
+    g.coming = screen
+    g.wipe = 1.0
+    g.held = NOTHING
+}
+
+priv fn open(mut g: Game, screen: u32) {
+    g.screen = screen
+    g.shown = 0.0
+    g.idle = 0.0
+    g.scene += 1
+    if screen == BOARD { set_dam(mut g) }
+}
+
+priv fn set_dam(mut g: Game) {
+    g.dam = make_dam(g.stage, g.level, mut g.dice)
+    g.phase = BUILDING
+    g.time = 0.0
+    g.water = LOW
+    g.marked = false
+    g.misses = 0
+    g.held = NOTHING
+    g.bonk = NOTHING
+    g.fresh = true
+}
+
+/// Lets `dt` seconds pass, with the finger at `x`, `y`.
+pub fn step(mut g: Game, x: f32, y: f32, down: bool, v: View, dt: f32) {
+    g.finger.update(x, y, down)
+    g.age += dt
+    g.shown += dt
+    g.time += dt
+    g.idle += dt
+    g.shy_time = std.f32.max(g.shy_time - dt, 0.0)
+    let f = g.finger
+    if f.down { g.idle = 0.0 }
+    if f.pressed && f.near(v.left + 20.0, v.top + 20.0, 17.0) {
+        g.quiet = !g.quiet
+        say_pop(mut g.band)
+        return
+    }
+    if g.coming != 9 {
+        g.wipe -= dt / WIPE
+        if g.wipe <= 0.0 {
+            open(mut g, g.coming)
+            g.coming = 9
+            g.wipe = 0.0
+        }
+        return
+    }
+    g.wipe = std.f32.min(g.wipe + dt / WIPE, 1.0)
+    let back = f.pressed && f.near(v.left + 54.0, v.top + 20.0, 17.0)
+    if g.screen == TITLE {
+        let at = play_at(v)
+        if f.pressed && f.near(at.0, at.1, 40.0) {
+            say_go(mut g.band)
+            leave(mut g, MAP)
+        }
+    } else if back {
+        say_pop(mut g.band)
+        leave(mut g, if g.screen == MAP { TITLE } else { MAP })
+    } else if g.screen == MAP {
+        at_map(mut g, v)
+    } else {
+        at_dam(mut g, v, dt)
+    }
+}
+
+/// The big button of the title.
+pub fn play_at(v: View) -> (f32, f32) { (150.0, if lies(v) { 258.0 } else { std.f32.min(v.bottom - 56.0, 290.0) }) }
+
+/// The big button after a dam holds.
+pub fn next_at(l: Layout, v: View) -> (f32, f32) { (150.0, std.f32.min(l.pile + 12.0, v.bottom - 40.0)) }
+
+priv fn at_map(mut g: Game, v: View) {
+    if !g.finger.pressed { return }
+    let best = NOBODY
+    let least = 46.0 * spot_size(v)
+    for i in 0..SPOTS {
+        let p = spot_at(i, v)
+        let far = std.f32.hypot(g.finger.x - p.0, g.finger.y - p.1)
+        if far < least {
+            least = far
+            best = i
+        }
+    }
+    if best == NOBODY { return }
+    if best >= STAGES {
+        g.shy = best
+        g.shy_time = 0.5
+        say_no(mut g.band)
+        return
+    }
+    g.stage = best
+    // Where all dams stand, they begin anew.
+    let done = g.done[best.to_u64()]
+    g.level = if done < levels_of(best) { done } else { 0 }
+    say_go(mut g.band)
+    leave(mut g, BOARD)
+}
+
+priv fn at_dam(mut g: Game, v: View, dt: f32) {
+    let l = layout_of(g.dam, v)
+    if g.bonk != NOTHING {
+        g.bonk_time -= dt
+        if g.bonk_time <= 0.0 { g.bonk = NOTHING }
+    }
+    match g.phase {
+        BUILDING => {
+            g.water = retro.ease(g.water, LOW, 3.0, dt)
+            build(mut g, l)
+        }
+        POURING => {
+            g.water = LOW + (1.0 - LOW) * std.f32.min(g.time / (POUR * 0.8), 1.0)
+            if g.time > POUR { judge(mut g) }
+        }
+        LEAKING => {
+            if g.time > LEAK || g.time > 0.6 && g.finger.pressed {
+                g.phase = BUILDING
+                g.time = 0.0
+            }
+        }
+        _ => {
+            let at = next_at(l, v)
+            if g.time > GLAD && g.finger.pressed && g.finger.near(at.0, at.1, 40.0) {
+                say_go(mut g.band)
+                g.level += 1
+                leave(mut g, if g.level < levels_of(g.stage) { BOARD } else { MAP })
+            }
+        }
+    }
+    for i in 0..g.dam.logs {
+        let to = goal_of(g, l, i)
+        let quick = if g.held == i { 40.0 } else { 16.0 }
+        g.x[i] = if g.fresh { to.0 } else { retro.ease(g.x[i], to.0, quick, dt) }
+        g.y[i] = if g.fresh { to.1 } else { retro.ease(g.y[i], to.1, quick, dt) }
+    }
+    g.fresh = false
+}
+
+/// Where a log wants to be: the left upper corner.
+priv fn goal_of(g: Game, l: Layout, i: u64) -> (f32, f32) {
+    if g.held == i { return (g.finger.x - g.grip_x, g.finger.y - g.grip_y) }
+    if g.bonk == i { return (l.x + g.dam.filled(g.bonk_row).to_f32() * l.unit, l.y + g.bonk_row.to_f32() * l.step) }
+    if g.dam.place[i] != PILE { return (l.x + g.dam.start(i).to_f32() * l.unit, l.y + g.dam.place[i].to_f32() * l.step) }
+    (l.home_x[i], l.home_y[i])
+}
+
+/// The log under the finger. Fingers are thick, so the nearest one counts.
+priv fn log_at(g: Game, l: Layout) -> u64 {
+    let best = NOTHING
+    let least: f32 = 9.0
+    for i in 0..g.dam.logs {
+        let wide = g.dam.long[i].to_f32() * l.unit
+        let dx = std.f32.max(std.f32.max(g.x[i] - g.finger.x, g.finger.x - g.x[i] - wide), 0.0)
+        let dy = std.f32.max(std.f32.max(g.y[i] - g.finger.y, g.finger.y - g.y[i] - l.tall), 0.0)
+        let far = std.f32.hypot(dx, dy)
+        if far < least {
+            least = far
+            best = i
+        }
+    }
+    best
+}
+
+priv fn build(mut g: Game, l: Layout) {
+    let f = g.finger
+    if f.pressed && f.near(l.go_x, l.go_y, 33.0) {
+        g.phase = POURING
+        g.time = 0.0
+        g.marked = false
+        g.bonk = NOTHING
+        say_water(mut g.band)
+        return
+    }
+    if f.pressed && g.held == NOTHING {
+        let i = log_at(g, l)
+        if i == NOTHING { return }
+        g.held = i
+        g.grip_x = f.x - g.x[i]
+        g.grip_y = f.y - g.y[i]
+        g.from_x = f.x
+        g.from_y = f.y
+        g.far = 0.0
+        g.was_in = g.dam.place[i] != PILE
+        if g.bonk == i { g.bonk = NOTHING }
+        if g.was_in { g.marked = false }
+        g.dam.take(i)
+        say_pick(mut g.band, g.dam.long[i])
+    }
+    if g.held == NOTHING { return }
+    g.far = std.f32.max(g.far, std.f32.hypot(f.x - g.from_x, f.y - g.from_y))
+    if f.down { return }
+    let i = g.held
+    g.held = NOTHING
+    if g.far < STILL {
+        // A tap sends it over: out of the dam, or into the first gap with room.
+        if !g.was_in { put_in(mut g, i, first_row(g.dam, i)) }
+        return
+    }
+    let row = row_under(g, l, i)
+    if row != NOTHING { put_in(mut g, i, row) }
+}
+
+/// The first gap where a log fits, or else the first open one.
+priv fn first_row(d: Dam, log: u64) -> u64 {
+    for row in 0..d.rows { if d.filled(row) + d.long[log] <= d.gap[row] { return row } }
+    for row in 0..d.rows { if !d.full(row) { return row } }
+    NOTHING
+}
+
+/// The open gap where a log is let go, or NOTHING when that is not at the dam.
+priv fn row_under(g: Game, l: Layout, i: u64) -> u64 {
+    let wide = g.dam.long[i].to_f32() * l.unit
+    let x = g.finger.x - g.grip_x
+    let y = g.finger.y - g.grip_y
+    if x + wide < l.x || x > l.x + g.dam.widest().to_f32() * l.unit { return NOTHING }
+    if y + l.tall * 0.5 < l.y - l.tall * 1.3 || y + l.tall * 0.5 > l.foot + l.tall { return NOTHING }
+    let best = NOTHING
+    let least: f32 = 1000.0
+    for row in 0..g.dam.rows {
+        let far = std.f32.abs(l.y + row.to_f32() * l.step - y)
+        if !g.dam.full(row) && far < least {
+            least = far
+            best = row
+        }
+    }
+    best
+}
+
+priv fn put_in(mut g: Game, i: u64, row: u64) {
+    if row == NOTHING { return }
+    if g.dam.put(i, row) {
+        g.marked = false
+        say_put(mut g.band, g.dam.long[i])
+        if g.dam.full(row) { say_full(mut g.band) }
+    } else {
+        g.bonk = i
+        g.bonk_row = row
+        g.bonk_time = BONK
+        say_bonk(mut g.band)
+    }
+}
+
+/// The water is there.
+priv fn judge(mut g: Game) {
+    g.time = 0.0
+    if !g.dam.holds() {
+        g.phase = LEAKING
+        g.marked = true
+        g.misses += 1
+        say_leak(mut g.band)
+        return
+    }
+    g.phase = HOLDING
+    say_holds(mut g.band)
+    let stage = g.stage.to_u64()
+    if g.level + 1 > g.done[stage] {
+        g.done[stage] = g.level + 1
+        g.news = true
+    }
+}
+
+/// What the hand shows: a log and the gap it goes to, or PILE. The button is (LOGS, 0). It shows how the first
+/// dam works, and helps when water ran through three times or nothing has happened for long.
+pub fn hint(g: Game) -> (u64, u32) {
+    let none = (NOTHING, PILE)
+    if g.screen != BOARD || g.phase != BUILDING || g.coming != 9 || g.held != NOTHING || g.bonk != NOTHING { return none }
+    let first = g.stage == STREAM && g.level == 0 && g.idle > 1.5
+    if !first && !(g.misses >= 3 && g.idle > 1.5) && g.idle < 25.0 { return none }
+    if g.dam.holds() { (LOGS, 0) } else { g.dam.advice() }
+}
+
+/// Fills `out` with the next sound samples.
+pub fn sing(mut g: Game, mut out: [f32], rate: f32) {
+    let dt = 1.0 / rate
+    let up = if g.screen == BOARD && g.stage == MEADOW { 5 } else { 0i32 }
+    for i in 0..out.len() { out[i] = retro.soften(g.band.next(dt) + g.tune.next(up, !g.quiet, dt)) }
+}

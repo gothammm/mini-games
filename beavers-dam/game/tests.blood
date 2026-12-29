@@ -1,0 +1,306 @@
+namespace beaver
+
+const TICK: f32 = 1.0 / 60.0
+
+priv fn wait(mut g: Game, v: View, seconds: f32) { for _ in 0..(seconds * 60.0).to_u64() + 1 { step(mut g, -900.0, -900.0, false, v, TICK) } }
+
+priv fn tap(mut g: Game, v: View, x: f32, y: f32) {
+    step(mut g, x, y, true, v, TICK)
+    step(mut g, x, y, false, v, TICK)
+}
+
+/// Windows of a computer, a tablet both ways, a phone both ways, and a square.
+priv fn views() -> [View; 6] {
+    [
+        View { left: -116.0, right: 416.0 }
+        View { left: -50.0, right: 350.0 }
+        View { top: -60.0, bottom: 340.0 }
+        View { top: -210.0, bottom: 440.0 }
+        View { left: -175.0, right: 475.0 }
+        View {}
+    ]
+}
+
+/// A game at a level, ready to build.
+priv fn begun(luck: u32, stage: u32, level: u32, v: View) -> Game {
+    let g = new_game(luck)
+    g.done[stage.to_u64()] = level
+    wait(mut g, v, 0.5)
+    let play = play_at(v)
+    tap(mut g, v, play.0, play.1)
+    wait(mut g, v, 1.0)
+    assert g.screen == MAP
+    let p = spot_at(stage, v)
+    tap(mut g, v, p.0, p.1)
+    wait(mut g, v, 1.0)
+    assert g.screen == BOARD && g.phase == BUILDING && g.stage == stage && g.level == level
+    g
+}
+
+/// Drags a log by its middle to the end of what is in a gap, or below the dam.
+priv fn drag(mut g: Game, v: View, log: u64, row: u32) {
+    let l = layout_of(g.dam, v)
+    let half = g.dam.long[log].to_f32() * l.unit * 0.5
+    let from = (g.x[log] + half, g.y[log] + l.tall * 0.5)
+    let to = if row == PILE { (l.home_x[log] + half, l.home_y[log] + l.tall * 0.5) } else { (l.x + g.dam.filled(row.to_u64()).to_f32() * l.unit + half, l.y + row.to_f32() * l.step + l.tall * 0.5) }
+    for k in 0u32..13 {
+        let t = k.to_f32() / 12.0
+        step(mut g, from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t, true, v, TICK)
+    }
+    step(mut g, to.0, to.1, false, v, TICK)
+    wait(mut g, v, 0.6)
+}
+
+/// Follows the advice until the dam holds, and lets the water come.
+priv fn solve(mut g: Game, v: View) {
+    for _ in 0u32..30 {
+        let a = g.dam.advice()
+        if a.0 == NOTHING { break }
+        drag(mut g, v, a.0, a.1)
+        assert g.dam.place[a.0] == a.1
+    }
+    assert g.dam.holds()
+    pour(mut g, v)
+    assert g.phase == HOLDING
+}
+
+priv fn pour(mut g: Game, v: View) {
+    let l = layout_of(g.dam, v)
+    tap(mut g, v, l.go_x, l.go_y)
+    assert g.phase == POURING
+    wait(mut g, v, POUR + 0.1)
+}
+
+test "every dam can be built, does not hold yet, and has what its level promises" {
+    let dice = retro.dice(5)
+    for _ in 0u32..150 {
+        for stage in 0..STAGES {
+            for level in 0..levels_of(stage) {
+                let plan = plan_of(stage, level)
+                let d = make_dam(stage, level, mut dice)
+                assert d.rows == plan.rows.to_u64() && !d.holds() && d.logs <= LOGS
+                let spares: u32 = 0
+                for i in 0..d.logs {
+                    assert d.long[i] >= 1 && d.long[i] <= 9
+                    if d.right[i] == PILE { spares += 1 }
+                }
+                assert spares == plan.spares
+                for row in 0..d.rows {
+                    assert d.gap[row] >= plan.low && d.gap[row] <= plan.high
+                    let sum: u32 = 0
+                    let parts: u32 = 0
+                    for i in 0..d.logs {
+                        if d.right[i] != row.to_u32() { continue }
+                        sum += d.long[i]
+                        parts += 1
+                    }
+                    assert sum == d.gap[row] && parts >= plan.parts && (parts == 1) == (stage == STREAM)
+                }
+                assert (d.filled(0) > 0) == plan.given
+            }
+        }
+    }
+}
+
+test "the advice ends with a dam that holds, whatever was done before" {
+    let dice = retro.dice(77)
+    for round in 0u32..1200 {
+        let stage = round % 2
+        let d = make_dam(stage, dice.roll(levels_of(stage).to_u64()).to_u32(), mut dice)
+        for _ in 0u32..12 {
+            let log = dice.roll(d.logs)
+            if dice.roll(3) == 0 { d.take(log) } else if d.place[log] == PILE { let _ = d.put(log, dice.roll(d.rows)) }
+        }
+        let steps: u32 = 0
+        while !d.holds() {
+            let a = d.advice()
+            assert a.0 != NOTHING && steps < 25
+            if a.1 == PILE { d.take(a.0) } else { assert d.put(a.0, a.1.to_u64()) }
+            steps += 1
+        }
+        assert d.advice().0 == NOTHING
+    }
+}
+
+test "a log that is too long stays out, and logs lie side by side" {
+    let d = Dam { rows: 1, gap: [5, 0, 0], logs: 3, long: [3, 4, 2, 0, 0, 0, 0, 0, 0, 0] }
+    assert d.put(0, 0) && !d.put(1, 0) && d.place[1] == PILE && d.filled(0) == 3
+    assert d.put(2, 0) && d.start(0) == 0 && d.start(2) == 3 && d.holds()
+    d.take(0)
+    assert d.start(2) == 0 && !d.holds()
+}
+
+test "in every window all logs are in view, apart from each other, and clear of the buttons" {
+    let dice = retro.dice(9)
+    for v in views() {
+        for _ in 0u32..60 {
+            for stage in 0..STAGES {
+                for level in 0..levels_of(stage) {
+                    let d = make_dam(stage, level, mut dice)
+                    let l = layout_of(d, v)
+                    // Wide enough for a finger on the smallest phone, where 300 units are 320 points.
+                    assert l.unit >= 13.0
+                    assert l.x - 12.0 >= v.left && l.x + d.widest().to_f32() * l.unit + 12.0 <= v.right
+                    assert l.river >= v.top + 36.0 && l.bank <= l.pile + 1.0
+                    for i in 0..d.logs {
+                        let right = l.home_x[i] + d.long[i].to_f32() * l.unit
+                        let bottom = l.home_y[i] + l.tall
+                        assert l.home_x[i] >= v.left && right <= v.right && l.home_y[i] >= l.pile && bottom <= v.bottom
+                        assert right <= l.go_x - 31.0 || l.home_y[i] >= l.go_y + 31.0
+                        for k in 0..i {
+                            let apart = l.home_y[k] + l.tall < l.home_y[i] || l.home_x[k] + d.long[k].to_f32() * l.unit < l.home_x[i]
+                            assert apart
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "dragging logs as the hand shows builds every dam, in every window" {
+    for v in views() {
+        for stage in 0..STAGES {
+            for level in 0..levels_of(stage) {
+                let g = begun(level * 7 + 3, stage, level, v)
+                solve(mut g, v)
+                assert g.done[stage.to_u64()] == level + 1 && g.news
+            }
+        }
+    }
+}
+
+test "after the last dam of a part comes the map, and before that the next dam" {
+    let v = View {}
+    let g = begun(4, STREAM, 6, v)
+    for level in 6u32..8 {
+        assert g.level == level
+        solve(mut g, v)
+        wait(mut g, v, GLAD)
+        let at = next_at(layout_of(g.dam, v), v)
+        tap(mut g, v, at.0, at.1)
+        wait(mut g, v, 1.0)
+    }
+    assert g.screen == MAP && g.next_spot() == MEADOW
+}
+
+test "water runs through an open gap, the logs stay, and building goes on" {
+    let v = View {}
+    let g = begun(8, MEADOW, 0, v)
+    let before = g.dam
+    pour(mut g, v)
+    assert g.phase == LEAKING && g.marked && g.misses == 1 && g.done[1] == 0
+    wait(mut g, v, LEAK)
+    assert g.phase == BUILDING
+    for i in 0..g.dam.logs { assert g.dam.place[i] == before.place[i] }
+    solve(mut g, v)
+}
+
+test "nothing can be moved, and the button does nothing, while the water comes" {
+    let v = View {}
+    let g = begun(3, STREAM, 2, v)
+    let l = layout_of(g.dam, v)
+    tap(mut g, v, l.go_x, l.go_y)
+    wait(mut g, v, 0.2)
+    let time = g.time
+    tap(mut g, v, l.go_x, l.go_y)
+    tap(mut g, v, g.x[0] + 5.0, g.y[0] + 5.0)
+    assert g.phase == POURING && g.time > time && g.held == NOTHING && g.dam.place[0] == PILE
+}
+
+test "a tap sends a log over and back, and one that is too long comes back by itself" {
+    let v = View {}
+    let g = begun(12, STREAM, 2, v)
+    for i in 0..g.dam.logs {
+        let fits = g.dam.long[i] <= g.dam.gap[0]
+        tap(mut g, v, g.x[i] + 6.0, g.y[i] + 6.0)
+        assert (g.dam.place[i] == 0) == fits && (g.bonk == i) != fits
+        wait(mut g, v, 1.5)
+        assert g.bonk == NOTHING
+        if fits {
+            tap(mut g, v, g.x[i] + 6.0, g.y[i] + 6.0)
+            wait(mut g, v, 1.0)
+        }
+        let l = layout_of(g.dam, v)
+        assert g.dam.place[i] == PILE && std.f32.abs(g.x[i] - l.home_x[i]) < 1.0 && std.f32.abs(g.y[i] - l.home_y[i]) < 1.0
+    }
+}
+
+test "a log let go beside the dam goes back to the pile" {
+    let v = View {}
+    let g = begun(12, STREAM, 0, v)
+    let x = g.x[0] + 5.0
+    let y = g.y[0] + 5.0
+    step(mut g, x, y, true, v, TICK)
+    step(mut g, x, y - 30.0, true, v, TICK)
+    step(mut g, x, y - 30.0, false, v, TICK)
+    wait(mut g, v, 1.0)
+    assert g.dam.place[0] == PILE && std.f32.abs(g.y[0] + 5.0 - y) < 1.0
+}
+
+test "how far the player came survives being kept, and nonsense does not break it" {
+    let g = new_game(1)
+    g.done = [8, 3]
+    let kept = g.to_keep()
+    let h = new_game(2)
+    h.remember(kept)
+    assert h.done[0] == 8 && h.done[1] == 3 && h.next_spot() == MEADOW
+    for odd in [-5i64, 99999999, 9999] {
+        let k = new_game(3)
+        k.remember(odd)
+        assert k.done[0] <= 8 && k.done[1] <= 10
+    }
+}
+
+test "parts that are not there yet only shake their heads" {
+    let v = View {}
+    let g = new_game(1)
+    wait(mut g, v, 0.5)
+    tap(mut g, v, play_at(v).0, play_at(v).1)
+    wait(mut g, v, 1.0)
+    for i in STAGES..SPOTS {
+        let p = spot_at(i, v)
+        tap(mut g, v, p.0, p.1)
+        wait(mut g, v, 1.0)
+        assert g.screen == MAP && g.shy == i
+    }
+}
+
+test "the hand shows the first dam, and later only helps after three leaks" {
+    let v = View {}
+    let g = begun(6, STREAM, 0, v)
+    wait(mut g, v, 2.0)
+    assert hint(g).0 != NOTHING
+    let h = begun(6, STREAM, 1, v)
+    wait(mut h, v, 2.0)
+    assert hint(h).0 == NOTHING
+    for _ in 0u32..3 {
+        pour(mut h, v)
+        wait(mut h, v, LEAK + 0.1)
+    }
+    wait(mut h, v, 2.0)
+    assert hint(h).0 != NOTHING
+}
+
+test "all pictures can be painted in all shapes of windows, and the sound stays in its bounds" {
+    for shape in [(533i32, 300i32), (320, 180), (180, 390), (240, 180), (180, 180)] {
+        let c = retro.Canvas {}
+        c.fit(shape.0, shape.1)
+        let v = view_of(c)
+        let g = begun(2, MEADOW, 9, v)
+        for phase in [BUILDING, POURING, LEAKING, HOLDING] {
+            g.phase = phase
+            g.time = 2.2
+            paint_scenery(g, mut c)
+            paint(g, mut c)
+        }
+        for screen in [TITLE, MAP] {
+            g.screen = screen
+            paint_scenery(g, mut c)
+            paint(g, mut c)
+        }
+        let sound = Vec.filled(4410, 0.0f32)
+        sing(mut g, mut sound, 44100.0)
+        for one in sound { assert std.f32.abs(one) <= 1.0 }
+    }
+}

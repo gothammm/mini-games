@@ -1,0 +1,204 @@
+/// Dams: gaps of some units each, and a pile of logs to fill them with.
+namespace beaver
+
+/// The most gaps in a dam, and the most logs in a pile.
+pub const ROWS: u64 = 3
+pub const LOGS: u64 = 10
+/// The place of a log that is in no gap, and the right place of one that is not needed.
+pub const PILE: u32 = 9
+/// No log.
+pub const NOTHING: u64 = 99
+
+/// The parts of the river that can be played.
+pub const STREAM: u32 = 0
+pub const MEADOW: u32 = 1
+pub const STAGES: u32 = 2
+const LEVELS: [u32; 2] = [8, 10]
+
+/// What a level asks for.
+@derive(Copy)
+pub struct Plan {
+    pub rows: u32 = 1
+    /// The shortest and the longest gap.
+    pub low: u32 = 3
+    pub high: u32 = 3
+    /// Logs for a gap. Odd gaps, counted from the top, get `more` besides.
+    pub parts: u32 = 1
+    pub more: u32 = 0
+    /// Logs that are left over, and how much longer or shorter than a right one they are at least and at most.
+    pub spares: u32 = 1
+    pub near: u32 = 1
+    pub far: u32 = 2
+    /// Whether the first log lies in its gap already.
+    pub given: bool = false
+}
+
+pub fn levels_of(stage: u32) -> u32 { LEVELS[stage.to_u64()] }
+
+pub fn plan_of(stage: u32, level: u32) -> Plan {
+    if stage == STREAM {
+        // One log for each gap.
+        return match level {
+            0 => Plan { low: 3, high: 3, near: 2, far: 2 }
+            1 => Plan { low: 3, high: 4, spares: 2, near: 1, far: 2 }
+            2 => Plan { low: 4, high: 6, spares: 2, near: 1, far: 2 }
+            3 => Plan { low: 5, high: 7, spares: 2, near: 1, far: 1 }
+            4 => Plan { rows: 2, low: 3, high: 6, spares: 1 }
+            5 => Plan { rows: 2, low: 4, high: 7, spares: 2 }
+            6 => Plan { rows: 3, low: 3, high: 7, spares: 1 }
+            _ => Plan { rows: 3, low: 4, high: 8, spares: 2, far: 1 }
+        }
+    }
+    // Two or three logs together.
+    match level {
+        0 => Plan { low: 4, high: 5, parts: 2, spares: 0, given: true }
+        1 => Plan { low: 5, high: 6, parts: 2, given: true }
+        2 => Plan { low: 6, high: 7, parts: 2, spares: 1 }
+        3 => Plan { low: 10, high: 10, parts: 2, given: true, spares: 2 }
+        4 => Plan { rows: 2, low: 5, high: 7, parts: 2, spares: 0 }
+        5 => Plan { low: 7, high: 9, parts: 3, spares: 1 }
+        6 => Plan { rows: 2, low: 10, high: 10, parts: 2, given: true, spares: 1 }
+        7 => Plan { rows: 2, low: 7, high: 9, parts: 2, more: 1, spares: 1 }
+        8 => Plan { rows: 3, low: 5, high: 8, parts: 2, spares: 0 }
+        _ => Plan { rows: 3, low: 7, high: 10, parts: 2, more: 1, spares: 1 }
+    }
+}
+
+@derive(Copy)
+pub struct Dam {
+    pub rows: u64 = 0
+    /// How many units wide each gap is.
+    pub gap: [u32; 3] = [0; 3]
+    pub logs: u64 = 0
+    pub long: [u32; 10] = [0; 10]
+    /// The gap that each log is in, and the one that it was made for.
+    pub place: [u32; 10] = [9; 10]
+    pub right: [u32; 10] = [9; 10]
+    /// When each log was put in. Those in one gap lie in this order.
+    pub turn: [u32; 10] = [0; 10]
+    pub turns: u32 = 0
+}
+
+priv fn Dam.add(mut d: Dam, long: u32, right: u32) {
+    d.long[d.logs] = long
+    d.right[d.logs] = right
+    d.logs += 1
+}
+
+priv fn Dam.has(d: Dam, long: u32) -> bool {
+    for i in 0..d.logs { if d.long[i] == long { return true } }
+    false
+}
+
+/// A new dam. Its gaps are cut into logs first and then emptied, so that it can always be built.
+pub fn make_dam(stage: u32, level: u32, mut dice: retro.Dice) -> Dam {
+    let plan = plan_of(stage, level)
+    let d = Dam { rows: plan.rows.to_u64() }
+    for row in 0..d.rows {
+        for _ in 0u32..20 {
+            d.gap[row] = plan.low + dice.roll((plan.high - plan.low + 1).to_u64()).to_u32()
+            // Different gaps, where there are enough lengths for that.
+            let twin = false
+            for other in 0..row { if d.gap[other] == d.gap[row] { twin = true } }
+            if !twin { break }
+        }
+        let rest = d.gap[row]
+        let parts = plan.parts + if row % 2 == 1 { plan.more } else { 0 }
+        for left in 0..parts {
+            let after = parts - left - 1
+            let piece = if after == 0 { rest } else { 1 + dice.roll((rest - after).to_u64()).to_u32() }
+            d.add(piece, row.to_u32())
+            rest -= piece
+        }
+    }
+    let needed = d.logs
+    for _ in 0..plan.spares {
+        let long: u32 = 0
+        for _ in 0u32..60 {
+            let by = plan.near + dice.roll((plan.far - plan.near + 1).to_u64()).to_u32()
+            let of = d.long[dice.roll(needed)]
+            long = if dice.roll(2) == 0 { of + by } else if of > by { of - by } else { 0 }
+            if long >= 1 && long <= 9 && !d.has(long) { break }
+            long = 0
+        }
+        // With all lengths taken, any will do.
+        d.add(if long == 0 { 1 + dice.roll(4).to_u32() } else { long }, PILE)
+    }
+    // The pile tells nothing about where a log belongs.
+    for i in 1..d.logs {
+        let j = dice.roll(i + 1)
+        let (long, right) = (d.long[i], d.right[i])
+        d.long[i] = d.long[j]
+        d.right[i] = d.right[j]
+        d.long[j] = long
+        d.right[j] = right
+    }
+    if plan.given {
+        for i in 0..d.logs {
+            if d.right[i] == 0 {
+                let _ = d.put(i, 0)
+                break
+            }
+        }
+    }
+    d
+}
+
+/// Units of a gap that are closed.
+pub fn Dam.filled(d: Dam, row: u64) -> u32 {
+    let sum: u32 = 0
+    for i in 0..d.logs { if d.place[i] == row.to_u32() { sum += d.long[i] } }
+    sum
+}
+
+pub fn Dam.full(d: Dam, row: u64) -> bool { d.filled(row) == d.gap[row] }
+
+/// Whether the dam holds.
+pub fn Dam.holds(d: Dam) -> bool {
+    for row in 0..d.rows { if !d.full(row) { return false } }
+    true
+}
+
+/// The widest gap.
+pub fn Dam.widest(d: Dam) -> u32 {
+    let most: u32 = 1
+    for row in 0..d.rows { most = std.num.max(most, d.gap[row]) }
+    most
+}
+
+/// Units to the left of a log in its gap.
+pub fn Dam.start(d: Dam, log: u64) -> u32 {
+    let sum: u32 = 0
+    for i in 0..d.logs { if i != log && d.place[i] == d.place[log] && d.turn[i] < d.turn[log] { sum += d.long[i] } }
+    sum
+}
+
+/// Puts a log to the right end of what is in a gap. False, and nothing changes, when it is too long.
+pub fn Dam.put(mut d: Dam, log: u64, row: u64) -> bool {
+    if d.place[log] == row.to_u32() { return true }
+    if d.filled(row) + d.long[log] > d.gap[row] { return false }
+    d.place[log] = row.to_u32()
+    d.turns += 1
+    d.turn[log] = d.turns
+    // Logs of one length are as good as each other, so they change their right places.
+    if d.right[log] != row.to_u32() {
+        for i in 0..d.logs {
+            if d.long[i] == d.long[log] && d.right[i] == row.to_u32() && d.place[i] != row.to_u32() {
+                d.right[i] = d.right[log]
+                d.right[log] = row.to_u32()
+                break
+            }
+        }
+    }
+    true
+}
+
+pub fn Dam.take(mut d: Dam, log: u64) { d.place[log] = PILE }
+
+/// The next thing to do: a log, and the gap it goes to, or PILE. NOTHING when the dam holds.
+pub fn Dam.advice(d: Dam) -> (u64, u32) {
+    if d.holds() { return (NOTHING, PILE) }
+    for i in 0..d.logs { if d.place[i] != PILE && d.place[i] != d.right[i] { return (i, PILE) } }
+    for i in 0..d.logs { if d.place[i] != d.right[i] { return (i, d.right[i]) } }
+    (NOTHING, PILE)
+}

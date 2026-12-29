@@ -1,0 +1,42 @@
+/// The music: a small walk along the water.
+namespace beaver
+
+/// Eight eighth notes to a bar. 0 is a rest.
+const MELODY: [i32; 64] = [
+    72, 0, 76, 79, 0, 76, 79, 0, 81, 0, 79, 76, 72, 0, 0, 0,
+    74, 0, 77, 81, 0, 77, 81, 0, 79, 0, 76, 74, 72, 0, 0, 0,
+    81, 0, 81, 84, 0, 81, 79, 0, 76, 0, 79, 76, 74, 0, 0, 0,
+    72, 0, 76, 79, 0, 81, 79, 0, 76, 0, 74, 71, 72, 0, 0, 0,
+]
+/// The lowest note of each bar's chord. All are major.
+const CHORDS: [i32; 8] = [48, 53, 43, 48, 53, 48, 48, 43]
+
+@repr(C)
+pub struct Tune {
+    pub band: retro.Band = retro.Band {}
+    /// Seconds until the next eighth note, and how many there have been.
+    pub wait: f32 = 0.0
+    pub count: u64 = 0
+    /// Fades in and out as it is turned on and off.
+    pub loud: f32 = 0.0
+}
+
+/// The next sample. Every part of the river plays it `up` semitones higher.
+pub fn Tune.next(mut t: Tune, up: i32, on: bool, dt: f32) -> f32 {
+    t.loud += ((if on { 1.0 } else { 0.0f32 }) - t.loud) * std.f32.min(6.0 * dt, 1.0)
+    t.wait -= dt
+    if t.wait <= 0.0 {
+        t.wait += 0.24
+        let k = t.count % 64
+        let root = CHORDS[k / 8] + up
+        if MELODY[k] > 0 { t.band.play(retro.PLUCK, retro.pitch(MELODY[k] + up), retro.pitch(MELODY[k] + up), 0.8, 0.06) }
+        if k % 4 == 0 {
+            let low = if k % 8 == 4 { root + 7 } else { root }
+            t.band.play(retro.ROUND, retro.pitch(low), retro.pitch(low), 0.4, 0.10)
+        } else if k % 4 == 2 {
+            for step in [12i32, 16, 19] { t.band.play(retro.PLUCK, retro.pitch(root + step), retro.pitch(root + step), 0.25, 0.018) }
+        }
+        t.count += 1
+    }
+    t.band.next(dt) * t.loud
+}

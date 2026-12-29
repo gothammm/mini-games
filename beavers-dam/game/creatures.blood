@@ -1,0 +1,147 @@
+/// The beaver, those who move in behind its dams, and the logs.
+namespace beaver
+
+pub const INK: u32 = 0x3c2a48
+const EYE: u32 = 0x2c1a38
+const CHEEK: u32 = 0xf0988c
+const WHITE: u32 = 0xffffff
+
+/// How the beaver feels.
+pub const CALM: u32 = 0
+pub const GLAD_FACE: u32 = 1
+pub const STARTLED: u32 = 2
+
+/// Sprites change ten times a second, as they did on old consoles.
+pub fn stepped(age: f32) -> f32 { std.f32.floor(age * 10.0) / 10.0 }
+
+/// The beaver from the front, with its feet at `x`, `y`. About 195 tall before `size`.
+pub fn paint_beaver(mut c: retro.Canvas, x: f32, y: f32, size: f32, age: f32, mood: u32) {
+    let glad = mood == GLAD_FACE
+    let beat = stepped(age) * if glad { 8.0 } else { 2.2 }
+    let hop = if glad { std.f32.abs(std.f32.sin(beat)) * 22.0 } else { 0.0 }
+    let s = c.snap(retro.spot(x, y - hop * size, size))
+    let nod = if glad { 0.0 } else { std.f32.sin(beat) * 2.0 }
+    // The flat tail with its pattern.
+    let wag = std.f32.sin(beat) * 4.0
+    c.stick(s, 34.0, -18.0, 72.0, -44.0 + wag, 15.0, 21.0, 0x7c4a38)
+    for k in [0.0f32, 1.0, 2.0] { c.stick(s, 52.0 + k * 13.0, -52.0 + wag * 0.5 - k * 5.0, 60.0 + k * 13.0, -22.0 + wag * 0.5 - k * 5.0, 1.8, 1.8, 0x5c342c, true) }
+    c.stamp(INK)
+    c.oval(s, 0.0, -44.0, 46.0, 44.0, 0xa86a40)
+    c.oval(s, 0.0, -38.0, 29.0, 31.0, 0xe8c08c, true)
+    for side in [-1.0f32, 1.0] {
+        c.oval(s, side * 26.0, -7.0, 21.0, 10.0, 0x7c4a38)
+        let hand: (f32, f32) = if glad { (side * 64.0, -86.0) } else if mood == STARTLED { (side * 40.0, -74.0) } else { (side * 48.0, -34.0) }
+        c.stick(s, side * 36.0, -62.0, hand.0, hand.1, 10.0, 10.0, 0xa86a40)
+    }
+    c.stamp(INK)
+    let head = retro.Spot { x: s.x, y: s.y + nod * size, wide: size, tall: size }
+    for side in [-1.0f32, 1.0] {
+        c.oval(head, side * 44.0, -168.0, 14.0, 14.0, 0xa86a40)
+        c.oval(head, side * 43.0, -166.0, 7.0, 7.0, 0xe89c8c, true)
+    }
+    c.stamp(INK)
+    c.oval(head, 0.0, -130.0, 60.0, 50.0, 0xba7846)
+    c.oval(head, 0.0, -112.0, 35.0, 23.0, 0xe8c08c, true)
+    let blink = std.f32.fract(age * 0.27) < 0.04
+    for side in [-1.0f32, 1.0] {
+        let ex = side * 27.0
+        if glad || blink {
+            c.curve(head, ex - 9.0, -134.0, ex, -148.0, ex + 9.0, -134.0, 3.6, EYE)
+        } else {
+            let wide = if mood == STARTLED { 1.2 } else { 1.0 }
+            c.oval(head, ex, -138.0, 9.5 * wide, 12.0 * wide, EYE, true)
+            c.oval(head, ex - 3.2, -143.0, 3.8, 4.4, WHITE, true)
+        }
+        c.oval(head, side * 45.0, -116.0, 9.0, 6.0, CHEEK, true)
+    }
+    c.oval(head, 0.0, -125.0, 11.0, 7.5, EYE, true)
+    if mood == STARTLED {
+        c.oval(head, 0.0, -103.0, 8.0, 9.0, 0x7c2c44, true)
+    } else {
+        if glad { c.oval(head, 0.0, -104.0, 14.0, 9.0, 0x7c2c44, true) }
+        // The two teeth.
+        c.box(head, 0.0, -100.0, 19.0, 17.0, 2.0, WHITE)
+        // The line between them needs some pixels.
+        if size * c.scale > 0.3 { c.stick(head, 0.0, -108.0, 0.0, -93.0, 0.9, 0.9, 0xa8908c, true) }
+        c.curve(head, -23.0, -112.0, -11.0, -103.0, 0.0, -111.0, 2.6, EYE)
+        c.curve(head, 0.0, -111.0, 11.0, -103.0, 23.0, -112.0, 2.6, EYE)
+    }
+    c.stamp(INK)
+}
+
+/// Those who move in: a duck, a frog, an otter and a turtle. They swim, so only what is above the water shows.
+/// About 50 wide before `size`.
+pub fn paint_friend(mut c: retro.Canvas, kind: u32, x: f32, y: f32, size: f32, age: f32, facing: f32) {
+    let s = c.snap(retro.Spot { x, y: y + std.f32.sin(stepped(age) * 3.0) * 1.6 * size, wide: size * facing, tall: size })
+    match kind % 4 {
+        0 => {
+            c.oval(s, -4.0, -9.0, 23.0, 13.0, 0xfcd444)
+            c.stick(s, -20.0, -12.0, -30.0, -20.0, 7.0, 2.5, 0xfcd444)
+            c.oval(s, -6.0, -10.0, 11.0, 7.0, 0xf0b830, true)
+            c.oval(s, 13.0, -27.0, 13.0, 12.5, 0xfcd444)
+            c.stick(s, 24.0, -25.0, 32.0, -24.0, 4.2, 3.0, 0xf48430)
+            c.oval(s, 16.0, -30.0, 2.8, 3.6, EYE, true)
+        }
+        1 => {
+            c.oval(s, 0.0, -9.0, 25.0, 13.0, 0x74c850)
+            for side in [-1.0f32, 1.0] {
+                c.oval(s, side * 12.0, -23.0, 9.0, 9.0, 0x74c850)
+                c.oval(s, side * 12.0, -24.0, 5.4, 5.8, WHITE, true)
+                c.oval(s, side * 12.0 + 1.0, -24.0, 3.0, 3.8, EYE, true)
+                c.oval(s, side * 18.0, -8.0, 4.0, 2.6, CHEEK, true)
+            }
+            c.curve(s, -13.0, -10.0, 0.0, -1.0, 13.0, -10.0, 1.6, 0x2c6c34)
+        }
+        2 => {
+            c.stick(s, -8.0, -5.0, -36.0, -7.0, 10.0, 4.0, 0x94786c)
+            for side in [-1.0f32, 1.0] { c.oval(s, 10.0 + side * 13.0, -29.0, 5.0, 5.0, 0x94786c) }
+            c.oval(s, 10.0, -17.0, 19.0, 16.0, 0xa88c7c)
+            c.oval(s, 11.0, -11.0, 11.0, 8.0, 0xf0e0cc, true)
+            for side in [-1.0f32, 1.0] { c.oval(s, 10.0 + side * 8.0, -21.0, 2.6, 3.6, EYE, true) }
+            c.oval(s, 11.0, -15.0, 3.6, 2.6, EYE, true)
+        }
+        _ => {
+            c.stick(s, 14.0, -10.0, 26.0, -20.0, 8.0, 10.0, 0x8cd468)
+            c.oval(s, -6.0, -10.0, 24.0, 16.0, 0xe08848)
+            for p in [(-16.0f32, -13.0f32), (-4.0, -18.0), (7.0, -11.0)] { c.oval(s, p.0, p.1, 4.6, 3.8, 0xb86430, true) }
+            c.oval(s, 29.0, -23.0, 2.8, 3.8, EYE, true)
+            c.oval(s, 30.0, -16.0, 3.0, 2.0, CHEEK, true)
+        }
+    }
+    c.stamp(INK)
+    // The water in front of it.
+    c.oval(s, 0.0, 1.0, 32.0, 4.4, 0x9cdcf4, true)
+    c.stamp_plain()
+}
+
+/// A log with its left upper corner at `x`, `y`. A ring in its bark closes each unit, so that it can be counted.
+pub fn paint_log(mut c: retro.Canvas, x: f32, y: f32, long: u32, unit: f32, tall: f32) {
+    let s = c.snap(retro.spot(x, y, 1.0))
+    let wide = long.to_f32() * unit
+    c.box(s, wide * 0.5, tall * 0.5, wide - 2.6, tall - 2.6, tall * 0.26, 0xb87840)
+    c.box(s, wide * 0.5, tall * 0.26, wide - tall * 0.45, tall * 0.13, 0.0, 0xd89c5c)
+    // Each one pixel wide, because uneven lines are hard to count.
+    for k in 1..long { c.box(s, k.to_f32() * unit, tall * 0.5, 1.01 / c.scale, tall - 2.6, 0.0, 0xfce8b4) }
+    c.oval(s, wide - tall * 0.20, tall * 0.5, tall * 0.15, tall * 0.42, 0xf0cc94, true)
+    c.oval(s, wide - tall * 0.20, tall * 0.5, tall * 0.06, tall * 0.18, 0xb87840, true)
+    c.stamp(INK)
+}
+
+/// A hand that points at `x`, `y`.
+pub fn paint_hand(mut c: retro.Canvas, x: f32, y: f32) {
+    let s = retro.Spot { x, y, turn: -0.35 }
+    c.stick(s, 0.0, 3.0, 0.0, 20.0, 4.2, 4.8, WHITE)
+    c.box(s, 6.0, 27.0, 23.0, 18.0, 7.0, WHITE)
+    c.stick(s, -4.0, 26.0, -9.0, 19.0, 4.0, 3.4, WHITE)
+    for x1 in [5.0f32, 11.0] { c.stick(s, x1, 19.0, x1, 24.0, 0.6, 0.6, 0xb0a0b8, true) }
+    c.box(s, 6.0, 39.0, 20.0, 8.0, 2.0, 0xf48430)
+    c.stamp(INK)
+}
+
+pub fn paint_tree(mut c: retro.Canvas, x: f32, y: f32, size: f32) {
+    let s = retro.spot(x, y, size)
+    c.stick(s, 0.0, -2.0, 0.0, -34.0, 6.5, 5.5, 0x8c5c3c)
+    c.stamp(0x4c3034)
+    for p in [(-17.0f32, -44.0f32, 19.0f32), (17.0, -44.0, 19.0), (0.0, -62.0, 24.0)] { c.oval(s, p.0, p.1, p.2, p.2 * 0.92, 0x4caa54) }
+    c.stamp(0x28603c)
+}

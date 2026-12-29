@@ -1,13 +1,13 @@
 # Mini Games
 
-Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and store nothing.
+Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). They run in the browser on computers, phones and tablets, and send nothing anywhere. Beaver's Dam keeps how far you came, on your device only.
 
 **[Play them](https://gothammm.github.io/mini-games/)**
 
-| [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) | [Turtle's Way Home](turtles-way-home/) |
-|---|---|---|
-| [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) | [![The title screen of Turtle's Way Home](turtles-way-home/docs/title.png)](https://gothammm.github.io/mini-games/turtles-way-home/) |
-| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out | Turn the arrows on a board of hexagons, press go, and see whether the turtle gets home |
+| [Slipstream](slipstream/) | [Hippo's Picnic](hippos-picnic/) | [Turtle's Way Home](turtles-way-home/) | [Beaver's Dam](beavers-dam/) |
+|---|---|---|---|
+| [![The title screen of Slipstream](slipstream/docs/title.png)](https://gothammm.github.io/mini-games/slipstream/) | [![The title screen of Hippo's Picnic](hippos-picnic/docs/title.png)](https://gothammm.github.io/mini-games/hippos-picnic/) | [![The title screen of Turtle's Way Home](turtles-way-home/docs/title.png)](https://gothammm.github.io/mini-games/turtles-way-home/) | [![The title screen of Beaver's Dam](beavers-dam/docs/title.png)](https://gothammm.github.io/mini-games/beavers-dam/) |
+| Grand Prix racing on three circuits, in the style of the late 80s | Feed the hippo the answers to little puzzles: patterns, memory, ruling out and first numbers, on islands that never run out | Turn the arrows on a board of hexagons, press go, and see whether the turtle gets home | Fill the gaps of a dam with logs of the right length, let the water come, and see whether it holds |
 
 ## Build
 
@@ -17,7 +17,7 @@ The games run on [bloodbit](https://github.com/anything-that-has-blood/bloodbit)
 git clone --recurse-submodules https://github.com/gothammm/mini-games
 cd mini-games
 sh bloodbit/tools/setup.sh   # once
-sh run.sh slipstream         # a game in a window: slipstream, picnic or turtle
+sh run.sh slipstream         # a game in a window: slipstream, picnic, turtle or beaver
 sh test.sh
 sh build.sh                  # the site, in site/
 python3 -m http.server 8080 --bind 127.0.0.1 -d site

@@ -1,0 +1,27 @@
+/// The game through bloodbit: a finger, the window and the picture, without a window and a graphics card.
+namespace beaver
+
+test "a click at a place of the canvas reaches the game there" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<River>()
+        trial.wait(0.2)
+        let me = trial.game.canvas
+        assert me.width > me.height && me.left < 0.0 && !trial.game.game.quiet
+        // The note in the left upper corner turns the music off.
+        let size = trial.app.size()
+        trial.click(size.x * 20.0 / (me.right() - me.left), size.y * 20.0 / (me.bottom() - me.top))
+        trial.wait(0.1)
+        assert trial.game.game.quiet
+    }
+}
+
+test "a dam that stands is kept" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let trial = bloodbit.trial<River>()
+        trial.wait(0.2)
+        trial.game.game.done = [3, 1]
+        trial.game.game.news = true
+        trial.wait(0.1)
+        assert !trial.game.game.news && (trial.app.saved<i64>(KEPT) ?? 0) == 103
+    }
+}

@@ -1,0 +1,7 @@
+/// The game: dams and their logs, the river, the beaver and its friends. `play.blood` connects it to bloodbit.
+Package {
+    name: "beaver"
+    entry: "beaver.main"
+    deps: [Dep { name: "bloodbit", allow_ffi: true }, Dep { name: "geo" }, Dep { name: "pixel", allow_ffi: true }, Dep { name: "retro", allow_ffi: true }]
+    ffi: Ffi { symbols: [] }
+}

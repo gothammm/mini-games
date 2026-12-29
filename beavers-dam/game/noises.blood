@@ -1,0 +1,55 @@
+/// The noises things make.
+namespace beaver
+
+priv fn note(mut b: retro.Band, n: i32, length: f32, loud: f32, wait: f32 = 0.0) {
+    b.play(retro.PLUCK, retro.pitch(n), retro.pitch(n), length, loud, wait)
+}
+
+pub fn say_pop(mut b: retro.Band) { b.play(retro.ROUND, 380.0, 820.0, 0.09, 0.22) }
+
+/// Longer logs sound lower, like the bars of a xylophone.
+priv fn tone_of(long: u32) -> i32 {
+    let scale: [i32; 10] = [88, 86, 84, 81, 79, 76, 74, 72, 69, 67]
+    scale[std.num.clamp(long, 1, 10).to_u64() - 1]
+}
+
+pub fn say_pick(mut b: retro.Band, long: u32) { note(mut b, tone_of(long), 0.25, 0.14) }
+
+pub fn say_put(mut b: retro.Band, long: u32) {
+    b.play(retro.HISS, 1600.0, 500.0, 0.05, 0.40)
+    note(mut b, tone_of(long) - 12, 0.5, 0.26)
+}
+
+/// A gap is closed.
+pub fn say_full(mut b: retro.Band) {
+    note(mut b, 79, 0.5, 0.18, 0.12)
+    note(mut b, 84, 0.7, 0.18, 0.22)
+}
+
+pub fn say_bonk(mut b: retro.Band) {
+    b.play(retro.ROUND, 210.0, 90.0, 0.16, 0.40, 0.12)
+    b.play(retro.ROUND, 640.0, 520.0, 0.22, 0.10, 0.24)
+}
+
+pub fn say_no(mut b: retro.Band) { b.play(retro.ROUND, 230.0, 180.0, 0.14, 0.24) }
+
+pub fn say_go(mut b: retro.Band) {
+    note(mut b, 67, 0.4, 0.2)
+    note(mut b, 72, 0.4, 0.2, 0.1)
+    note(mut b, 79, 0.6, 0.2, 0.2)
+}
+
+pub fn say_water(mut b: retro.Band) { b.play(retro.HISS, 300.0, 1500.0, 1.2, 0.34) }
+
+pub fn say_leak(mut b: retro.Band) {
+    b.play(retro.HISS, 1900.0, 900.0, 1.8, 0.34)
+    for k in 0u32..6 {
+        let high = 300.0 + 70.0 * (k % 3).to_f32()
+        b.play(retro.ROUND, high, high * 1.7, 0.08, 0.14, 0.2 + k.to_f32() * 0.21)
+    }
+}
+
+pub fn say_holds(mut b: retro.Band) {
+    let tune: [i32; 8] = [67, 72, 76, 79, 76, 79, 84, 88]
+    for k in 0u64..8 { note(mut b, tune[k], 0.9, 0.17, k.to_f32() * 0.13) }
+}

@@ -1,0 +1,521 @@
+/// How everything looks.
+namespace beaver
+
+const GRASS: u32 = 0x80c858
+const NEAR_GRASS: u32 = 0x60ac48
+const WATER: u32 = 0x50b0e4
+const FOAM: u32 = 0xc4ecfc
+const RIPPLE: u32 = 0x8cd0f0
+const SAND: u32 = 0xdcc480
+/// What marks a place where water ran through.
+const WRONG: u32 = 0xf0386c
+
+/// Fills an oblong of the picture, without waiting for a stamp.
+priv fn fill(mut c: retro.Canvas, x0: f32, y0: f32, x1: f32, y1: f32, color: u32) {
+    let left = std.num.clamp(std.f32.round((x0 - c.left) * c.scale).to_i32(), 0, c.width)
+    let right = std.num.clamp(std.f32.round((x1 - c.left) * c.scale).to_i32(), 0, c.width)
+    let top = std.num.clamp(std.f32.round((y0 - c.top) * c.scale).to_i32(), 0, c.height)
+    let bottom = std.num.clamp(std.f32.round((y1 - c.top) * c.scale).to_i32(), 0, c.height)
+    let ink = retro.stored(color)
+    for y in top..bottom { for x in left..right { c.pixels[(y * c.width + x).to_u64()] = ink } }
+}
+
+/// Short lines on water that drift.
+priv fn ripples(mut c: retro.Canvas, y0: f32, y1: f32, age: f32) {
+    let wide = c.right() - c.left + 40.0
+    let count = ((y1 - y0) / 11.0).to_i32()
+    for i in 0..count {
+        for k in 0i32..3 {
+            let n = (i * 7 + k * 31).to_u64()
+            let x = c.left - 30.0 + std.f32.rem_euclid(retro.scatter(n) * wide + stepped(age) * 5.0, wide)
+            let y = y0 + 6.0 + i.to_f32() * 11.0
+            fill(mut c, x, y, x + 14.0 + retro.scatter(n + 5) * 10.0, y + 1.7, RIPPLE)
+        }
+    }
+}
+
+// ── What stands still ──
+
+pub fn paint_scenery(g: Game, mut c: retro.Canvas) {
+    let v = view_of(c)
+    if g.screen == MAP {
+        paint_land(mut c, v)
+    } else {
+        let l = layout_of(g.dam, v)
+        let river = if g.screen == BOARD { l.river } else { shore_of(v) }
+        paint_sky(mut c, v, river, g.screen == TITLE)
+        if g.screen == BOARD {
+            fill(mut c, v.left, l.river, v.right, l.bank, SAND)
+            fill(mut c, v.left, l.foot, v.right, l.foot + 3.0, 0xc4a868)
+            for i in 0u64..26 {
+                let x = v.left + retro.scatter(i) * (v.right - v.left)
+                fill(mut c, x, l.foot + 6.0 + retro.scatter(i + 60) * 10.0, x + 4.0, l.foot + 8.0 + retro.scatter(i + 60) * 10.0, 0xc4a868)
+            }
+            fill(mut c, v.left, l.bank, v.right, v.bottom, GRASS)
+            fill(mut c, v.left, l.bank, v.right, l.bank + 1.7, 0xa4e078)
+            fill(mut c, v.left, l.pile, v.right, v.bottom, NEAR_GRASS)
+            fill(mut c, v.left, l.pile, v.right, l.pile + 3.4, 0x90d868)
+            for i in 0u64..40 {
+                let x = v.left + retro.scatter(i + 100) * (v.right - v.left)
+                let y = l.bank + 6.0 + retro.scatter(i + 200) * std.f32.max(l.pile - l.bank - 12.0, 0.0)
+                if y < l.pile - 4.0 { fill(mut c, x, y, x + 3.4, y + 1.7, 0x9cdc74) }
+            }
+        } else {
+            fill(mut c, v.left, river, v.right, v.bottom, WATER)
+            fill(mut c, v.left, river, v.right, river + 3.4, FOAM)
+        }
+    }
+    for i in 0..(c.width * c.height).to_u64() { c.scenery[i] = c.pixels[i] }
+}
+
+/// Where the water of the title begins.
+priv fn shore_of(v: View) -> f32 { if lies(v) { 196.0 } else { 206.0 } }
+
+/// The sky, hills and trees above the far bank.
+priv fn paint_sky(mut c: retro.Canvas, v: View, river: f32, title: bool) {
+    let ground = std.f32.max(river - 34.0, v.top + 22.0)
+    let high = ground - v.top
+    fill(mut c, v.left, v.top, v.right, v.top + high * 0.40, 0x90d0f4)
+    fill(mut c, v.left, v.top + high * 0.40, v.right, v.top + high * 0.75, 0xa8dcf8)
+    fill(mut c, v.left, v.top + high * 0.75, v.right, river, 0xd0ecf8)
+    let plain = retro.spot(0.0, 0.0, 1.0)
+    let wide = v.right - v.left
+    for p in [(0.24f32, 0.34f32, 1.0f32), (0.78, 0.26, 0.9)] {
+        let x = v.left + wide * p.0
+        let y = v.top + high * p.1
+        for q in [(-15.0f32, 0.0f32, 13.0f32), (0.0, -7.0, 15.0), (16.0, 0.0, 12.0)] { c.oval(plain, x + q.0 * p.2, y + q.1 * p.2, q.2 * p.2, q.2 * 0.62 * p.2, 0xffffff, true) }
+    }
+    c.stamp_plain()
+    for p in [(0.18f32, 0.36f32), (0.62, 0.30), (0.98, 0.34)] { c.oval(plain, v.left + wide * p.0, ground + 8.0, wide * p.1, 30.0, 0xa4d87c, true) }
+    c.stamp_plain()
+    fill(mut c, v.left, ground, v.right, river, GRASS)
+    // A high dam leaves only room for the buttons.
+    if river - v.top < 62.0 { return }
+    for p in [(0.05f32, 0.72f32), (0.22, 0.56), (0.80, 0.56), (0.95, 0.72)] {
+        // Lower ones at a dam, where the buttons are close.
+        let size = if title { p.1 } else { p.1 * 0.62 }
+        if title && wide < 350.0 && p.1 < 0.6 { continue }
+        paint_tree(mut c, v.left + wide * p.0, river - 5.0 - (1.0 - p.1) * 14.0, size)
+    }
+}
+
+/// The map: the river from the first place to the lake.
+priv fn paint_land(mut c: retro.Canvas, v: View) {
+    fill(mut c, v.left, v.top, v.right, v.bottom, GRASS)
+    let wide = v.right - v.left
+    let tall = v.bottom - v.top
+    for i in 0u64..70 {
+        let x = v.left + retro.scatter(i) * wide
+        let y = v.top + retro.scatter(i + 300) * tall
+        fill(mut c, x, y, x + 3.4, y + 1.7, 0x9cdc74)
+    }
+    let plain = retro.spot(0.0, 0.0, 1.0)
+    let size = spot_size(v)
+    let lake = spot_at(5, v)
+    for pass in 0u32..2 {
+        let more = if pass == 0 { 4.0 } else { 0.0f32 }
+        let color = if pass == 0 { 0xecd88c } else { WATER }
+        c.oval(plain, lake.0 + 14.0, lake.1 - 6.0, 88.0 * size + more, 56.0 * size + more, color, true)
+        let from = (v.left - 20.0, spot_at(0, v).1 + 24.0)
+        for i in 0..SPOTS {
+            let to = spot_at(i, v)
+            let middle = if lies(v) { ((from.0 + to.0) * 0.5, from.1) } else { (from.0, (from.1 + to.1) * 0.5) }
+            let half = ((from.0 + to.0) * 0.5, (from.1 + to.1) * 0.5)
+            let last = if lies(v) { ((from.0 + to.0) * 0.5, to.1) } else { (to.0, (from.1 + to.1) * 0.5) }
+            c.curve(plain, from.0, from.1, middle.0, middle.1, half.0, half.1, 13.0 * size + more, color)
+            c.curve(plain, half.0, half.1, last.0, last.1, to.0, to.1, 13.0 * size + more, color)
+            from = to
+        }
+        c.stamp_plain()
+    }
+    let trees: [(f32, f32, f32); 7] = if lies(v) {
+        [(0.10, 0.44, 0.8), (0.19, 0.36, 0.6), (0.45, 0.42, 0.8), (0.37, 0.97, 0.7), (0.65, 0.92, 0.9), (0.94, 0.93, 0.8), (0.60, 0.20, 0.6)]
+    } else {
+        [(0.52, 0.93, 0.7), (0.93, 0.90, 0.6), (0.09, 0.73, 0.6), (0.93, 0.62, 0.7), (0.50, 0.50, 0.5), (0.07, 0.48, 0.6), (0.10, 0.22, 0.7)]
+    }
+    for t in trees { paint_tree(mut c, v.left + wide * t.0, v.top + tall * t.1, t.2) }
+}
+
+// ── What moves ──
+
+pub fn paint(g: Game, mut c: retro.Canvas) {
+    c.begin()
+    let v = view_of(c)
+    if g.screen == TITLE {
+        paint_title(g, v, mut c)
+    } else if g.screen == MAP {
+        paint_map(g, v, mut c)
+        paint_corner(mut c, v, true)
+    } else {
+        paint_board(g, v, mut c)
+        paint_corner(mut c, v, false)
+        paint_pips(g, v, mut c)
+    }
+    paint_note(g, v, mut c)
+    if g.wipe < 1.0 { paint_wipe(g, mut c) }
+}
+
+/// A circle that closes and opens.
+priv fn paint_wipe(g: Game, mut c: retro.Canvas) {
+    let far = std.f32.hypot(c.width.to_f32(), c.height.to_f32()) * 0.5 * std.f32.max(g.wipe, 0.0)
+    let dark = retro.stored(INK)
+    for y in 0..c.height {
+        for x in 0..c.width {
+            if std.f32.hypot((x - c.width / 2).to_f32(), (y - c.height / 2).to_f32()) > far { c.pixels[(y * c.width + x).to_u64()] = dark }
+        }
+    }
+}
+
+/// A line of the title. The letters of `retro` have no B and no V yet.
+priv fn paint_word(mut c: retro.Canvas, letters: [str], y: f32, size: f32, color: u32) {
+    let thick: f32 = 7.0
+    let wide: f32 = -6.0
+    for one in letters { wide += (if one == "'" { 0.0 } else { 40.0f32 }) + thick * 2.0 + 6.0 }
+    let x = 150.0 - wide * size * 0.5
+    for one in letters {
+        let s = retro.spot(x, y, size)
+        if one == "B" {
+            c.curve(s, 7.0, 7.0, 7.0, 37.0, 7.0, 67.0, thick, color)
+            for half in [(7.0f32, 40.0f32, 17.0f32), (36.0, 47.0, 21.0)] {
+                c.curve(s, 7.0, half.0, half.1, half.0, half.1, half.0 + half.2 * 0.72, thick, color)
+                c.curve(s, half.1, half.0 + half.2 * 0.72, half.1, half.0 + half.2 * 1.47, 7.0, half.0 + half.2 * 1.47, thick, color)
+            }
+        } else if one == "V" {
+            c.curve(s, 7.0, 7.0, 17.0, 37.0, 27.0, 67.0, thick, color)
+            c.curve(s, 27.0, 67.0, 37.0, 37.0, 47.0, 7.0, thick, color)
+        } else {
+            c.write(x, y, size, one, thick, color)
+        }
+        x += ((if one == "'" { 0.0 } else { 40.0f32 }) + thick * 2.0 + 6.0) * size
+    }
+    c.stamp(INK)
+}
+
+priv fn paint_title(g: Game, v: View, mut c: retro.Canvas) {
+    let river = shore_of(v)
+    ripples(mut c, river + 6.0, v.bottom, g.age)
+    let top = if lies(v) { 8.0 } else { std.f32.max(v.top + 50.0, river - 240.0) }
+    paint_word(mut c, ["B", "E", "A", "V", "E", "R", "'", "S"], top, 0.44, 0xfc983c)
+    paint_word(mut c, ["D", "A", "M"], top + 38.0, 0.44, 0xfcd03c)
+    // The friends who have moved in so far keep it company.
+    let friends = std.num.min(g.done[0] + g.done[1], 4)
+    for i in 0..friends {
+        let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+        let far = 122.0 + (i / 2).to_f32() * 46.0
+        if 150.0 - far - 20.0 > v.left { paint_friend(mut c, i, 150.0 + side * far, river + 28.0 + (i / 2).to_f32() * 14.0, 0.75, g.age + i.to_f32(), -side) }
+    }
+    let bob = std.f32.sin(stepped(g.age) * 2.0) * 1.5
+    paint_log(mut c, 150.0 - 91.0, river + 6.0 + bob, 7, 26.0, 25.0)
+    paint_beaver(mut c, 150.0, river + 10.0 + bob, if lies(v) { 0.60 } else { 0.78 }, g.age, CALM)
+    let at = play_at(v)
+    paint_go(mut c, at.0, at.1, g.age, 1.0, PLAY)
+}
+
+const PLAY: u32 = 0
+const WAVES: u32 = 1
+const BUSY: u32 = 2
+
+/// The big button. An arrow means go on, and waves let the water come. It is grey while the water comes.
+priv fn paint_go(mut c: retro.Canvas, x: f32, y: f32, age: f32, size: f32, state: u32) {
+    let s = retro.spot(x, y, size * if state == BUSY { 0.94 } else { 1.0 + 0.05 * std.f32.sin(age * 4.0) })
+    c.oval(s, 0.0, 3.0, 31.0, 31.0, if state == BUSY { 0x5c8068 } else { 0x2c8c44 }, true)
+    c.oval(s, 0.0, 0.0, 31.0, 30.0, if state == BUSY { 0x88b090 } else { 0x54c85c })
+    c.stamp(INK)
+    if state == PLAY {
+        for k in 0i32..13 {
+            let up = k.to_f32() - 6.0
+            c.stick(s, -8.0, up * 1.9, 12.0 - std.f32.abs(up) * 3.1, up * 1.9, 2.4, 2.4, 0xffffff, true)
+        }
+    } else {
+        // They run while the water comes.
+        let shift = if state == BUSY { std.f32.rem_euclid(stepped(age) * 24.0, 19.0) } else { 0.0 }
+        for y1 in [-7.5f32, 7.5] {
+            for k in 0i32..39 {
+                let x1 = -19.0 + k.to_f32()
+                c.oval(s, x1, y1 + std.f32.sin((x1 + shift) * 0.3307) * 4.0, 2.6, 2.6, 0xffffff, true)
+            }
+        }
+    }
+    c.stamp_plain()
+}
+
+priv fn paint_board(g: Game, v: View, mut c: retro.Canvas) {
+    let l = layout_of(g.dam, v)
+    let d = g.dam
+    let wide = d.widest().to_f32() * l.unit
+    // The water comes down the river. Its edge is uneven.
+    let edge = l.river + (l.foot - l.river) * g.water
+    fill(mut c, v.left, l.river, v.right, edge, WATER)
+    ripples(mut c, l.river, edge - 4.0, g.age)
+    fill(mut c, v.left, l.river, v.right, l.river + 1.7, FOAM)
+    if g.water < 0.99 {
+        let x = v.left
+        while x < v.right {
+            let swell = std.f32.sin(x * 0.11 + stepped(g.age) * 2.5) * 1.8
+            fill(mut c, x, edge - 1.0, x + 1.7, edge + 2.0 + swell, WATER)
+            fill(mut c, x, edge + 1.6 + swell, x + 1.7, edge + 3.6 + swell, FOAM)
+            x += 1.6
+        }
+    }
+    if g.phase == LEAKING {
+        // What runs through fills the dry side.
+        let deep = std.f32.clamp((g.time - 0.25) / 0.5, 0.0, 1.0)
+        fill(mut c, v.left, l.bank - (l.bank - l.foot - 3.0) * deep, v.right, l.bank, 0x64bcec)
+        if deep > 0.9 { ripples(mut c, l.foot + 1.0, l.bank, g.age * 4.0) }
+    }
+    let holding = g.phase == HOLDING
+    if holding {
+        let kind = g.level + g.stage * 2
+        let t = std.f32.min(g.time / 1.4, 1.0)
+        let goal = l.x + wide * 0.78
+        let from = v.right + 40.0
+        paint_friend(mut c, kind, from + (goal - from) * (1.0 - (1.0 - t) * (1.0 - t)), l.y - 1.0, 0.85, g.age, -1.0)
+    }
+    // Behind the logs. Lines and spaces are one pixel wide.
+    let dot = 1.0 / c.scale
+    for row in 0..d.rows {
+        let y = l.y + row.to_f32() * l.step
+        fill(mut c, l.x, y - 1.5, l.x + wide, y + l.step - 1.5, 0x3c3050)
+        for k in 0..d.gap[row] {
+            let x = l.x + k.to_f32() * l.unit
+            let open = k >= d.filled(row)
+            let hot = g.marked && open && std.f32.sin(stepped(g.age) * 7.0) > -0.3
+            fill(mut c, x, y, x + l.unit - dot, y + l.tall, if hot { WRONG } else { 0xa8d4ec })
+            fill(mut c, x + dot, y + dot, x + l.unit - dot * 2.0, y + l.tall - dot, if g.water > 0.9 { 0x3c94cc } else { 0x54486c })
+        }
+        // Stone closes what is beyond a shorter gap.
+        let end = l.x + d.gap[row].to_f32() * l.unit
+        if d.gap[row] < d.widest() {
+            let plain = retro.spot(0.0, 0.0, 1.0)
+            c.box(plain, (end + l.x + wide) * 0.5, y + l.tall * 0.5, l.x + wide - end - 1.0, l.step - 1.5, 3.0, 0x988ea0)
+            c.box(plain, (end + l.x + wide) * 0.5, y + l.tall * 0.22, l.x + wide - end - 9.0, 1.8, 0.0, 0xbcb4c4)
+            c.stamp(INK)
+        }
+    }
+    let plain = retro.spot(0.0, 0.0, 1.0)
+    for x in [l.x - 6.5, l.x + wide + 6.5] {
+        c.box(plain, x, (l.y + l.foot) * 0.5, 9.0, l.foot - l.y + 18.0, 3.0, 0x7c4a38)
+        c.box(plain, x - 1.6, (l.y + l.foot) * 0.5 - 1.0, 1.8, l.foot - l.y + 8.0, 0.0, 0xa87050)
+    }
+    c.stamp(INK)
+    let mood = if g.phase == LEAKING { STARTLED } else if holding { GLAD_FACE } else { CALM }
+    let feet = if lies(v) { l.pile - 1.0 } else { l.pile - 5.0 }
+    let size = if lies(v) { 0.36 } else { 0.37 }
+    c.shadow(l.beaver_x, feet, 20.0, 4.0)
+    paint_beaver(mut c, l.beaver_x, feet, size, g.age, mood)
+    for i in 0..d.logs {
+        // Those left over are gone when the dam holds.
+        if i == g.held || i == g.bonk || holding && d.place[i] == PILE { continue }
+        paint_log(mut c, g.x[i], g.y[i], d.long[i], l.unit, l.tall)
+    }
+    if g.phase == LEAKING { paint_leaks(g, l, mut c) }
+    if holding {
+        paint_confetti(g, mut c)
+        if g.time > GLAD {
+            let at = next_at(l, v)
+            paint_go(mut c, at.0, at.1, g.age, 1.0, PLAY)
+        }
+    } else {
+        paint_go(mut c, l.go_x, l.go_y, if d.holds() { g.age * 2.0 } else { g.age * 0.6 }, 0.94, if g.phase == BUILDING { WAVES } else { BUSY })
+    }
+    if g.bonk != NOTHING {
+        let i = g.bonk
+        let shake = std.f32.sin(g.bonk_time * 60.0) * 1.6
+        paint_log(mut c, g.x[i] + shake, g.y[i], d.long[i], l.unit, l.tall)
+        // What sticks out.
+        let end = l.x + d.gap[g.bonk_row].to_f32() * l.unit
+        let over = g.x[i] + d.long[i].to_f32() * l.unit
+        if g.bonk_time < BONK - 0.2 && over > end {
+            for k in 0u32..((over - end) / 5.0).to_u32() + 1 { c.oval(plain, std.f32.min(end + 2.0 + k.to_f32() * 5.0, over), g.y[i] + l.tall + 4.0, 1.8, 1.8, WRONG, true) }
+            c.stamp(0xffffff)
+        }
+    }
+    if g.held != NOTHING {
+        let i = g.held
+        let long = d.long[i].to_f32() * l.unit
+        c.shadow(g.x[i] + long * 0.5, g.y[i] + l.tall + 5.0, long * 0.5, 4.0)
+        paint_log(mut c, g.x[i], g.y[i] - 2.0, d.long[i], l.unit, l.tall)
+    }
+    paint_hint(g, l, mut c)
+}
+
+/// Water through every place that is open.
+priv fn paint_leaks(g: Game, l: Layout, mut c: retro.Canvas) {
+    let grown = std.f32.min(g.time / 0.35, 1.0)
+    for row in 0..g.dam.rows {
+        let from = l.x + g.dam.filled(row).to_f32() * l.unit
+        let to = l.x + g.dam.gap[row].to_f32() * l.unit
+        if to - from < 1.0 { continue }
+        let y0 = l.y + row.to_f32() * l.step + 2.0
+        let y1 = y0 + (l.bank - 5.0 - y0) * grown
+        fill(mut c, from + 1.0, y0, to - 1.0, y1, 0xd8f4fc)
+        // Strands that fall.
+        let x = from + 3.0
+        let n: u64 = 0
+        while x < to - 3.0 {
+            let y = y0 + std.f32.rem_euclid(retro.scatter(n + row * 9) * 40.0 + stepped(g.age) * 90.0, std.f32.max(y1 - y0, 1.0))
+            fill(mut c, x, y, x + 1.8, std.f32.min(y + 13.0, y1), 0x74c4ec)
+            x += 5.0
+            n += 1
+        }
+        let plain = retro.spot(0.0, 0.0, 1.0)
+        for k in 0u64..((to - from) / 9.0).to_u64() + 2 {
+            let hop = std.f32.abs(std.f32.sin(stepped(g.age) * 9.0 + k.to_f32() * 1.7))
+            c.oval(plain, from + k.to_f32() * 9.0, y1 - hop * 4.0, 4.2, 3.4, 0xffffff, true)
+        }
+        c.stamp_plain()
+    }
+}
+
+/// The hand carries nothing: it only shows the way.
+priv fn paint_hint(g: Game, l: Layout, mut c: retro.Canvas) {
+    let h = hint(g)
+    if h.0 == NOTHING { return }
+    if h.0 == LOGS {
+        let dip = std.f32.max(std.f32.sin(stepped(g.age) * 4.5), 0.0) * 9.0
+        paint_hand(mut c, l.go_x + 6.0 + dip * 0.4, l.go_y + 2.0 + dip)
+        return
+    }
+    let half = g.dam.long[h.0].to_f32() * l.unit * 0.5
+    let from = (g.x[h.0] + half, g.y[h.0] + l.tall * 0.5)
+    let to = if h.1 == PILE { (l.home_x[h.0] + half, l.home_y[h.0] + l.tall * 0.5) } else { (l.x + g.dam.filled(h.1.to_u64()).to_f32() * l.unit + half, l.y + h.1.to_f32() * l.step + l.tall * 0.5) }
+    let t = std.f32.clamp(std.f32.fract(stepped(g.age) * 0.45) * 1.6 - 0.25, 0.0, 1.0)
+    let k = t * t * (3.0 - 2.0 * t)
+    paint_hand(mut c, from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k)
+}
+
+priv fn paint_map(g: Game, v: View, mut c: retro.Canvas) {
+    let size = spot_size(v)
+    let next = g.next_spot()
+    for i in 0..SPOTS {
+        let p = spot_at(i, v)
+        let open = i < STAGES
+        let shake = if g.shy == i && g.shy_time > 0.0 { std.f32.sin(g.shy_time * 45.0) * 3.0 } else { 0.0 }
+        let s = c.snap(retro.spot(p.0 + shake, p.1, size))
+        if i == next {
+            let far = 3.0 + std.f32.abs(std.f32.sin(stepped(g.age) * 3.0)) * 3.0
+            c.oval(s, 0.0, 0.0, 30.0 + far, 16.0 + far, 0xffffff, true)
+            c.stamp_plain()
+        }
+        c.oval(s, 0.0, 3.0, 30.0, 16.0, if open { 0x589c40 } else { 0x94a094 }, true)
+        c.oval(s, 0.0, 0.0, 30.0, 16.0, if i == next { 0xffe08c } else if open { 0x94dc6c } else { 0xc4ccc0 }, true)
+        c.stamp(INK)
+        paint_sign(mut c, i, s, open)
+        if !open {
+            // A lock: not yet.
+            c.curve(s, -4.5, 7.0, 0.0, -4.0, 4.5, 7.0, 1.6, 0xe4e4ec)
+            c.box(s, 0.0, 11.0, 14.0, 10.0, 2.0, 0xb0aabc)
+            c.oval(s, 0.0, 10.5, 1.8, 1.8, INK, true)
+            c.stamp(INK)
+            continue
+        }
+        let all = levels_of(i)
+        let done = g.done[i.to_u64()]
+        c.box(s, 0.0, 25.0, 48.0, 9.0, 4.0, 0xfff6ec)
+        c.stamp(INK)
+        if done > 0 {
+            let wide = 44.0 * done.to_f32() / all.to_f32()
+            c.box(s, -22.0 + wide * 0.5, 25.0, wide, 5.4, 2.0, 0xfc983c)
+            c.stamp_plain()
+        }
+    }
+    let at = spot_at(if next == NOBODY { STAGES - 1 } else { next }, v)
+    paint_beaver(mut c, at.0 - 46.0 * size, at.1 + 9.0, 0.25, g.age, if next == NOBODY { GLAD_FACE } else { CALM })
+}
+
+/// What a place of the river is known by: a log, flowers, trees, rocks, a mill and a sail.
+priv fn paint_sign(mut c: retro.Canvas, i: u32, s: retro.Spot, open: bool) {
+    match i {
+        0 => {
+            c.stick(s, -14.0, -5.0, 12.0, -5.0, 6.5, 6.5, 0xb87840)
+            for x in [-7.0f32, 2.0] { c.stick(s, x, -11.0, x, 1.0, 1.0, 1.0, 0xfce8b4, true) }
+            c.oval(s, 14.0, -5.0, 3.6, 5.6, 0xf0cc94, true)
+        }
+        1 => {
+            for p in [(-13.0f32, -14.0f32, 0xf488a8u32), (0.0, -19.0, 0xffffff), (13.0, -14.0, 0xf488a8)] {
+                c.stick(s, p.0, p.1, p.0 * 0.8, 2.0, 1.2, 1.2, 0x3c9448, true)
+                c.oval(s, p.0, p.1, 6.6, 6.6, p.2, true)
+                c.oval(s, p.0, p.1, 2.4, 2.4, 0xfccc3c, true)
+            }
+        }
+        2 => {
+            for p in [(-9.0f32, 0.0f32), (9.0, 2.0)] {
+                c.stick(s, p.0, p.1, p.0, p.1 - 10.0, 2.2, 2.2, dull(0x8c5c3c, open))
+                c.oval(s, p.0, p.1 - 17.0, 10.0, 11.0, dull(0x4caa54, open))
+            }
+        }
+        3 => {
+            c.stick(s, -9.0, -1.0, -5.0, -14.0, 9.0, 2.0, dull(0x988ea0, open))
+            c.stick(s, 8.0, -1.0, 8.0, -20.0, 11.0, 2.0, dull(0x988ea0, open))
+        }
+        4 => {
+            c.box(s, -3.0, -9.0, 22.0, 20.0, 1.0, dull(0xf0dcb4, open))
+            c.stick(s, -14.0, -19.0, -3.0, -27.0, 2.6, 2.6, dull(0xd85440, open))
+            c.stick(s, 8.0, -19.0, -3.0, -27.0, 2.6, 2.6, dull(0xd85440, open))
+            c.oval(s, 14.0, -6.0, 10.0, 10.0, dull(0x8c5c3c, open), true)
+            c.oval(s, 14.0, -6.0, 6.0, 6.0, dull(0xe0b880, open), true)
+            for turn in [0.0f32, 1.0] { c.stick(s, 14.0 - (1.0 - turn) * 8.0, -6.0 - turn * 8.0, 14.0 + (1.0 - turn) * 8.0, -6.0 + turn * 8.0, 1.0, 1.0, dull(0x8c5c3c, open), true) }
+        }
+        _ => {
+            c.stick(s, -12.0, -2.0, 12.0, -2.0, 4.0, 4.0, dull(0xd85440, open))
+            c.stick(s, 0.0, -4.0, 0.0, -27.0, 1.1, 1.1, dull(0x8c5c3c, open), true)
+            for k in 0i32..9 { c.stick(s, 2.5, -26.0 + k.to_f32() * 2.0, 3.0 + k.to_f32() * 1.4, -26.0 + k.to_f32() * 2.0, 1.2, 1.2, dull(0xffffff, open), true) }
+        }
+    }
+    c.stamp(INK)
+}
+
+/// One dot for each dam of this part. Those that stand are green.
+priv fn paint_pips(g: Game, v: View, mut c: retro.Canvas) {
+    let all = levels_of(g.stage)
+    let full = if g.phase == HOLDING { g.level + 1 } else { g.level }
+    for i in 0..all {
+        let s = retro.spot(v.right - 14.0 - (all - 1 - i).to_f32() * 12.5, v.top + 20.0, 1.0)
+        c.oval(s, 0.0, 0.0, if i == full { 4.4 } else { 3.4 }, if i == full { 4.4 } else { 3.4 }, if i < full { 0x54c85c } else if i == full { 0xfcb03c } else { 0xfff6ec }, true)
+        c.stamp(INK)
+    }
+}
+
+/// The way back: to the map, or from there to the title.
+priv fn paint_corner(mut c: retro.Canvas, v: View, arrow: bool) {
+    let s = retro.spot(v.left + 54.0, v.top + 20.0, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    if arrow {
+        c.stick(s, -6.0, 0.0, 6.0, 0.0, 1.5, 1.5, 0x3084c8, true)
+        for side in [-1.0f32, 1.0] { c.stick(s, -6.0, 0.0, -1.0, side * 5.0, 1.5, 1.5, 0x3084c8, true) }
+    } else {
+        for k in [-1.0f32, 0.0, 1.0] { c.box(s, k * 5.2, k * k * 1.6 - 0.8, 4.6, 12.0, 0.0, if k == 0.0 { 0x3084c8 } else { 0x58ace4 }) }
+    }
+    c.stamp_plain()
+}
+
+priv fn paint_note(g: Game, v: View, mut c: retro.Canvas) {
+    let s = retro.spot(v.left + 20.0, v.top + 20.0, 1.0)
+    c.oval(s, 0.0, 0.0, 13.0, 13.0, 0xfff6ec, true)
+    c.stamp(INK)
+    let color: u32 = if g.quiet { 0xc0b4bc } else { 0x6d5290 }
+    c.stick(s, -3.5, -6.0, 5.5, -7.5, 1.4, 1.4, color, true)
+    for p in [(-3.5f32, 5.0f32, -6.0f32), (5.5, 3.5, -7.5)] {
+        c.stick(s, p.0, p.1, p.0, p.2, 0.9, 0.9, color, true)
+        c.oval(s, p.0 - 2.0, p.1, 3.0, 2.4, color, true)
+    }
+    if g.quiet { c.stick(s, -8.0, -8.0, 8.0, 8.0, 1.2, 1.2, 0xe8443c, true) }
+    c.stamp_plain()
+}
+
+priv fn paint_confetti(g: Game, mut c: retro.Canvas) {
+    let colors: [u32; 6] = [0xe8443c, 0xfccf36, 0x6cc04a, 0xf98a24, 0x9a58cc, 0xffffff]
+    let wide = c.right() - c.left
+    let tall = c.bottom() - c.top
+    for i in 0u64..60 {
+        let k = i.to_f32()
+        let x = c.left + std.f32.fract(k * 0.7549) * wide + std.f32.sin(g.time * 3.0 + k) * 6.0
+        let fall = g.time * (60.0 + std.f32.fract(k * 0.37) * 50.0) - std.f32.fract(k * 0.83) * tall * 0.6
+        if fall > 0.0 && fall < tall { c.box(retro.Spot { x, y: c.top + fall }, 0.0, 0.0, 4.5, 4.5, 0.0, colors[i % 6]) }
+    }
+    c.stamp_plain()
+}
+
+/// What cannot be played yet has no colour.
+priv fn dull(color: u32, open: bool) -> u32 { if open { color } else { 0xa8a8b0 } }
