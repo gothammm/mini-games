@@ -11,7 +11,7 @@ Small pixel-art games written in [Blood](https://github.com/anomalyco/blood). Th
 
 ## Build
 
-The games run on [bloodbit](https://github.com/anything-that-has-blood/bloodbit), an engine in Blood, which is a Git submodule here. You need Blood 0.0.25, CMake, Node 22, Rust and `wasm-ld` (`brew install lld`).
+The games run on [bloodbit](https://github.com/anything-that-has-blood/bloodbit), an engine in Blood, which is a Git submodule here. You need Blood 0.0.26, CMake, Node 22, Rust and `wasm-ld` (`brew install lld`).
 
 ```sh
 git clone --recurse-submodules https://github.com/gothammm/mini-games
